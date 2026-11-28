@@ -18,7 +18,7 @@ from ontolint.models import ExecutionStatus, RuleExecution
 WORKFLOW = (Path(__file__).parent.parent / ".github" / "workflows" / "fuzz.yml").read_text(encoding="utf-8")
 STEP = re.compile(r"- name: Check the time budget\n\s+run: \|\n(?P<script>(?:\s{10}.*\n)+)")
 TIMEOUT_MINUTES = int(re.search(r"timeout-minutes: (\d+)", WORKFLOW)[1])  # type: ignore[index]
-MAX_SECONDS = 1800
+MAX_SECONDS = 6000
 OVERHEAD_SECONDS = 600  # checkout, dependencies, shrinking a crasher, the upload
 
 
@@ -48,7 +48,7 @@ def test_a_budget_that_fits_the_job_is_accepted(seconds: str) -> None:
 
 
 @needs_bash
-@pytest.mark.parametrize("seconds", ["6000", str(MAX_SECONDS + 1), "0", "", "-5", "10m", "1.5", "99999999999999999999"])
+@pytest.mark.parametrize("seconds", ["7000", str(MAX_SECONDS + 1), "0", "", "-5", "10m", "1.5", "99999999999999999999"])
 def test_a_budget_that_does_not_fit_or_is_not_a_number_is_refused_with_a_reason(seconds: str) -> None:
     result = _check(seconds)
     assert result.returncode != 0

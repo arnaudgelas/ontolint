@@ -11,7 +11,7 @@ on:
   workflow_dispatch:
     inputs:
       seconds:
-        description: "Time budget per target, in seconds"
+        description: "Time budget per target, in seconds (1 to 6000, default 600)"
         type: string
         default: "600"
       seed:
@@ -33,7 +33,7 @@ jobs:
   fuzz:
     name: Fuzz ${{ matrix.target }}
     runs-on: ubuntu-latest
-    timeout-minutes: 40
+    timeout-minutes: 120
     strategy:
       fail-fast: false
       matrix:
@@ -43,11 +43,11 @@ jobs:
       FUZZ_SEED: ${{ inputs.seed || github.run_number }}
     steps:
       # Each job is cut at timeout-minutes, and a run cut short reports nothing (#285): refuse a budget that cannot
-      # fit before anything is installed.  1800 s leaves ten minutes for setup, shrinking a crasher and the upload.
+      # fit before anything is installed.  6000 s leaves twenty minutes for setup, shrinking a crasher and the upload.
       - name: Check the time budget
         run: |
-          if ! [[ "$FUZZ_SECONDS" =~ ^[0-9]{1,5}$ ]] || [ "$FUZZ_SECONDS" -lt 1 ] || [ "$FUZZ_SECONDS" -gt 1800 ]; then
-            echo "::error::seconds must be a whole number from 1 to 1800 (each job is cut at 40 minutes), got '$FUZZ_SECONDS'"
+          if ! [[ "$FUZZ_SECONDS" =~ ^[0-9]{1,5}$ ]] || [ "$FUZZ_SECONDS" -lt 1 ] || [ "$FUZZ_SECONDS" -gt 6000 ]; then
+            echo "::error::seconds must be a whole number from 1 to 6000 (each job is cut at 120 minutes), got '$FUZZ_SECONDS'"
             exit 1
           fi
 
