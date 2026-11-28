@@ -2,7 +2,7 @@
 
 > An offline ontology-quality linter for RDF, OWL, SKOS and SHACL. It reads ontology files, reports findings with a rule id, severity, focus, message, suggestion and confidence, and exits 0 (no finding reached --fail-on), 1 (findings) or 2 (tool failure). Python 3.13+, Apache-2.0, on PyPI as `ontolint`. Findings are review prompts, not proofs of inconsistency. The project is Alpha: pin a version.
 
-Install and run: `uv tool install ontolint`, then `ontolint ontology.ttl`. Machine-readable output: `--format json` (key `schema_version`, currently 1) or `--format sarif` (SARIF 2.1.0); `ontolint --list-rules --format json` lists every rule; `ontolint --explain RULE_ID` explains one. For people, `--format markdown` writes a bounded pull-request summary (for `$GITHUB_STEP_SUMMARY`), which is not a parsing contract.
+Install and run: `uv tool install ontolint`, then `ontolint ontology.ttl`. Machine-readable output: `--format json` (key `schema_version`, currently 1) or `--format sarif` (SARIF 2.1.0); `ontolint --list-rules --format json` lists every rule; `ontolint --explain RULE_ID` explains one. A run that exits 2 says why: the `exit` object of the JSON report and `ontolintExit` in SARIF. `--timing` adds integer-millisecond timing to the reports. For people, `--format markdown` writes a bounded pull-request summary (for `$GITHUB_STEP_SUMMARY`), which is not a parsing contract.
 
 ## Start here
 
@@ -12,6 +12,7 @@ Install and run: `uv tool install ontolint`, then `ontolint ontology.ttl`. Machi
 
 ## Reference
 
+- [Report compatibility](https://github.com/arnaudgelas/ontolint/blob/main/docs/report-compatibility.md): what may change in a report without a version bump, the JSON Schemas shipped in the wheel, and why a run exits 2.
 - [Command-line and report features](https://github.com/arnaudgelas/ontolint/blob/main/docs/cli-features.md): the reporting and execution features that are not lint rules.
 - [Metric thresholds](https://github.com/arnaudgelas/ontolint/blob/main/docs/metric-thresholds.md): the METRIC rules' defaults, rationale and how to override them.
 - [Measurements](https://github.com/arnaudgelas/ontolint/blob/main/docs/measurements.md): the measurement vector `--format json --measurements` publishes, with each population and exclusion.
@@ -21,6 +22,9 @@ Install and run: `uv tool install ontolint`, then `ontolint ontology.ttl`. Machi
 - [Severity and confidence decisions](https://github.com/arnaudgelas/ontolint/blob/main/docs/severity-decisions.md): the decision record of issue #63 (what `certain` means, which rules are errors, warnings or info, and why), and the approval of the OWL, METRIC and SHQ specifications.
 - [METRIC calibration](https://github.com/arnaudgelas/ontolint/blob/main/docs/metric-calibration.md): the labelled corpus, the sweep and the evidence behind each METRIC default.
 - [SARIF partialFingerprints](https://github.com/arnaudgelas/ontolint/blob/main/docs/sarif-fingerprints-observation.md): why `--sarif-fingerprints` stays opt-in.
+- [OWL035 restriction count](https://github.com/arnaudgelas/ontolint/blob/main/docs/validation/owl-restrictions.md): the evidence behind OWL035's severity, counted on pinned OWL 1 era ontologies.
+- [SKOS001 widened scope](https://github.com/arnaudgelas/ontolint/blob/main/docs/validation/skos-preflabel.md): what SKOS001 would report if it read every resource with a `skos:prefLabel`; the decision is still open.
+- [GitHub Action run cost](https://github.com/arnaudgelas/ontolint/blob/main/docs/action-run-cost.md): what the Action's second ontolint run costs, and whether the two runs can disagree.
 - [Dropped rules](https://github.com/arnaudgelas/ontolint/blob/main/docs/dropped-rules.md): catalogue entries removed because they cannot be specified soundly.
 - [Performance](https://github.com/arnaudgelas/ontolint/blob/main/docs/performance.md): resource budgets and benchmarks.
 - [Changelog](https://github.com/arnaudgelas/ontolint/blob/main/CHANGELOG.md): releases, with upgrade notes.
