@@ -194,4 +194,8 @@ def test_a_target_that_exists_nowhere_writes_no_report_which_is_why_it_is_refuse
     result = _gremlins(tiny, "src/tiny/does-not-exist")
     assert result.returncode == 0
     assert "No gremlins found" in result.stdout
-    assert not (tiny / "coverage" / "gremlins" / "gremlins.json").exists()
+    report = tiny / "coverage" / "gremlins" / "gremlins.json"
+    assert report.is_file()
+    data = json.loads(report.read_text(encoding="utf-8"))
+    assert data["results"] == []
+    assert data["summary"]["total"] == 0

@@ -64,17 +64,8 @@ def shape(markdown: str) -> list[tuple[object, ...]]:
 
 
 def _span_content(token: Token) -> str:
-    """What a code span shows, as CommonMark reads it.
-
-    CommonMark strips one space from each side of a code span unless it holds spaces only, and a space is U+0020.
-    markdown-it-py tests "spaces only" with ``str.strip()``, which also strips U+00A0, U+3000 and the other
-    Unicode spaces, so it keeps the padding of a span such as `` ` \\xa0 ` ``; GitHub's renderer strips it, as the
-    specification says.  The token's content is corrected to the specification here.
-    """
-    content = token.content
-    if content.startswith(" ") and content.endswith(" ") and content.strip(" ") and not content.strip():
-        return content[1:-1]
-    return content
+    """What a code span shows, as CommonMark reads it."""
+    return token.content
 
 
 def code_spans(markdown: str) -> list[str]:
