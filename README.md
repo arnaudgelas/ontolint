@@ -104,6 +104,7 @@ packaged `rule_catalogue.csv` rows, sorted, each as a JSON array of its seven co
 | One run's measurements with their term sets, a committed quality baseline, a trend between two snapshots | `--write-quality-snapshot FILE`, `--quality-baseline FILE`, `--compare-quality OLD NEW` | [Quality snapshots and trends](#quality-snapshots-and-trends) |
 | The measurements as W3C DQV Turtle | `--write-dqv FILE` | [Measurements as DQV](#measurements-as-dqv) |
 | A pass or fail for CI | the exit code: `0` pass, `1` findings, `2` tool failure | [Run the linter](#run-the-linter) |
+| Why a run exited `2` | the `exit` object of the JSON report (`code`, `reasons[]` with `kind` and `message`), SARIF `invocation.properties.ontolintExit`, an `Exit status 2:` block in the text; absent when the run exits `0` or `1` | [Why a run exits 2](https://github.com/arnaudgelas/ontolint/blob/main/docs/report-compatibility.md#why-a-run-exits-2) |
 | Accepted findings that stay quiet | `--write-baseline FILE`, then `--baseline FILE` | [Policy and baselines](#policy-and-baselines) |
 | ontolint inside a Python program | `from ontolint import Linter` | [Run the linter](#run-the-linter) |
 | The rule documentation and its source | [`docs/rules.md`](https://github.com/arnaudgelas/ontolint/blob/main/docs/rules.md) (generated: the index, and one page per family under `docs/rules/`), `src/ontolint/data/rule_catalogue.csv` | [Rule reference](#rule-reference) |
@@ -681,7 +682,7 @@ for you, and writes the SARIF report in the same step):
 ```
 
 It shows the verdict and the exit status, the findings per severity (new and baselined ones when
-`--baseline` is given), the rule execution counts, the rule runs that delivered no verdict and so
+`--baseline` is given), the rule execution counts, the rule runs that delivered no verdict and the measurements that failed, which
 cause exit `2`, the first 50 findings, most severe first, and the stale-baseline note. It names a
 finding's file when the run has several or the finding is about an imported module. It carries no
 suggestions, modules, named graphs or source regions: the SARIF report lists every finding with
