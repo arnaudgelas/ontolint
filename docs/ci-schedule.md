@@ -12,6 +12,20 @@ by the reviewer of the release (`docs/releasing.md`), not by these jobs.
 | [`benchmarks.yml`](../.github/workflows/benchmarks.yml) | `27 6 * * 1` | 45 | The large-ontology benchmarks (`tests/benchmarks`, `ONTOLINT_BENCH=1`): a peak-memory budget per scenario and the growth of the whole linter between two sizes (a ratio, never seconds). The profile of each scenario is kept as an artifact. | maintainer | nothing | A red ratio test is a complexity regression: profile the scenario with the command in `docs/performance.md`, find the quadratic step, add it to `tests/test_scaling.py`. A red memory budget: profile with `tracemalloc` and fix or re-measure and justify the new budget. Within the week. |
 | [`jena.yml`](../.github/workflows/jena.yml) | `47 6 * * 1` | 15 | The tests that need Java, on Apache Jena 4.10.0 (a pinned Temurin 11, the zip checked against its published SHA-512, each jar against the digests in the tests): `riot` still writes the committed JSON-LD fixtures of `tests/fixtures/java_jsonld` up to the order the writers leave open, and `shacl validate` still does what `tests/fixtures/jena_shacl/cases.json` records for the values behind SHQ008, SHQ011 and SHQ015. | maintainer | nothing | A red checksum step: the archive changed or the download is corrupt; do not unpack it. A red riot test: a fixture no longer equals what Jena writes; regenerate as `tests/fixtures/java_jsonld/README.md` says, or find what changed in the JVM. A red SHACL test: Jena no longer does what the severity decision rests on (`docs/severity-decisions.md`, "Engine checks"); read the case, then decide the rule's severity again. Within the week. |
 
+### A red run is reported
+
+A scheduled run that ends `failure`, `cancelled` or `timed_out` (a failed step, a job cut at its timeout, a runner that
+shut down) opens one issue titled `Scheduled run failing: <workflow>`, or comments on it when one is already open
+(`scheduled-failure.yml`, #306). The first report links the run and this page; there is one open issue per workflow, so a
+workflow that stays red for a month is one thread and not four. Close the issue when the cause is fixed; a red run after
+that opens a new one. A run someone started by hand (`workflow_dispatch`) or a push is not reported.
+
+The reporting workflow is the only one that may write issues (`issues: write` on its one job, nothing at the top). It
+runs from the default branch, reads the run's details from the event and passes them to
+`scripts/report_scheduled_failure.py` through the environment. A new scheduled workflow is added to its list; a test
+fails until it is. It reacts only after it exists on the default branch, so its first real report is the first red
+scheduled run after it is merged; there is no dispatch to rehearse it with, which the script's tests stand in for.
+
 `corpus.yml` is green when nothing moved and red, with the diff, when something did. It needs the network (GitHub and the
 hosts of the calibration files) and fetches into the runner's temporary directory; nothing it downloads is committed
 (`docs/validation/corpus.md`).
