@@ -55,14 +55,32 @@ leaves 622 of HP's 8,794. **Bioregistry is the list OBO017 embeds.**
 
 - **The findings are many but the prefixes few.** 15, 21, 22, 2, 0 and 64 distinct unknown prefixes in 6 ontologies.
   Nearly all the volume is one convention per ontology: `GOC` (curators' initials, GO and CL), `GO_REF`, `HPO_CONTRIBUTOR`,
-  `PATOC`, `CCN20251031`. These are not misspellings and not databases; the graph cannot tell them from one. **OBO017 will
-  report 115,276 values on GO**: an opt-in info rule with that volume is a choice, and the measure of it is here.
+  `PATOC`, `CCN20251031`. These are not misspellings and not databases; the graph cannot tell them from one. **OBO017
+  sees 115,276 values on GO's base file**: an opt-in info rule with that volume is a choice, and the measure of it is below.
 - **Some are errors.** In PATO, `url`, `thefreedictionary.com`, `answers.com` and `merriam-webster` are web sites written
   as prefixes, and in ENVO `USGS`, `ADL`, `Getty` and `NASA` are institutions that Bioregistry does not list as
   prefixes; each is the kind of value a curator would want to see.
 - **Case is not compared** (`wikipedia` is `Wikipedia`; `doi` is `DOI`; the other lists spell `MeSH` and `MESH` both).
   Whether the case itself should be flagged is a separate question, not decided here.
 - OBI is not in the table: the file the PURL served (93 KB) held no xref.
+
+## What running the rule on GO costs
+
+The survey counts values; the rule reports one finding per term (or axiom annotation) and value, so the two differ.
+`ontolint --select OBO017 --format json` on the 161 MB `go.owl` of 2026-11-29 (a different file from the `-base.owl`
+above, on a busy laptop, one run each) gave:
+
+| | OBO016 alone | OBO017 alone |
+|---|---:|---:|
+| findings | 0 | 61,067 (57,150 `GOC`, 3,836 `GO_REF`, 81 others) |
+| wall time | 78 s | 207 s |
+| peak memory | 5.1 GB | 3.4 GB |
+| JSON report | 121 KB | 29.5 MB |
+
+Parsing the file dominates the memory; the rule adds no peak of its own. The report is about 480 bytes per finding, so
+a SARIF or Markdown report of the same run is of the same order or larger. The time is the one measure that is not
+cheap and was not isolated: how much of the extra 130 s is the rule and how much is building and sorting 61,067
+findings is open. The 115,276 above is therefore an upper bound on a different file, not what the rule emits on `go.owl`.
 
 ## Decisions taken and open
 
