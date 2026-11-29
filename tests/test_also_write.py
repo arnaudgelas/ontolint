@@ -271,6 +271,18 @@ def test_an_unwritable_primary_and_secondary_are_both_reported(
     assert err.count("TOOL001:") == 2
 
 
+def test_an_output_failure_does_not_change_the_verdict_a_report_records(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """A file cannot record a failed write: it records the lint verdict (1 here)."""
+    good = tmp_path / "good.sarif"
+
+    code, _, _ = _run(capsys, KITCHEN, "--output", str(tmp_path / "no" / "a.out"), "--also-write", f"sarif={good}")
+
+    assert code == TOOL_FAILURE, "the process reports the failed write"
+    assert '"exitCode": 1' in good.read_text(encoding="utf-8"), "the report keeps the lint verdict"
+
+
 def test_a_closed_stdout_still_leaves_the_secondary_file(
     tmp_path: Path, separate_renders: dict[str, str], monkeypatch: pytest.MonkeyPatch
 ) -> None:
