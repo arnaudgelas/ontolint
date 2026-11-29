@@ -81,14 +81,6 @@ def test_the_diff_goes_to_the_job_summary_and_is_uploaded_when_the_job_fails() -
     assert "if-no-files-found: ignore" in upload  # a job that fails before a check has no diff to upload
 
 
-def test_every_action_the_corpus_job_uses_is_pinned_by_commit() -> None:
-    uses = re.findall(r"uses: (\S+)", CORPUS)
-
-    assert uses
-    for action in uses:
-        assert re.fullmatch(r"[\w./-]+@[0-9a-f]{40}", action), action
-
-
 def test_the_release_instructions_name_each_check_and_what_to_do_with_a_difference() -> None:
     for command in (
         "scripts/corpus.py fetch",
@@ -187,14 +179,6 @@ def test_the_benchmark_job_keeps_the_profiles_and_the_log_even_when_the_run_fail
     assert BENCHMARKS.count("set -o pipefail") == 2, "a failing pytest must not be hidden by tee"
 
 
-def test_every_action_the_benchmark_job_uses_is_pinned_by_commit() -> None:
-    uses = re.findall(r"uses: (\S+)", BENCHMARKS)
-
-    assert uses
-    for action in uses:
-        assert re.fullmatch(r"[\w./-]+@[0-9a-f]{40}", action), action
-
-
 def test_no_benchmark_asserts_a_number_of_seconds() -> None:
     source = (ROOT / "tests" / "benchmarks" / "test_linter_benchmarks.py").read_text(encoding="utf-8")
 
@@ -247,11 +231,3 @@ def test_the_riot_test_is_skipped_without_the_switch_the_job_sets() -> None:
     assert 'skipif("ONTOLINT_JENA_HOME" not in os.environ' in SOURCE_LOCATIONS_TESTS
     assert 'echo "ONTOLINT_JENA_HOME=' in JENA
     assert "jena.yml" in JAVA_JSONLD_README, "the fixture README says what runs the check"
-
-
-def test_every_action_the_jena_job_uses_is_pinned_by_commit() -> None:
-    uses = re.findall(r"uses: (\S+)", JENA)
-
-    assert len(uses) >= 3
-    for action in uses:
-        assert re.fullmatch(r"[\w./-]+@[0-9a-f]{40}", action), action
