@@ -1,0 +1,66 @@
+"""Write ``src/ontolint/data/xref_prefixes.txt``, the database prefixes OBO017 knows, from a Bioregistry export.
+
+The list is the lower-cased union of every prefix, synonym and preferred prefix (the OBO Foundry's too) of the
+entries in Bioregistry's ``bioregistry.json`` (MIT licence), one per line, sorted, under a header that names the
+source commit.  A name with whitespace or a colon (a database's title filed as a synonym) can never be the prefix of
+a cross-reference and is left out.  The list is committed, so a run needs no network; this script renews it::
+
+    curl -fsSL -o /tmp/bioregistry.json https://raw.githubusercontent.com/biopragmatics/bioregistry/<COMMIT>/src/bioregistry/data/bioregistry.json
+    uv run python scripts/xref_prefixes.py /tmp/bioregistry.json --commit <COMMIT> --date <YYYY-MM-DD>
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import re
+import sys
+from pathlib import Path
+
+TARGET = Path(__file__).resolve().parent.parent / "src" / "ontolint" / "data" / "xref_prefixes.txt"
+USABLE = re.compile(r"[^\s:]+")  # a prefix has neither whitespace nor a colon
+SOURCE = "https://github.com/biopragmatics/bioregistry (src/bioregistry/data/bioregistry.json, MIT)"
+
+
+def prefixes(registry: dict[str, dict[str, object]]) -> list[str]:
+    """Every name an entry of the registry is known by, lower-cased, sorted, without duplicates."""
+    names: set[str] = set()
+    for key, entry in registry.items():
+        names.add(key)
+        synonyms = entry.get("synonyms")
+        if isinstance(synonyms, list):
+            names.update(s for s in synonyms if isinstance(s, str))
+        for holder in (entry, entry.get("obofoundry")):
+            preferred = holder.get("preferred_prefix") if isinstance(holder, dict) else None
+            if isinstance(preferred, str):
+                names.add(preferred)
+    return sorted({name.lower() for name in names if USABLE.fullmatch(name)})
+
+
+def render(registry: dict[str, dict[str, object]], commit: str, date: str) -> str:
+    names = prefixes(registry)
+    header = [
+        "# Database prefixes of OBO017: the names in Bioregistry, lower-cased, one per line.",
+        f"# Source: {SOURCE}",
+        f"# Commit: {commit} ({date})",
+        f"# Entries: {len(names)}",
+        "# Written by scripts/xref_prefixes.py; do not edit by hand.",
+    ]
+    return "\n".join([*header, *names]) + "\n"
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("registry", type=Path, help="a downloaded bioregistry.json")
+    parser.add_argument("--commit", required=True, help="the commit of Bioregistry the file was fetched at")
+    parser.add_argument("--date", required=True, help="the date of that commit (YYYY-MM-DD)")
+    parser.add_argument("--output", type=Path, default=TARGET)
+    args = parser.parse_args(argv)
+    registry = json.loads(args.registry.read_text(encoding="utf-8"))
+    args.output.write_text(render(registry, args.commit, args.date), encoding="utf-8")
+    print(f"wrote {args.output}", file=sys.stderr)  # noqa: T201 -- a command-line tool
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

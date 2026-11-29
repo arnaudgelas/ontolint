@@ -1,9 +1,18 @@
-"""OBO Foundry convention rules: OBO001-OBO016.
+"""OBO Foundry convention rules: OBO001-OBO017.
 
 These rules encode conventions of the OBO Foundry (identifiers, textual definitions, obsolescence,
 scoped synonyms, PURLs, naming).  They only make sense for ontologies that follow those conventions,
 so the ``OBO`` family is *opt-in*: see :data:`ontolint.profiles.OPT_IN_FAMILIES`.  It runs with
 ``--select OBO`` / ``--select OBO0xx`` or ``--profile obo`` and never as part of the default selection.
+
+* **OBO017.** An ``oboInOwl:hasDbXref`` literal on the same terms and axiom annotations as OBO015 that is a
+  ``PREFIX:local`` cross-reference (OBO015's grammar, and not a URL, which is OBO016's) whose ``PREFIX``, compared
+  without regard to case, is none of the ~3,700 names of the embedded list ``data/xref_prefixes.txt`` (every prefix,
+  synonym and preferred prefix of the Bioregistry entries at the commit its header names; no network is used).  One
+  finding per value.  Info and opt-in with the family: the list says which databases a registry knows, not which
+  are correct.  An ontology's own prefixes and non-database sources (``GOC`` for a curator, ``PATOC``,
+  ``WordNet``) are reported, because nothing in the graph tells them from a misspelling.  Measured on six OBO
+  ontologies in ``docs/validation/xref-prefixes.md``.
 
 * **OBO016.** An ``oboInOwl:hasDbXref`` on the same terms and axiom annotations as OBO015 whose value is written as a
   URL or an IRI, not as a ``PREFIX:local`` cross-reference: a literal that starts with a URI scheme and ``//``
@@ -55,6 +64,8 @@ from __future__ import annotations
 import re
 from collections import defaultdict
 from collections.abc import Iterable
+from functools import cache
+from importlib import resources
 from typing import TYPE_CHECKING
 
 from rdflib import Graph, Literal, URIRef
@@ -241,6 +252,13 @@ SPECS: tuple[RuleSpec, ...] = (
         "Database cross-reference written as a URL or an IRI",
         Severity.INFO,
         "Write the cross-reference as PREFIX:local (for example PMID:12345) and keep the URL in an rdfs:seeAlso.",
+        RuleScope.TERM,
+    ),
+    _spec(
+        "OBO017",
+        "Database cross-reference with a prefix no known registry lists",
+        Severity.INFO,
+        "Check the prefix against Bioregistry (bioregistry.io): a misspelt one cannot be resolved.",
         RuleScope.TERM,
     ),
 )
@@ -573,8 +591,36 @@ def _url_xref(ctx: RuleContext, terms: list[URIRef]) -> None:
             )
 
 
+@cache
+def _known_prefixes() -> frozenset[str]:
+    """The lower-cased database prefixes of ``data/xref_prefixes.txt``."""
+    text = resources.files("ontolint").joinpath("data/xref_prefixes.txt").read_text(encoding="utf-8")
+    return frozenset(line for line in text.splitlines() if line and not line.startswith("#"))
+
+
+def _unknown_prefix(ctx: RuleContext, terms: list[URIRef]) -> None:
+    in_scope = frozenset(terms)
+    known = _known_prefixes()
+    for holder, value in sorted(ctx.g.subject_objects(OIO_DB_XREF), key=lambda pair: (str(pair[0]), str(pair[1]))):
+        text = str(value)
+        if not isinstance(value, Literal) or not XREF_PATTERN.fullmatch(text) or URL_SHAPED.match(text):
+            continue
+        prefix = text.partition(":")[0]
+        if prefix.casefold() in known:
+            continue
+        for focus in _xref_foci(holder, in_scope, ctx):
+            ctx.add(
+                "OBO017",
+                focus,
+                f"Database cross-reference {_quote(text)} (oboInOwl:hasDbXref) has the prefix {_quote(prefix)}, "
+                "which the embedded Bioregistry list does not contain.",
+                confidence="heuristic",
+                subject=(OIO_DB_XREF, value),
+            )
+
+
 def run(ctx: RuleContext) -> None:
-    """Emit OBO001-OBO016."""
+    """Emit OBO001-OBO017."""
     terms = _terms(ctx)
     deprecated = _deprecated(ctx)
     _identifier_pattern(ctx, terms, deprecated)
@@ -593,3 +639,4 @@ def run(ctx: RuleContext) -> None:
     _multiple_definitions(ctx, terms)
     _xref_syntax(ctx, terms)
     _url_xref(ctx, terms)
+    _unknown_prefix(ctx, terms)
