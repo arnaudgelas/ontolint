@@ -230,7 +230,7 @@ ontolint ontology.ttl --format sarif --output ontolint.sarif --also-write markdo
 
 `FORMAT` is one of the four above; the files must differ from `--output` and from each other (the same file under two
 spellings is the same file). A file that cannot be written is `TOOL001: --also-write FORMAT output failed: ...` and exit `2`,
-printed after the primary report, and the other files are still written. `--sarif-fingerprints` applies to a SARIF file
+printed after the primary report, and the other files are still written. A report records the verdict of the lint (its `exitCode` in SARIF), never a failure to write a file: a file cannot say that it, or another one, was not written, so the process exits `2` while a file that was written still says `0` or `1`. `--sarif-fingerprints` applies to a SARIF file
 written this way; `--also-write` is not accepted with `--compare-quality`.
 
 | Exit code | Meaning |

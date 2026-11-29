@@ -1492,8 +1492,8 @@ def _finish(report: RunReport, args: argparse.Namespace) -> int:
         failure = _emit(render_report(report, args.format, code), args)
     except _StdoutClosed:
         failure, closed = None, True
-    # The secondary files come after the primary report is out, from the same report object and the same exit status,
-    # and whether or not the reader of stdout stayed (#189).
+    # The secondary files come after the primary report is out, from the same report object and the same lint verdict
+    # (a write failure below is not part of what a report records), whether or not the reader of stdout stayed (#189).
     failures = ([] if failure is None else [failure]) + _write_secondary(report, args, code)
     if failures:  # set before the lines below: they may hit a closed stderr
         code = refuse(ExitReason("output_failed", failures[0]), announce=False)
