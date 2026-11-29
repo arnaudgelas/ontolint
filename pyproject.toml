@@ -130,6 +130,12 @@ coverage_timeout = 900
 # normal xdist worker teardown even when mutation testing is not enabled.
 addopts = "-p no:pytest_gremlins --cov=ontolint --cov-branch --cov-report=term-missing --cov-fail-under=95 --strict-markers"
 testpaths = ["tests"]
+# A test that blocks fails by name, with the stack of every thread, instead of holding a runner until the job limit.  The
+# slowest test takes 68 s on 14 cores under xdist (2 minutes for the whole suite); the hosted gate takes 11 minutes, so 600 s
+# leaves a margin of about 2 over a hosted run of that test, and well under the 20-minute job.  Mark a test that needs more
+# with @pytest.mark.timeout(N).  The method is the plugin's default: SIGALRM where the platform has it (the test fails and
+# the session goes on), a watcher thread where it has not (Windows).
+timeout = 600
 markers = [
     "smoke: the small cross-platform suite run on Linux, macOS and Windows (scripts/gate.py --smoke)",
     "benchmark: opt-in large-ontology resource-budget benchmarks (set ONTOLINT_BENCH=1)",
@@ -187,6 +193,7 @@ dev = [
     "pytest-cov>=7.1.0",
     "pytest-gremlins>=1.13.2",
     "pytest-randomly>=5.1.0",
+    "pytest-timeout>=2.4.0",
     "pytest-xdist>=3.8.0",
     "pyyaml>=6.0.2",
     "ruff>=0.17.4",
