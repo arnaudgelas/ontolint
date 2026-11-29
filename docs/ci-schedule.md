@@ -27,7 +27,8 @@ fails until it is. It reacts only after it exists on the default branch, so its 
 scheduled run after it is merged; there is no dispatch to rehearse it with, which the script's tests stand in for.
 
 `corpus.yml` is green when nothing moved and red, with the diff, when something did. It needs the network (GitHub and the
-hosts of the calibration files) and fetches into the runner's temporary directory; nothing it downloads is committed
+hosts of the calibration files) and Docker (it builds the ROBOT image first: the automatce edit file is read through
+ROBOT), and fetches into the runner's temporary directory; nothing it downloads is committed
 (`docs/validation/corpus.md`).
 
 ### Reproduce a run
@@ -35,6 +36,7 @@ hosts of the calibration files) and fetches into the runner's temporary director
 The artifact is optional: the same diff is one command away on any machine with the network.
 
 ```bash
+docker build --tag ontolint-robot:1.9.11 docker/robot   # the automatce edit file is read through ROBOT
 uv run python scripts/corpus.py fetch DIR
 uv run python scripts/corpus_counts.py check DIR      > rule-counts.md
 uv run python scripts/metric_corpus.py check DIR      > metric-corpus.txt

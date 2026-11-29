@@ -363,3 +363,62 @@ def test_the_command_line_lists_fetches_verifies_and_prints_the_tree(
     assert "the corpus is the pinned one" in capsys.readouterr().out
     assert corpus.main(["tree", str(tmp_path / "dir")]) == 0
     assert capsys.readouterr().out.count("  demo/src/") == 3
+
+
+# -- 4. the closure sources: EMMO and the automatce edit file (issue #327) ---------------------------------------------
+
+
+def _pinned_source(source_id: str) -> Any:
+    (found,) = [s for s in corpus.load() if s.id == source_id]
+    return found
+
+
+@pytest.mark.parametrize("source", [s.id for s in corpus.load() if not s.flat])
+def test_every_path_a_run_names_under_the_root_is_a_pinned_file(source: str) -> None:
+    """A catalog a run names that is not pinned is never fetched, and the run ends in exit 2 instead of a count."""
+    found = _pinned_source(source)
+    prefix = "{root}/"
+    for run in found.runs:
+        named = [arg.removeprefix(prefix) for arg in run.args if arg.startswith(prefix)]
+        assert set(named) <= set(found.files), (source, run.name, sorted(set(named) - set(found.files)))
+        assert set(run.inputs) <= set(found.files), (source, run.name)
+
+
+def test_emmo_pins_the_closure_of_its_umbrella_and_a_catalog_in_every_directory() -> None:
+    emmo = _pinned_source("emmo")
+    (run,) = emmo.runs
+
+    assert emmo.repository == "emmo-repo/EMMO" and emmo.licence == "CC-BY-4.0"
+    assert run.inputs == ("emmo.ttl",)
+    assert {"--follow-imports", "--import-root", "--catalog"} <= set(run.args)
+    directories = {str(Path(path).parent) for path in emmo.files if path.endswith(".ttl")}
+    catalogs = {str(Path(path).parent) for path in emmo.files if path.endswith("catalog-v001.xml")}
+    assert directories == catalogs, "the catalog next to each directory of modules is consulted before the root one"
+    assert len(emmo.files) == 49
+
+
+def test_the_automatce_edit_file_is_read_through_robot_and_pins_its_twelve_imports() -> None:
+    automatce = _pinned_source("automatce-edit")
+    (run,) = automatce.runs
+
+    assert run.inputs == ("src/ontology/automatce-edit.owl",)
+    assert "--convert-with-robot" in run.args and "--follow-imports" in run.args
+    imported = [path for path in automatce.files if "/components/" in path or "/imports/" in path]
+    assert len(imported) == 12
+    assert set(automatce.files) == {*imported, "src/ontology/automatce-edit.owl", "src/ontology/catalog-v001.xml"}
+
+
+def test_a_run_that_converts_with_robot_has_the_image_built_before_the_counts_are_checked() -> None:
+    """The edit file and its components are Functional and Manchester Syntax; without the image every file of the run
+    is refused (exit 2) and the weekly check is red for a reason that is not the corpus."""
+    workflow = (ROOT / ".github" / "workflows" / "corpus.yml").read_text(encoding="utf-8")
+    tag = "ontolint-robot:1.9.11"
+
+    assert any("--convert-with-robot" in run.args for source in corpus.load() for run in source.runs)
+    assert f"docker build --tag {tag} docker/robot" in workflow
+    assert workflow.index("- name: Build the ROBOT image") < workflow.index(
+        "- name: Check the findings per rule and file"
+    )
+    cli_default = (ROOT / "src" / "ontolint" / "cli.py").read_text(encoding="utf-8")
+    assert f'"--robot-image", default="{tag}"' in cli_default, "the image the run asks for by default is the one built"
+    assert f"ROBOT_IMAGE: {tag}" in (ROOT / ".github" / "workflows" / "validation.yml").read_text(encoding="utf-8")

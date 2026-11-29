@@ -8,7 +8,7 @@
     "--fail-on",
     "never"
   ],
-  "ontolint_version": "0.16.0",
+  "ontolint_version": "0.18.0",
   "runs": {
     "automatce-base.ttl/default": {
       "exit_status": 0,
@@ -30,6 +30,64 @@
             "METRIC010": 1,
             "ONT003": 1,
             "ONT005": 1
+          }
+        }
+      }
+    },
+    "automatce-edit/closure": {
+      "exit_status": 0,
+      "expected_exit_status": 0,
+      "files": {
+        "src/ontology/automatce-edit.owl": {
+          "counts": {
+            "GOV001": 14,
+            "LEX009": 1,
+            "METRIC006": 1,
+            "METRIC010": 1,
+            "ONT004": 1,
+            "ONT005": 1,
+            "OWL011": 1
+          }
+        },
+        "src/ontology/components/automatce-dismantling_information.owl": {
+          "counts": {
+            "GOV001": 3,
+            "LEX020": 4
+          }
+        },
+        "src/ontology/components/automatce-engineering_data.owl": {
+          "counts": {
+            "GOV001": 2,
+            "LEX020": 3
+          }
+        },
+        "src/ontology/components/automatce-material_data.owl": {
+          "counts": {
+            "GOV001": 6,
+            "LEX002": 56,
+            "LEX009": 2,
+            "LEX020": 5
+          }
+        },
+        "src/ontology/components/automatce-product_data.owl": {
+          "counts": {
+            "LEX020": 1
+          }
+        },
+        "src/ontology/components/automatce-sustainability_data.owl": {
+          "counts": {
+            "LEX016": 1
+          }
+        },
+        "src/ontology/components/automatce-transactional_data.owl": {
+          "counts": {
+            "GOV001": 2,
+            "LEX015": 2
+          }
+        },
+        "src/ontology/components/automatce-usage_data.owl": {
+          "counts": {
+            "LEX020": 2
           }
         }
       }
@@ -241,6 +299,21 @@
             "ONT001": 1,
             "OWL005": 51,
             "OWL006": 19
+          }
+        }
+      }
+    },
+    "emmo/closure": {
+      "exit_status": 0,
+      "expected_exit_status": 0,
+      "files": {
+        "emmo.ttl": {
+          "counts": {
+            "DATA003": 1,
+            "GOV017": 1,
+            "IRI004": 1,
+            "LEX001": 2,
+            "LEX002": 2
           }
         }
       }
