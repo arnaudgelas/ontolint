@@ -530,4 +530,33 @@ CASES = {
             _ttl("individual is not a term", 'ex:i a owl:NamedIndividual ; oio:hasDbXref "http://example.org/x" .'),
         ],
     ),
+    "OBO017": rule_cases(
+        [
+            _ttl("unknown prefix", 'ex:A a owl:Class ; oio:hasDbXref "NOSUCHDB:123" .'),
+            _ttl("misspelt prefix", 'ex:A a owl:Class ; oio:hasDbXref "PMDI:12345" .'),
+            _ttl("on a property", 'ex:p a owl:ObjectProperty ; oio:hasDbXref "NOSUCHDB:1" .'),
+            _ttl("language-tagged", 'ex:A a owl:Class ; oio:hasDbXref "NOSUCHDB:1"@en .'),
+            _ttl("one good and one unknown", 'ex:A a owl:Class ; oio:hasDbXref "PMID:1", "NOSUCHDB:2" .'),
+            _ttl("axiom annotation", "ex:A a owl:Class . " + _axiom('oio:hasDbXref "NOSUCHDB:1"')),
+            _ttl(
+                "axiom with several sources",
+                "ex:A a owl:Class . ex:B a owl:Class . "
+                + _axiom('oio:hasDbXref "NOSUCHDB:1"').replace(
+                    "owl:annotatedSource ex:A", "owl:annotatedSource ex:A, ex:B"
+                ),
+            ),
+        ],
+        [
+            _ttl("pubmed", 'ex:A a owl:Class ; oio:hasDbXref "PMID:12345" .'),
+            _ttl("doi", 'ex:A a owl:Class ; oio:hasDbXref "DOI:10.1000/182" .'),
+            _ttl("case is not compared", 'ex:A a owl:Class ; oio:hasDbXref "pmid:12345", "Doi:10.1/x" .'),
+            _ttl("a synonym of the registry", 'ex:A a owl:Class ; oio:hasDbXref "MESH:D000001" .'),
+            _ttl("a url is OBO016's", 'ex:A a owl:Class ; oio:hasDbXref "http://example.org/x" .'),
+            _ttl("not a curie is OBO015's", 'ex:A a owl:Class ; oio:hasDbXref "no colon here" .'),
+            _ttl("an iri value is not read", "ex:A a owl:Class ; oio:hasDbXref <http://example.org/x> ."),
+            _ttl("ontology header is not a term", 'ex:onto a owl:Ontology ; oio:hasDbXref "NOSUCHDB:1" .'),
+            _ttl("untyped resource is not a term", 'ex:x oio:hasDbXref "NOSUCHDB:1" .'),
+            _ttl("individual is not a term", 'ex:i a owl:NamedIndividual ; oio:hasDbXref "NOSUCHDB:1" .'),
+        ],
+    ),
 }

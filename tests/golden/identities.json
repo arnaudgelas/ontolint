@@ -4060,6 +4060,92 @@
     "d1e6c375ef16319d39bd6f6e4a9cd34ae788ef67ae2ea2b1d9f7964d7b530cc4"
    ]
   ],
+  "OBO017:axiom annotation": [
+   [
+    "OBO017",
+    "https://example.test/onto#A",
+    [
+     "http://www.geneontology.org/formats/oboInOwl#hasDbXref",
+     "\"NOSUCHDB:1\""
+    ],
+    "f163e110ed1e538f6e1f0a2332745ac4414514d1fc28d185f7b9cd8009928564"
+   ]
+  ],
+  "OBO017:axiom with several sources": [
+   [
+    "OBO017",
+    "https://example.test/onto#A",
+    [
+     "http://www.geneontology.org/formats/oboInOwl#hasDbXref",
+     "\"NOSUCHDB:1\""
+    ],
+    "f163e110ed1e538f6e1f0a2332745ac4414514d1fc28d185f7b9cd8009928564"
+   ],
+   [
+    "OBO017",
+    "https://example.test/onto#B",
+    [
+     "http://www.geneontology.org/formats/oboInOwl#hasDbXref",
+     "\"NOSUCHDB:1\""
+    ],
+    "7dd9d980e641fbef67827cd9840e0bcae5f2f42b2b927a1facf0a7bcdf45042a"
+   ]
+  ],
+  "OBO017:language-tagged": [
+   [
+    "OBO017",
+    "https://example.test/onto#A",
+    [
+     "http://www.geneontology.org/formats/oboInOwl#hasDbXref",
+     "\"NOSUCHDB:1\"@en"
+    ],
+    "0cc620d26adc9b61c3c8cc1a3ad89c415491058eb72437979b21d2021dc8080f"
+   ]
+  ],
+  "OBO017:misspelt prefix": [
+   [
+    "OBO017",
+    "https://example.test/onto#A",
+    [
+     "http://www.geneontology.org/formats/oboInOwl#hasDbXref",
+     "\"PMDI:12345\""
+    ],
+    "131a92d968ed21172a7c473d316fb7e74b8297f4726256c66474c7fba4b69171"
+   ]
+  ],
+  "OBO017:on a property": [
+   [
+    "OBO017",
+    "https://example.test/onto#p",
+    [
+     "http://www.geneontology.org/formats/oboInOwl#hasDbXref",
+     "\"NOSUCHDB:1\""
+    ],
+    "0ec794a246a015edea15b023a71c5c7c7297391e168288411b02313abdad609a"
+   ]
+  ],
+  "OBO017:one good and one unknown": [
+   [
+    "OBO017",
+    "https://example.test/onto#A",
+    [
+     "http://www.geneontology.org/formats/oboInOwl#hasDbXref",
+     "\"NOSUCHDB:2\""
+    ],
+    "c6be23fad3769747e8c10e6cac8af4a967ba6aa6c8fba17182976fbb77deaa9d"
+   ]
+  ],
+  "OBO017:unknown prefix": [
+   [
+    "OBO017",
+    "https://example.test/onto#A",
+    [
+     "http://www.geneontology.org/formats/oboInOwl#hasDbXref",
+     "\"NOSUCHDB:123\""
+    ],
+    "f17dd0748c6ed87f5aef9951bcb0fd6a704d8cf9190f327f066740dfc201ed15"
+   ]
+  ],
   "ONT001:no owl:Ontology": [
    [
     "ONT001",
