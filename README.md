@@ -220,11 +220,24 @@ ontolint ontology.ttl --fail-on warning
 Supported report formats are `text`, `json`, `sarif` and `markdown`, a summary for a pull request
 (see [Pull-request summary (Markdown)](#pull-request-summary-markdown)).
 
+**A second report from the same run.** `--also-write FORMAT=FILE` (repeatable) writes the report in another format to a file,
+from the run that prints or writes the primary one: the same findings after the baseline, the same exit status, the same text a
+run of its own would write with `--output` (always UTF-8). One run then gives a Markdown summary and a SARIF report:
+
+```bash
+ontolint ontology.ttl --format sarif --output ontolint.sarif --also-write markdown=summary.md
+```
+
+`FORMAT` is one of the four above; the files must differ from `--output` and from each other (the same file under two
+spellings is the same file). A file that cannot be written is `TOOL001: --also-write FORMAT output failed: ...` and exit `2`,
+printed after the primary report, and the other files are still written. `--sarif-fingerprints` applies to a SARIF file
+written this way; `--also-write` is not accepted with `--compare-quality`.
+
 | Exit code | Meaning |
 | --- | --- |
 | `0` | No finding meets the configured `--fail-on` threshold. |
 | `1` | At least one finding meets the threshold. |
-| `2` | Tool failure: unreadable input or configuration, an unknown rule selector, a usage error, a report that cannot be written to `--output` (`TOOL001: report output failed: ...`), or a requested rule that `failed` or is `unsupported` (for example `--owl-profile` without Docker, or a SHACL validation that exceeds `--max-validation-seconds`). |
+| `2` | Tool failure: unreadable input or configuration, an unknown rule selector, a usage error, a report that cannot be written to `--output` (`TOOL001: report output failed: ...`) or to a file of `--also-write`, or a requested rule that `failed` or is `unsupported` (for example `--owl-profile` without Docker, or a SHACL validation that exceeds `--max-validation-seconds`). |
 | `141` | The reader of stdout or stderr closed the pipe before the output was written, as `head` does when a long report is piped into it. This is 128 plus SIGPIPE, the status a shell reports for `cat`, `grep` or `git` in the same case. Nothing is printed, and the report and the verdict are not delivered. |
 
 **Console encoding.** A `text` or `markdown` report is written to stdout in the encoding of the stream. When that encoding cannot
@@ -737,7 +750,7 @@ jobs:
 | Input | Meaning |
 | --- | --- |
 | `files` (required) | Files or directories, one per line, inside the workspace (symlinks resolved; anything outside is refused). |
-| `args` | More ontolint options, one argument per line (`--profile` and `strict` on two lines). `--format`, `--output`, `--measurements`, `--list-rules`, `--explain`, `--version` and `--help` are refused, abbreviations included: the Action chooses the report format and file. |
+| `args` | More ontolint options, one argument per line (`--profile` and `strict` on two lines). `--format`, `--output`, `--also-write`, `--measurements`, `--list-rules`, `--explain`, `--version` and `--help` are refused, abbreviations included: the Action chooses the report format and file. |
 | `fail-on` | `error`, `warning`, `info` or `never`; empty keeps ontolint's default. |
 | `sarif-file` | Where to write the SARIF report (default `ontolint.sarif`); it must resolve inside the workspace. |
 | `summary` | `true` (default) appends the [Markdown summary](#pull-request-summary-markdown) to the job summary. |
