@@ -1,14 +1,18 @@
 # What the Action's second ontolint run costs
 
-The Action (`action/entrypoint.py run`) runs ontolint **twice** on the same files: once for the Markdown summary
+> **Status.** The decision below was taken: the CLI writes a second report from one run (`--also-write`, #189) and the
+> Action makes **one** run (#190). This page measures the Action as it was until then, and
+> `scripts/measure_action_runs.py` still builds those two commands (it carries its own copy of how the Action built
+> them) so that the measurement can be repeated.
+
+Until #190 the Action (`action/entrypoint.py run`) ran ontolint **twice** on the same files: once for the Markdown summary
 (`--format markdown`) and once for the SARIF report (`--format sarif`). Issue #188 asked what that costs and whether the
 two runs can disagree, before deciding on #189 (the CLI writes a second report from one run) and #190 (the Action uses it).
 This page records the measurement and what follows from it.
 
 ## Method
 
-`scripts/measure_action_runs.py` writes its own inputs, builds the two commands with the Action's own `report_command` (it
-does not reimplement it) and runs them from the workspace, as the Action does. Each Action invocation is a Markdown run
+`scripts/measure_action_runs.py` writes its own inputs, builds the two commands the Action ran until #190 and runs them from the workspace, as the Action does. Each Action invocation is a Markdown run
 then a SARIF run. Wall time is the median of five invocations; "one run" is the Markdown run alone. Peak memory is the
 largest `ru_maxrss` of any run, read by a wrapper process per run. The reports are hashed: the five Markdown reports must be
 byte-identical, and so must the five SARIF reports.

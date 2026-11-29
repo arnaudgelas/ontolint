@@ -222,11 +222,27 @@ def read_settings(env: Mapping[str, str]) -> Settings:
     )
 
 
-def report_command(command: Sequence[str], settings: Settings, fmt: str, output: Path) -> list[str]:
-    """The ontolint invocation that writes one report; the order is the inputs, then what the Action decides."""
+def run_command(command: Sequence[str], settings: Settings, markdown: Path | None) -> list[str]:
+    """The one ontolint invocation: the SARIF report to ``sarif-file`` and, when ``markdown`` is given, the summary.
+
+    The order is the inputs, then what the Action decides.  The Markdown file is a second report of the same run
+    (``--also-write``), so both reports show the same findings and the exit status is the run's own (#190).
+    """
     fail_on = ["--fail-on", settings.fail_on] if settings.fail_on else []
-    partial = ["--sarif-fingerprints"] if settings.sarif_fingerprints and fmt == "sarif" else []
-    return [*command, *settings.files, *settings.extra, *partial, *fail_on, "--format", fmt, "--output", str(output)]
+    partial = ["--sarif-fingerprints"] if settings.sarif_fingerprints else []
+    also = ["--also-write", f"markdown={markdown}"] if markdown is not None else []
+    return [
+        *command,
+        *settings.files,
+        *settings.extra,
+        *partial,
+        *fail_on,
+        "--format",
+        "sarif",
+        "--output",
+        str(settings.sarif_file),
+        *also,
+    ]
 
 
 def child_environment(env: Mapping[str, str]) -> dict[str, str]:
@@ -236,7 +252,7 @@ def child_environment(env: Mapping[str, str]) -> dict[str, str]:
 
 
 def _run_wrapped(argv: Sequence[str], env: Mapping[str, str], cwd: Path) -> int:
-    """Run one report with workflow commands switched off, so nothing it prints can be read as one."""
+    """Run ontolint with workflow commands switched off, so nothing it prints can be read as one."""
     token = secrets.token_hex(16)
     print(f"::stop-commands::{token}", flush=True)
     try:
@@ -253,22 +269,20 @@ def _append(path: Path, data: bytes) -> None:
 
 
 def run(settings: Settings, command: Sequence[str] | None = None, env: Mapping[str, str] | None = None) -> int:
-    """Write the Markdown summary and the SARIF report; return the exit status ontolint gave (the worst of them)."""
+    """Write the SARIF report and the Markdown summary from one ontolint run; return the exit status it gave."""
     command = command or [sys.executable, "-m", "ontolint"]
     env = os.environ if env is None else env
     settings.sarif_file.parent.mkdir(parents=True, exist_ok=True)
-    codes = []
     markdown = None
     if settings.summary:
         # A private directory (mode 0700) that the runner removes with its temporary directory at the job's end.
         markdown = Path(tempfile.mkdtemp(prefix="ontolint-action-", dir=settings.runner_temp)) / "summary.md"
-        codes.append(_run_wrapped(report_command(command, settings, "markdown", markdown), env, settings.workspace))
+    code = _run_wrapped(run_command(command, settings, markdown), env, settings.workspace)
+    if markdown is not None:
         if settings.step_summary is None:
             print("GITHUB_STEP_SUMMARY is not set; the Markdown summary was not appended.")
         elif markdown.exists():
             _append(settings.step_summary, markdown.read_bytes())
-    codes.append(_run_wrapped(report_command(command, settings, "sarif", settings.sarif_file), env, settings.workspace))
-    code = max(codes)
     if settings.github_output is not None:
         kept = markdown if markdown is not None and markdown.exists() else ""
         outputs = {"exit-code": code, "sarif-file": settings.sarif_file, "summary-file": kept}
