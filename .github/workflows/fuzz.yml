@@ -78,6 +78,13 @@ jobs:
           --case-seconds 20
           --out fuzz-out
 
+      # A job cut at timeout-minutes, or a run cancelled by hand, ends the fuzz step as "cancelled" and still runs this
+      # step: ``always()`` is true on a cancellation (#305).  Observed on run 46123869697 (cancelled at 40 minutes: this
+      # step ran and artifact fuzz-crashes-lint-seed-5 was kept) and, for a job cut at its limit, on run 46122669870
+      # (validation.yml, "Upload mutation reports" ran 5 s after the cut).  The runner gives such a step only seconds,
+      # so the fuzzer writes each crasher as soon as it is minimised (at most --shrink-seconds, 60 s, after it is found),
+      # not at the end of the budget.  A crasher still being shrunk when the job is cut is lost; the twenty minutes of
+      # headroom in the budget check keep that from happening to a run that is not cancelled.
       - name: Upload crashers
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
