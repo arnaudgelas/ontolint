@@ -20,7 +20,7 @@ Rules marked **Selectable: no** are pipeline rules, of backend `cli`
 and `--list-rules --format json` reports them with `"selectable": false`.
 
 
-**257 of 312 catalogue rules are implemented; 55 are TODO.**
+**258 of 313 catalogue rules are implemented; 55 are TODO.**
 
 | Family | Implemented | TODO |
 | --- | --- | --- |
@@ -36,7 +36,7 @@ and `--list-rules --format json` reports them with `"selectable": false`.
 | [LEX](#lex) | 25 | 0 |
 | [LIB](#lib) | 3 | 0 |
 | [METRIC](#metric) | 14 | 0 |
-| [OBO](#obo) | 16 | 0 |
+| [OBO](#obo) | 17 | 0 |
 | [ONT](#ont) | 9 | 0 |
 | [OWL](#owl) | 45 | 0 |
 | [SEC](#sec) | 16 | 0 |
@@ -318,6 +318,7 @@ and `--list-rules --format json` reports them with `"selectable": false`.
 | [OBO012](rules/obo.md) | Label that breaks OBO naming conventions | info |
 | [OBO015](rules/obo.md) | Malformed database cross-reference | warning |
 | [OBO016](rules/obo.md) | Database cross-reference written as a URL or an IRI | info |
+| [OBO017](rules/obo.md) | Database cross-reference with a prefix no known registry lists | info |
 | [OBO014](rules/obo.md) | More than one textual definition in the same language | warning |
 | [OBO013](rules/obo.md) | Definition starts with a lowercase letter | info |
 
