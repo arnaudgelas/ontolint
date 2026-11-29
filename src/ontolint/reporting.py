@@ -223,6 +223,7 @@ def occurrence_indexes(report: FileReport) -> list[int]:
 
     The rank follows the path-free version 1 :func:`fingerprint` (the message), never the line or the place in the
     report, so a re-serialized file ranks its findings as before.  A finding whose identity is its own is always 1.
+    The rank counts per :data:`LINE_HASH_DIGITS` prefix, so two identities that collide on it, in one file, still differ.
     Findings equal in every compared field cannot be told apart and rank in report order.
     """
     ids = [identity(f) for f in report.findings]
@@ -230,8 +231,9 @@ def occurrence_indexes(report: FileReport) -> list[int]:
     seen: Counter[str] = Counter()
     ranks = [0] * len(ids)
     for i in order:
-        seen[ids[i]] += 1
-        ranks[i] = seen[ids[i]]
+        prefix = ids[i][:LINE_HASH_DIGITS]  # rank per prefix, so two identities that share one are still told apart
+        seen[prefix] += 1
+        ranks[i] = seen[prefix]
     return ranks
 
 

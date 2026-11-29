@@ -277,6 +277,16 @@ def test_two_equal_findings_get_two_indexes() -> None:
     assert sorted([first.split(":")[1], second.split(":")[1]]) == ["1", "2"]
 
 
+def test_two_identities_that_share_the_prefix_in_one_file_still_get_two_values(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A prefix collision is possible by design (64 bits); inside one file the rank must still tell the results apart."""
+    monkeypatch.setattr("ontolint.reporting.LINE_HASH_DIGITS", 1)
+    findings = [_finding(focus=f"https://example.test/{n}") for n in range(40)]  # 40 identities, 16 prefixes
+
+    hashes = [_line_hash(r) for r in _constructed(*findings)]
+
+    assert len(set(hashes)) == len(hashes)
+
+
 def test_the_index_counts_per_file_so_the_same_finding_in_two_files_has_one_value() -> None:
     f = _finding()
     report = RunReport(
