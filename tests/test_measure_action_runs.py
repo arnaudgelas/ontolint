@@ -36,7 +36,7 @@ def test_the_commands_are_the_two_the_action_runs(tmp_path: Path) -> None:
         assert argv[:3] == [sys.executable, "-m", "ontolint"]
         assert argv[argv.index("--format") + 1] == fmt
         assert "large.ttl" in argv
-    # What the Action itself builds for the same settings (report_command): the script does not reimplement it.
+    # The commands the Action built until #190, kept so that the measurement of issue #188 can be repeated.
     assert both["markdown"][-1] == str(tmp_path / "out" / "summary.md")
     assert both["sarif"][-1] == str(tmp_path / "out" / "ontolint.sarif")
 

@@ -1,7 +1,7 @@
 """Measure what the Action's second ontolint run costs (issue #188).
 
 The Action (``action/entrypoint.py run``) runs ontolint twice on the same files: once for the Markdown summary and once
-for the SARIF report.  This script builds the very two commands the Action runs (``report_command``), on synthetic
+for the SARIF report.  This script builds the two commands the Action ran until #190, on synthetic
 inputs it writes itself, and reports:
 
 * the wall time and the peak memory of one run and of the Action's two, over several repetitions (the median);
@@ -116,8 +116,15 @@ def shacl_run(directory: Path, nodes: int, budget: float | None) -> Scenario:
     )
 
 
+def legacy_command(base: Sequence[str], settings: object, fmt: str, output: Path) -> list[str]:
+    """One of the Action's two commands as it built them until #190: the inputs, the options, then one format."""
+    fail_on = ["--fail-on", settings.fail_on] if settings.fail_on else []  # type: ignore[attr-defined]
+    partial = ["--sarif-fingerprints"] if settings.sarif_fingerprints and fmt == "sarif" else []  # type: ignore[attr-defined]
+    return [*base, *settings.files, *settings.extra, *partial, *fail_on, "--format", fmt, "--output", str(output)]  # type: ignore[attr-defined]
+
+
 def commands(entry: object, scenario: Scenario, directory: Path) -> dict[str, list[str]]:
-    """The two commands of the Action for ``scenario``: the Markdown summary and the SARIF report."""
+    """The two commands the Action ran for ``scenario`` until #190: the Markdown summary and the SARIF report."""
     settings = entry.Settings(  # type: ignore[attr-defined]
         workspace=directory,
         files=scenario.files,
@@ -131,8 +138,8 @@ def commands(entry: object, scenario: Scenario, directory: Path) -> dict[str, li
     )
     base = [sys.executable, "-m", "ontolint"]
     return {
-        "markdown": entry.report_command(base, settings, "markdown", directory / "out" / "summary.md"),  # type: ignore[attr-defined]
-        "sarif": entry.report_command(base, settings, "sarif", directory / "out" / "ontolint.sarif"),  # type: ignore[attr-defined]
+        "markdown": legacy_command(base, settings, "markdown", directory / "out" / "summary.md"),
+        "sarif": legacy_command(base, settings, "sarif", directory / "out" / "ontolint.sarif"),
     }
 
 
@@ -155,7 +162,7 @@ def run_one(argv: Sequence[str], directory: Path, output: Path) -> Run:
 
 
 def action_pair(entry: object, scenario: Scenario, directory: Path) -> tuple[Run, Run]:
-    """What one Action invocation does: the Markdown run, then the SARIF run."""
+    """What one Action invocation did until #190: the Markdown run, then the SARIF run."""
     (directory / "out").mkdir(exist_ok=True)
     both = commands(entry, scenario, directory)
     markdown = run_one(both["markdown"], directory, directory / "out" / "summary.md")
