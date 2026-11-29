@@ -1,0 +1,48 @@
+name: Scheduled failure report
+
+# A scheduled workflow that ends red or cancelled (a failed step, a job cut at its timeout, a runner shut down) opens, or
+# comments on, one issue titled "Scheduled run failing: <workflow>", so a red schedule is a work item and not something a
+# maintainer has to notice (#306: the fuzz run was red for five days, the validation run was cut at its limit twice).
+#
+# This is the only workflow that may write issues.  The scheduled workflows keep `contents: read`; this one reacts to
+# their end (`workflow_run`) and gives `issues: write` to its one job.  It runs from the default branch, checks out
+# that branch (never the code of the run it reports) and passes the run's details to the script through the
+# environment.  Add a scheduled workflow to the list below: tests/test_scheduled_failure.py fails until you do.
+# A run started by hand or by a push is not reported: the person who started it is looking at it.  See docs/ci-schedule.md.
+on:
+  workflow_run:
+    workflows: [Benchmarks, Corpus, Fuzz, Jena, Validation]
+    types: [completed]
+
+permissions: {}
+
+concurrency:
+  group: scheduled-failure-${{ github.event.workflow_run.name }}
+  cancel-in-progress: false
+
+jobs:
+  report:
+    name: Report a red scheduled run
+    if: github.event.workflow_run.event == 'schedule' && (github.event.workflow_run.conclusion == 'failure' || github.event.workflow_run.conclusion == 'cancelled' || github.event.workflow_run.conclusion == 'timed_out')
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Open or update the tracking issue
+        run: python3 scripts/report_scheduled_failure.py
+        env:
+          GH_REPO: ${{ github.repository }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          RUN_WORKFLOW: ${{ github.event.workflow_run.name }}
+          RUN_CONCLUSION: ${{ github.event.workflow_run.conclusion }}
+          RUN_EVENT: ${{ github.event.workflow_run.event }}
+          RUN_URL: ${{ github.event.workflow_run.html_url }}
+          RUN_ID: ${{ github.event.workflow_run.id }}
+          RUN_SHA: ${{ github.event.workflow_run.head_sha }}
