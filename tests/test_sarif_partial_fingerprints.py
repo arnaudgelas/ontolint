@@ -278,7 +278,7 @@ def test_two_equal_findings_get_two_indexes() -> None:
 
 
 def test_two_identities_that_share_the_prefix_in_one_file_still_get_two_values(monkeypatch: pytest.MonkeyPatch) -> None:
-    """A prefix collision is possible by design (64 bits); inside one file the rank must still tell the results apart."""
+    """A prefix collision is possible by design (64 bits); in one file the rank must still tell them apart."""
     monkeypatch.setattr("ontolint.reporting.LINE_HASH_DIGITS", 1)
     findings = [_finding(focus=f"https://example.test/{n}") for n in range(40)]  # 40 identities, 16 prefixes
 
