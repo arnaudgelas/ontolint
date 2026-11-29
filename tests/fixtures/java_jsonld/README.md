@@ -1,13 +1,15 @@
 # JSON-LD written by a Java tool
 
-Real output of Apache Jena's `riot`, kept so that the source-region tests read JSON-LD laid out by
-Java's Jackson pretty-printer, not only by RDFLib's writer (issue #7).
+Real output of Apache Jena's `riot` (issue #7), of the OWL API and of RDF4J (issue #67), kept so that the
+source-region tests read JSON-LD laid out by Java's Jackson pretty-printer, not only by RDFLib's writer.
 
 | File | Written by | Layout |
 |------|------------|--------|
 | `pets.ttl` | by hand | the input of both exports |
 | `pets.jsonld10.jsonld` | Jena's JSON-LD 1.0 writer: jsonld-java 0.13.4, printed by Jackson 2.15.3 (`DefaultPrettyPrinter`) | `"key" : value`, two-space indent, `[ {` and `}, {` |
 | `pets.jsonld11.jsonld` | Jena's default JSON-LD writer (1.1: titanium-json-ld 1.3.2) | `"key": value`, four-space indent, one value per line |
+| `pets.owlapi.jsonld` | OWL API 4.5.29 `RDFJsonLDDocumentFormat` (as Protégé 5 writes JSON-LD) | expanded form: a top-level array, no `@context`, no `@graph`; `"key" : value`, two-space indent, `[ {` and `}, {` |
+| `pets.rdf4j.jsonld` | RDF4J 4.3.15 Rio `RDFFormat.JSONLD` | the same expanded form and layout |
 
 Both files are committed as `riot` wrote them; do not reformat them. What the tests check:
 
@@ -29,6 +31,38 @@ Both files are committed as `riot` wrote them; do not reformat them. What the te
   This corroborates the files' origin for whoever runs it. The pull-request gate does not run it; the weekly job does. It trusts the JVM
   (`JAVA_HOME`, else `java` on `PATH`), as the tests trust their Python. It does not prove the
   bytes, which neither writer reproduces (see below).
+
+## The OWL API and RDF4J files (issue #67)
+
+Both tools write the *expanded* form, so they are held by `tests/test_java_jsonld_other_tools.py` and not by the Jena
+tests, which expect `@graph` and `@context`. Findings about them:
+
+- Jackson's `DefaultPrettyPrinter` lays out both, as it does Jena's 1.0 writer (`"@id" : `, `[ {`, `}, {`).
+- The RDF4J file is the graph of `pets.ttl`. The OWL API file is that graph **plus one triple**: the OWL API declares
+  every entity it finds used, so `skos:definition a owl:AnnotationProperty` is added (the test names it).
+- Blank nodes are labelled differently on every run (`_:genid1`, `_:931a30b6…`), so neither file can be reproduced byte
+  for byte; the opt-in check compares graphs.
+- Which tool wrote what is in `export/`: a Maven project and a one-file Java program for each, and `jars.sha256`, the
+  SHA-256 of every jar Maven resolves (57 for the OWL API, 30 for RDF4J).
+
+Made on 2026-11-29 in `maven@sha256:1a352420f7aba21f5ad08df31bab55f74c013fb491f1ae8ab1dd7ff9ed698584`
+(`maven:3.9-eclipse-temurin-17`, Temurin 17.0.20.1), with the network only to resolve the jars and none to export:
+
+```sh
+cd export/owlapi   # or export/rdf4j
+docker run --rm -v "$PWD:/w" -w /w maven:3.9-eclipse-temurin-17 mvn -q -B dependency:copy-dependencies -DoutputDirectory=/w/lib
+docker run --rm --network none -v "$PWD/../..:/w" -w /w/export/owlapi maven:3.9-eclipse-temurin-17 \
+  java -cp 'lib/*' Export.java /w/pets.ttl /w/pets.owlapi.jsonld
+```
+
+To check the committed files against what the tools write today (Docker and the network, once, for Maven; not run by
+the pull-request gate; `.github/workflows/jena.yml` runs it every Monday, `docs/ci-schedule.md`):
+
+```sh
+ONTOLINT_JAVA_JSONLD_DOCKER=1 uv run pytest tests/test_java_jsonld_other_tools.py -k today
+```
+
+It resolves the project, compares the jars with `jars.sha256`, exports `pets.ttl` and compares the graphs.
 
 ## Regenerating
 

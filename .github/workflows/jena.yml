@@ -4,7 +4,9 @@ name: Jena
 # checks that Apache Jena 4.10.0's own `riot` still writes the committed JSON-LD fixtures of tests/fixtures/java_jsonld
 # (up to the order the writers leave open); tests/test_jena_shacl.py (#207) checks that its `shacl validate` still does
 # what tests/fixtures/jena_shacl/cases.json records for the values behind SHQ008, SHQ011 and SHQ015.  The pull-request
-# gate has no Java, so only this job runs them.  The Jena
+# gate has no Java, so only this job runs them.  The second job, owlapi-rdf4j (#67), rebuilds the Maven projects of
+# tests/fixtures/java_jsonld/export in the image the fixtures were made in and checks that the OWL API and RDF4J
+# still write the committed JSON-LD (as graphs, and the jars against jars.sha256).  The Jena
 # zip is checked against the SHA-512 Apache publishes before anything is unpacked, and the test then checks each jar.
 # To move to another Jena version, follow tests/fixtures/java_jsonld/README.md ("Regenerating") and change JENA_VERSION and
 # JENA_SHA512 here together with the digests in the test.  See docs/ci-schedule.md.
@@ -71,3 +73,30 @@ jobs:
 
       - name: Run the SHACL engine checks
         run: uv run pytest tests/test_jena_shacl.py --no-cov -p no:randomly -rA
+
+  owlapi-rdf4j:
+    name: OWL API and RDF4J JSON-LD round trip
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up uv
+        uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
+        with:
+          enable-cache: true
+          version: ${{ env.UV_VERSION }}
+
+      - name: Set up Python
+        run: uv python install 3.13
+
+      - name: Install dependencies
+        run: uv sync --frozen --group dev
+
+      - name: Run the OWL API and RDF4J round-trip tests
+        env:
+          ONTOLINT_JAVA_JSONLD_DOCKER: "1"
+        run: uv run pytest tests/test_java_jsonld_other_tools.py -k today --no-cov -p no:randomly -rA
