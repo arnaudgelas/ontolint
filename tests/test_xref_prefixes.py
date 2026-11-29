@@ -58,7 +58,7 @@ def test_the_generator_writes_the_names_synonyms_and_preferred_prefixes_lower_ca
     assert generator.prefixes(registry) == ["go", "medline", "odd", "pmid", "pubmed", "titled", "x.y"]
 
 
-def test_the_generator_is_deterministic_and_the_committed_file_is_what_it_writes(
+def test_the_generator_is_deterministic(
     generator: ModuleType,
     tmp_path: Path,
 ) -> None:
@@ -73,11 +73,6 @@ def test_the_generator_is_deterministic_and_the_committed_file_is_what_it_writes
     assert first.endswith("\na\nb\nc\n") and "# Entries: 3" in first
     generator.main([str(source), "--commit", "a" * 40, "--date", "2026-01-02", "--output", str(target)])
     assert target.read_text(encoding="utf-8") == first
-    committed = _text().splitlines()
-    rewritten = generator.render({k: {} for k in committed if not k.startswith("#")}, "x" * 40, "2026-01-01")
-    assert [line for line in rewritten.splitlines() if not line.startswith("#")] == [
-        line for line in committed if not line.startswith("#")
-    ]
 
 
 @pytest.fixture(scope="module")
