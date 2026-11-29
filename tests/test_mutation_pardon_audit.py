@@ -177,10 +177,20 @@ def _loaded(graphs: GraphIndex) -> loader.LoadedGraph:
 
 
 _NAMED = GraphIndex({(URIRef(f"{BASE}s"), URIRef(f"{BASE}p"), URIRef(f"{BASE}o")): ("urn:g",)})
-# Each ``compare=False`` field of the scope with a way to build an object holding a given value in it.
-COMPARE_IGNORED: dict[tuple[str, str, str], Callable[[GraphIndex], object]] = {
-    ("ontolint.loader", "Module", "graphs"): _module,
-    ("ontolint.loader", "LoadedGraph", "graphs"): _loaded,
+_TRIPLES = ((URIRef(f"{BASE}s"), URIRef(f"{BASE}p"), URIRef(f"{BASE}o")),)
+
+
+def _module_with_triples(triples: object) -> loader.Module:
+    return loader.Module("a.ttl", "file:///a.ttl", frozenset(), _INDEX, graph=triples)  # type: ignore[arg-type]
+
+
+# Each ``compare=False`` field of the scope with a way to build an object holding a given value in it, and two
+# different values to build it with.
+COMPARE_IGNORED: dict[tuple[str, str, str], tuple[Callable[[Any], object], Any, Any]] = {
+    ("ontolint.loader", "Module", "graphs"): (_module, EMPTY_INDEX, _NAMED),
+    ("ontolint.loader", "LoadedGraph", "graphs"): (_loaded, EMPTY_INDEX, _NAMED),
+    # The triples of a module are a tuple of the size of the file: they must not be compared or hashed (issue #329).
+    ("ontolint.loader", "Module", "graph"): (_module_with_triples, (), _TRIPLES),
 }
 
 
@@ -192,8 +202,8 @@ def test_every_compare_false_field_of_the_mutation_scope_is_listed() -> None:
 
 @pytest.mark.parametrize("key", sorted(COMPARE_IGNORED), ids=".".join)
 def test_a_compare_false_field_does_not_take_part_in_equality(key: tuple[str, str, str]) -> None:
-    make = COMPARE_IGNORED[key]
-    plain, named = make(EMPTY_INDEX), make(_NAMED)
+    make, one, other = COMPARE_IGNORED[key]
+    plain, named = make(one), make(other)
 
     assert getattr(plain, key[2]) != getattr(named, key[2])
     assert plain == named

@@ -173,9 +173,9 @@ def _shared(
 
 
 def _module_document(module: Module) -> _Document:
-    graph = module.graph if module.graph is not None else Graph()
+    triples: Iterable[Triple] = module.graph if module.graph is not None else ()
     return _Document(
-        module.display, (module.display, ""), module.display, module.uri, lambda: (graph, module.source_index)
+        module.display, (module.display, ""), module.display, module.uri, lambda: (triples, module.source_index)
     )
 
 

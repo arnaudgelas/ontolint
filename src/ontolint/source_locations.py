@@ -17,7 +17,7 @@ import io
 import json
 import logging
 import re
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from typing import Any
 from urllib.parse import urljoin
 from xml.sax import SAXException, handler, make_parser
@@ -26,6 +26,7 @@ from xml.sax.xmlreader import AttributesNSImpl
 from rdflib import BNode, Graph, URIRef
 from rdflib.term import Node
 
+from .datasets import Triple
 from .models import Finding
 from .redaction import redact_userinfo
 from .reporting import Location
@@ -94,6 +95,16 @@ class SourceIndex:
         _ = self.locations
         return self._problem
 
+    def detach(self, triples: Iterable[Triple]) -> None:
+        """Stop holding the parsed graph: read the nodes of ``triples`` (the graph's own) when positions are asked for.
+
+        A closure keeps every module's triples as one compact tuple that the module and this index share, instead of
+        a second graph per module (issue #329).  Positions already computed, and an index that was not built from
+        a graph, are left as they are.
+        """
+        if isinstance(self._build, _Locator):
+            self._build.detach(triples)
+
     def for_findings(self, graph: Graph, findings: Sequence[Finding]) -> dict[Finding, Location]:
         """Return locations keyed by finding, including stable identities used for blank-node focuses.
 
@@ -123,23 +134,55 @@ def build_source_index(data: bytes, fmt: str, public_id: str, graph: Graph) -> S
     Locations are auxiliary: the parse has already succeeded, so a locator error must never fail the
     lint (see :class:`SourceIndex`).  Nothing is computed until the positions are first read.
     """
-    return SourceIndex(build=lambda: _locations(data, fmt, public_id, graph))
+    return SourceIndex(build=_Locator(data, fmt, public_id, graph))
 
 
-def _locations(data: bytes, fmt: str, public_id: str, graph: Graph) -> dict[Node, Location]:
+class _Locator:
+    """The deferred computation of a file's positions: the file's bytes, and the nodes of its parsed graph.
+
+    Of the graph it needs two things, the set of its nodes and its prefixes.  Until :meth:`detach` it holds the
+    graph itself; after, it holds the prefixes and the triples it is given, and the graph can be collected.
+    """
+
+    def __init__(self, data: bytes, fmt: str, public_id: str, graph: Graph) -> None:
+        self.data, self.fmt, self.public_id = data, fmt, public_id
+        self.graph: Graph | None = graph
+        self.triples: Iterable[Triple] = ()
+        self.prefixes: dict[str, str] = {}
+
+    def detach(self, triples: Iterable[Triple]) -> None:
+        if self.graph is not None:
+            self.prefixes = _prefixes(self.graph)
+            self.triples, self.graph = triples, None
+
+    def __call__(self) -> dict[Node, Location]:
+        triples = self.graph if self.graph is not None else self.triples
+        prefixes = _prefixes(self.graph) if self.graph is not None else self.prefixes
+        return _locations(self.data, self.fmt, self.public_id, triples, prefixes)
+
+
+def _prefixes(graph: Graph) -> dict[str, str]:
+    return {prefix or "": str(namespace) for prefix, namespace in graph.namespaces()}
+
+
+def _nodes(triples: Iterable[Triple]) -> set[Node]:
+    return {node for triple in triples for node in triple}
+
+
+def _locations(
+    data: bytes, fmt: str, public_id: str, triples: Iterable[Triple], prefixes: Mapping[str, str]
+) -> dict[Node, Location]:
     if fmt in _XML_FORMATS:
-        return _xml_locations(data, public_id, graph)
+        return _xml_locations(data, public_id, _nodes(triples))
     if fmt in _JSON_FORMATS:
-        return _jsonld_locations(data, public_id, graph)
+        return _jsonld_locations(data, public_id, _nodes(triples))
     if fmt not in _TEXT_FORMATS:
         return {}
     try:
         text = data.decode("utf-8-sig")
     except UnicodeDecodeError:
         return {}
-    graph_nodes = {node for triple in graph for node in triple}
-    prefixes = {prefix or "": str(namespace) for prefix, namespace in graph.namespaces()}
-    return _scan(text, fmt, public_id, graph_nodes, prefixes)
+    return _scan(text, fmt, public_id, _nodes(triples), prefixes)
 
 
 class _Lines:
@@ -411,7 +454,7 @@ class _RDFXMLLocator(handler.ContentHandler):
         return self.cursor.move(stop)
 
 
-def _xml_locations(data: bytes, public_id: str, graph: Graph) -> dict[Node, Location]:
+def _xml_locations(data: bytes, public_id: str, graph_nodes: set[Node]) -> dict[Node, Location]:
     """Collect element-start positions for RDF/XML IRIs with a non-resolving SAX parser."""
     try:
         parser = make_parser()  # noqa: S317 -- DTD/entity preflight runs before this non-resolving auxiliary scan.
@@ -419,7 +462,7 @@ def _xml_locations(data: bytes, public_id: str, graph: Graph) -> dict[Node, Loca
         for feature in (handler.feature_external_ges, handler.feature_external_pes):
             with contextlib.suppress(NotImplementedError, ValueError):
                 parser.setFeature(feature, False)
-        collector = _RDFXMLLocator(public_id, {node for triple in graph for node in triple}, data)
+        collector = _RDFXMLLocator(public_id, graph_nodes, data)
         collector.parser = parser
         parser.setContentHandler(collector)
         parser.parse(io.BytesIO(data))
@@ -428,7 +471,7 @@ def _xml_locations(data: bytes, public_id: str, graph: Graph) -> dict[Node, Loca
     return collector.locations
 
 
-def _jsonld_locations(data: bytes, public_id: str, graph: Graph) -> dict[Node, Location]:
+def _jsonld_locations(data: bytes, public_id: str, graph_nodes: set[Node]) -> dict[Node, Location]:
     """Map explicit JSON-LD ``@id`` strings, including local compact-IRI contexts, to graph nodes."""
     try:
         text = data.decode("utf-8-sig")
@@ -436,7 +479,6 @@ def _jsonld_locations(data: bytes, public_id: str, graph: Graph) -> dict[Node, L
     except (UnicodeDecodeError, json.JSONDecodeError):
         return {}
     locations: dict[Node, Location] = {}
-    graph_nodes = {node for triple in graph for node in triple}
     lines = _Lines(text)
     for value, offset, end in _json_id_values(text, document, public_id):
         node = _resolve_iri(public_id, value)

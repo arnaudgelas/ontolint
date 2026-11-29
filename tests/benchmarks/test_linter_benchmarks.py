@@ -10,13 +10,18 @@ from __future__ import annotations
 
 import os
 import tracemalloc
+from pathlib import Path
 
 import pytest
 import synthetic
+from closure_support import PREFIXES, load_closure_of, retained, write_closure
 from rdflib import Graph
 from scaling_support import GROWTH, assert_grows_linearly
 
 from ontolint import Linter
+from ontolint.loader import load_document
+from ontolint.paths import resolve_inputs
+from ontolint.policy import Policy
 
 pytestmark = [
     pytest.mark.benchmark,
@@ -61,6 +66,32 @@ def test_dense_multi_parent_dag_within_budget() -> None:
 
 def test_fifty_thousand_term_vocabulary_within_budget() -> None:
     _within(synthetic.many_labels(50_000), 500)
+
+
+def test_an_import_closure_retains_about_one_graph_within_budget(tmp_path: Path) -> None:
+    """30 modules of 2,000 classes (about 120,000 triples) keep at most half as much again as one file of them.
+
+    Before issue #329 a closure kept every module's parsed graph beside the merged one, twice over (the module and its
+    source index), and retained about twice as much; dropping one of the two holders freed nothing.  The ratio is of
+    allocations, so it holds on any runner; ``docs/performance.md`` has the peak memory of the whole run.
+    """
+    files, classes = 30, 2_000
+    umbrella = write_closure(tmp_path, files, classes)
+    single = tmp_path / "single"
+    single.mkdir()
+    lines = [PREFIXES, "<https://closure.example/all> a owl:Ontology .\n"]
+    lines += [
+        f'<https://closure.example/part{i}#C{j}> a owl:Class ; rdfs:label "Part {i} class {j}"@en .\n'
+        for i in range(files)
+        for j in range(classes)
+    ]
+    (single / "all.ttl").write_text("".join(lines), encoding="utf-8")
+    item = resolve_inputs([str(single / "all.ttl")], single)[0]
+
+    one_file = retained(lambda: load_document(item, Policy(), single))
+    closure = retained(lambda: load_closure_of(umbrella))
+
+    assert closure < 1.5 * one_file, f"{closure / one_file:.2f} times the size of one graph"
 
 
 # The small size of each scenario; the large one is ``GROWTH`` times as big.  The sizes keep a run to some seconds.

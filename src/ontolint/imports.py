@@ -355,6 +355,8 @@ def load_closure(  # noqa: PLR0913 -- the root document, its path and identity, 
         merged.bind(prefix, namespace, override=True)
     merged += root_document.graph
     root = root_item or resolve_inputs([str(root_path)], Path.cwd())[0]
+    root_triples = tuple(root_document.graph)
+    root_document.source_index.detach(root_triples)
     walk = _Walk(
         policy,
         sandbox,
@@ -366,7 +368,7 @@ def load_closure(  # noqa: PLR0913 -- the root document, its path and identity, 
                 _declared(root_document.graph),
                 root_document.source_index,
                 _directory(root_path),
-                root_document.graph,
+                root_triples,
                 root_document.graphs,
             )
         ],
@@ -403,8 +405,8 @@ def load_closure(  # noqa: PLR0913 -- the root document, its path and identity, 
             continue
         walk.resolved.add(iri)
         if os.path.realpath(path) not in walk.seen_files:
-            document = _load_module(walk, iri, path, depth)
-            queue.extend((child, depth + 1, path.parent.resolve()) for child in _imports(document.graph))
+            children = _load_module(walk, iri, path, depth)
+            queue.extend((child, depth + 1, path.parent.resolve()) for child in children)
         _note_mismatch(walk, iri, path)
     walk.imported -= _ontologies(root_document.graph)
     loaded = LoadedGraph(
@@ -458,8 +460,13 @@ def _note_mismatch(walk: _Walk, iri: str, path: Path) -> None:
     walk.mismatched.append(ImportMismatch(iri, resolve_inputs([str(path)], Path.cwd())[0].display, declared))
 
 
-def _load_module(walk: _Walk, iri: str, path: Path, depth: int) -> LoadedGraph:
-    """Load one imported file into ``walk``, enforcing the closure limits (SEC015)."""
+def _load_module(walk: _Walk, iri: str, path: Path, depth: int) -> list[str]:
+    """Load one imported file into ``walk``, enforcing the closure limits (SEC015); return the IRIs it imports.
+
+    The file is parsed into a graph of its own, merged into ``walk.merged``, and then kept as its triples alone: the
+    graph is released here, so a closure holds each module's triples once in a graph and once as a tuple, not twice
+    in graphs (issue #329).
+    """
     policy, sandbox = walk.policy, walk.sandbox
     if depth > policy.max_import_depth:
         raise InputRejected("SEC015", f"owl:imports {iri} is deeper than {policy.max_import_depth} (max_import_depth)")
@@ -471,6 +478,8 @@ def _load_module(walk: _Walk, iri: str, path: Path, depth: int) -> LoadedGraph:
     item = resolve_inputs([str(path)], Path.cwd())[0]
     document = load_document(item, policy, next(root for root in sandbox if inside_root(path, root)))
     walk.files.append(item.display)
+    triples = tuple(document.graph)
+    document.source_index.detach(triples)
     walk.modules.append(
         Module(
             item.display,
@@ -478,7 +487,7 @@ def _load_module(walk: _Walk, iri: str, path: Path, depth: int) -> LoadedGraph:
             _declared(document.graph),
             document.source_index,
             _directory(path),
-            document.graph,
+            triples,
             document.graphs,
         )
     )
@@ -488,4 +497,4 @@ def _load_module(walk: _Walk, iri: str, path: Path, depth: int) -> LoadedGraph:
     walk.merged += document.graph
     if len(walk.merged) > policy.max_triples:
         raise InputRejected("SEC015", f"the import closure has more than {policy.max_triples} triples (max_triples)")
-    return document
+    return list(_imports(document.graph))

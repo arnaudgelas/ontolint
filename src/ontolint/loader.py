@@ -31,7 +31,7 @@ import socket
 import stat
 import threading
 import warnings
-from collections.abc import Generator
+from collections.abc import Generator, Iterable
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -42,7 +42,7 @@ from rdflib.plugins.stores.memory import Memory
 from rdflib.util import guess_format
 
 from . import datasets, syntax, worker
-from .datasets import EMPTY_INDEX, GraphIndex
+from .datasets import EMPTY_INDEX, GraphIndex, Triple
 from .models import ImportMismatch, SourceFacts
 from .paths import InputFile
 from .policy import Policy
@@ -102,10 +102,23 @@ class Module:
     source_index: SourceIndex
     directory: str = ""
     """The file's directory as a ``file:`` URI ending in ``/``: relative references resolve under it."""
-    graph: Graph | None = None
-    """The file's own triples (the root's too: without them, the input graph is the whole closure)."""
+    graph: Iterable[Triple] | None = field(default=None, compare=False, repr=False)
+    """The file's own triples (the root's too: without them, the input graph is the whole closure).
+
+    A closure holds them as a tuple, which the file's source index shares: a second graph per module doubled the
+    memory of the closure (issue #329).  Code that builds a module by hand may give a :class:`~rdflib.Graph`;
+    :meth:`as_graph` gives a graph either way."""
     graphs: GraphIndex = field(default=EMPTY_INDEX, compare=False)
     """The named graphs that state each of the file's triples (empty unless it is a dataset with one)."""
+
+    def as_graph(self) -> Graph:
+        """The file's own triples as a graph: the one it holds, or a new one built from them (none: an empty one)."""
+        if isinstance(self.graph, Graph):
+            return self.graph
+        graph = Graph()
+        if self.graph is not None:
+            graph.addN((s, p, o, graph) for s, p, o in self.graph)
+        return graph
 
 
 @dataclass(frozen=True)

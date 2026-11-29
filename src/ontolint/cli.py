@@ -824,7 +824,7 @@ def _shapes_closure(
     closure = _closure_of(item, LoadedGraph(shapes, source_index(shapes)), policy, options)
     library, background = Graph(), Graph()
     for module in closure.modules[1:]:  # modules[0] is the shapes file itself
-        graph = module.graph if module.graph is not None else Graph()
+        graph = module.as_graph()
         if _shape_count(graph):
             print(
                 f"TOOL009: note: {item.display} imports shapes from {module.display}; they are validated too",
