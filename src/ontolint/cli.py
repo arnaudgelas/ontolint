@@ -114,6 +114,16 @@ def _positive_seconds(text: str) -> float:
     return value
 
 
+def _also_write(value: str) -> tuple[str, str]:
+    """Parse one ``--also-write FORMAT=FILE``; an argparse type, so a bad value is a usage error (exit 2)."""
+    output_format, separator, path = value.partition("=")
+    if not separator or not output_format or not path:
+        raise argparse.ArgumentTypeError(f"expected FORMAT=FILE, for example markdown=summary.md, got {value!r}")
+    if output_format not in FORMATS:
+        raise argparse.ArgumentTypeError(f"invalid choice: {output_format!r} (choose from {', '.join(FORMATS)})")
+    return output_format, path
+
+
 def build_parser() -> argparse.ArgumentParser:
     """Create the ``ontolint`` argument parser."""
     ap = UsageParser(description="Ontology anti-pattern linter. No automatic network/import access.")
@@ -255,6 +265,17 @@ def build_parser() -> argparse.ArgumentParser:
         "nothing and takes no ONTOLOGY",
     )
     ap.add_argument("--output", help="Output file (default stdout)")
+    ap.add_argument(
+        "--also-write",
+        action="append",
+        type=_also_write,
+        default=[],
+        metavar="FORMAT=FILE",
+        help="Also write the report of this same run in FORMAT (text, json, sarif or markdown) to FILE; repeatable. "
+        "It is the report --format would print after the baseline, with the same exit status, so a Markdown summary "
+        "and a SARIF report need one run, not two. FILE must differ from --output and from the other FILEs; a FILE "
+        "that cannot be written exits 2 (TOOL001) after the report is printed",
+    )
     ap.add_argument("--fail-on", choices=["error", "warning", "info", "never"], default=None)
     _add_selection_arguments(ap)
     return ap
@@ -423,8 +444,9 @@ def _lint_file(
     ]
     findings = tuple(replace(f, severity=plan.overrides.get(f.rule, f.severity)) for f in _legacy_order(findings, plan))
     _definition_hint(item, graph, ctx, findings)
-    # Only SARIF renders regions, and the index is computed on first use, so other formats skip it.
-    sarif = args.format == "sarif"
+    # Only SARIF renders regions, and the index is computed on first use, so a run that writes no SARIF skips it.  A
+    # secondary SARIF file (--also-write) needs it as much as --format sarif does, or it would lose its regions (#189).
+    sarif = args.format == "sarif" or any(output_format == "sarif" for output_format, _ in args.also_write)
     grouping = _module_grouping(item, loaded, plan.policy)
     modules = finding_modules(graph, findings, grouping.predicate) if grouping is not None else {}
     executions_sorted = tuple(sorted(executions, key=lambda x: x.rule_id))
@@ -1361,8 +1383,27 @@ def _format_problem(args: argparse.Namespace) -> str | None:
     """The first report option given with a format that cannot carry it, if any."""
     if args.measurements and args.format != "json":
         return "--measurements requires --format json"
-    if args.sarif_fingerprints and args.format != "sarif":
-        return "--sarif-fingerprints requires --format sarif"
+    if args.sarif_fingerprints and args.format != "sarif" and not any(f == "sarif" for f, _ in args.also_write):
+        return "--sarif-fingerprints requires --format sarif (or --also-write sarif=FILE)"
+    return _also_write_problem(args)
+
+
+def _same_path(first: str, second: str) -> bool:
+    """Whether two spellings name one file: the same file when both exist, else the same normalised path."""
+    try:
+        return os.path.samefile(first, second)
+    except OSError:
+        return os.path.normcase(os.path.abspath(first)) == os.path.normcase(os.path.abspath(second))
+
+
+def _also_write_problem(args: argparse.Namespace) -> str | None:
+    """The first file that two outputs of one run would both write (``--output`` and each ``--also-write``)."""
+    targets = [("--output", args.output)] if args.output else []
+    targets += [(f"--also-write {fmt}", path) for fmt, path in args.also_write]
+    for index, (first_name, first) in enumerate(targets):
+        for second_name, second in targets[index + 1 :]:
+            if _same_path(first, second):
+                return f"the files of the outputs must differ: {first_name} and {second_name} both write {first}"
     return None
 
 
@@ -1378,6 +1419,8 @@ def _alternatives_problem(args: argparse.Namespace) -> str | None:
 def _quality_usage_problem(args: argparse.Namespace) -> str | None:
     """The first usage error of the quality snapshot options (``docs/quality.md``); ``None`` if there is none."""
     if args.compare_quality:
+        if args.also_write:
+            return "--also-write belongs to a lint run, not to --compare-quality"
         if args.ontology or args.write_quality_snapshot or args.quality_baseline or args.write_dqv:
             return "--compare-quality takes two snapshot files, and no ONTOLOGY or other quality option"
         return "--compare-quality requires --format text, json or markdown" if args.format == "sarif" else None
@@ -1424,6 +1467,20 @@ def _lint_and_finish(args: argparse.Namespace, clock: timing.Clock | None = None
     return _finish(outcome, args)
 
 
+def _write_secondary(report: RunReport, args: argparse.Namespace, code: int) -> list[str]:
+    """Write each ``--also-write`` file; return the TOOL001 line of every one that could not be written.
+
+    Each file is the text ``--output`` would hold for that format (masked, with the final newline), so it equals the
+    primary render of a run of its own.
+    """
+    failures: list[str] = []
+    for output_format, path in args.also_write:
+        text = redact_rendered(render_report(report, output_format, code)) + "\n"
+        if (failure := _write_text(path, text, what=f"--also-write {output_format}")) is not None:
+            failures.append(failure)
+    return failures
+
+
 def _finish(report: RunReport, args: argparse.Namespace) -> int:
     profile = _profile(args)
     fail_on = args.fail_on or (profile.fail_on if profile else "error")
@@ -1435,11 +1492,14 @@ def _finish(report: RunReport, args: argparse.Namespace) -> int:
         failure = _emit(render_report(report, args.format, code), args)
     except _StdoutClosed:
         failure, closed = None, True
-    if failure is not None:  # set before the lines below: they may hit a closed stderr
-        code = refuse(ExitReason("output_failed", failure), announce=False)
+    # The secondary files come after the primary report is out, from the same report object and the same exit status,
+    # and whether or not the reader of stdout stayed (#189).
+    failures = ([] if failure is None else [failure]) + _write_secondary(report, args, code)
+    if failures:  # set before the lines below: they may hit a closed stderr
+        code = refuse(ExitReason("output_failed", failures[0]), announce=False)
     try:
-        if failure is not None:
-            print(failure, file=sys.stderr)
+        for line in failures:
+            print(line, file=sys.stderr)
         for path, x in report.broken:
             print(
                 f"TOOL001: rule {x.rule_id} {x.status.value} for {one_line(path)}: {one_line(x.detail)}",

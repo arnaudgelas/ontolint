@@ -49,6 +49,7 @@ FAIL_ON = ("error", "warning", "info", "never")
 OWNED_OPTIONS = (
     "--format",
     "--output",
+    "--also-write",
     "--measurements",
     "--sarif-fingerprints",
     "--list-rules",
