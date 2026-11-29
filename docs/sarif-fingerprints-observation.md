@@ -87,6 +87,28 @@ The table reads, per experiment:
 | `sibling-*` or `move-*`: kept = alerts, new = 0 for `-fp` and not for `-plain` | the flag survives what moves lines and what comes to a line | the case for the flag |
 | `sibling-*` or `move-*`: new > 0 for `-fp` | an alert is not tracked by the keys ontolint writes | not a default: read the instances of the new alerts and write `primaryLocationLineHash` (#289) |
 
+## What `--sarif-fingerprints` writes since issue #289
+
+The second row of "Read it" was the reading of run 46123087281, so the flag now also writes `primaryLocationLineHash`. The
+decisions, and why:
+
+| Decision | Choice | Why |
+| --- | --- | --- |
+| The value | `<first 16 hex digits of the version 2 identity>:<n>`, `n` the 1-based rank among the findings of the file that share the identity | the shape code scanning writes its own (`<hash>:<occurrence>`); the identity holds no message and no line, so a moved line or a re-serialized file keeps it; the rank keeps results that share an identity apart |
+| The order of the rank | the path-free version 1 fingerprint (the message), then report order | never the line or the place in the report, which a re-serialization changes; findings equal in every compared field cannot be told apart |
+| The switch | the existing `--sarif-fingerprints` and the Action's `sarif-fingerprints` | a second switch would leave the first one doing nothing useful; a user who already enabled the flag pays one more re-opening of their alerts, which the flag has always declared |
+| `ontolintIdentity/v2` and `ontolintFingerprint/v1` | both stay | code scanning ignores them (observed), but removing a documented key is a break, and the full identity is useful to a consumer of the report; revisit after the second observation |
+| A result without a region | it gets the key too, and becomes an alert at line 1 | observed on the three results of the kitchen sink (alerts 31, 109 and 138); they describe the ontology as a whole and are hidden from code scanning without the flag; the README and the upgrade note say so |
+| The default | unchanged: off | no run has shown alerts that stay with this key; the default changes only after one does (#191) |
+
+The default SARIF report, and the goldens `sarif_default`, `sarif_shapes` and `multi_file_sarif`, did not change; the two goldens
+`sarif_fingerprints` and `multi_file_sarif_fingerprints` pin the bytes of the flag.
+
+**Observing it** needs a release that carries the key: the Action under test installs the ontolint release `pyproject.toml`
+names from PyPI, so run `observe-sarif-fingerprints.yml` (from a new branch, see "Observe") on a commit whose `pyproject.toml`
+names 0.19.0 or later. The table then answers whether the alerts of `fp`, `move-fp` and `sibling-fp` keep their numbers
+(`kept` = the alerts, `new` = 0) while those of the `-plain` experiments do not.
+
 ## Result
 
 One run observed it: [run 46123087281](https://github.com/arnaudgelas/ontolint/actions/runs/46123087281), dispatched on

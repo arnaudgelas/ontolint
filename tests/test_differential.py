@@ -122,6 +122,10 @@ three SARIF outputs of the kitchen sink (``sarif_default``, ``sarif_shapes``, ``
 and stdout) changed.  Rendered with the old and the new pattern, they are equal once every ``region`` is left out,
 and no finding, message, fingerprint, text or JSON report, exit code or ``legacy_rules.json`` entry moved.
 
+Golden addition (issue #289, ``primaryLocationLineHash``): the cases ``sarif_fingerprints`` and
+``multi_file_sarif_fingerprints`` pin the bytes of ``--sarif-fingerprints``.  No existing entry changed: the flag is
+off in every other case, so ``sarif_default``, ``sarif_shapes`` and ``multi_file_sarif`` are what they were.
+
 Deliberate golden update (issue #68, SARIF region ends): every located result gains ``endLine`` and ``endColumn``
 beside ``startLine`` and ``startColumn``, the span of the token the start points at.  Only the same three SARIF
 outputs (each as file and stdout) and the six SARIF entries of ``single_graph_reports.json`` changed; rendered
@@ -276,6 +280,9 @@ CLI_CASES: dict[str, tuple[list[str], int | None]] = {
     "text_default": ([_kitchen()], None),
     "json_default": ([_kitchen(), "--format", "json"], None),
     "sarif_default": ([_kitchen(), "--format", "sarif"], None),
+    # The bytes of --sarif-fingerprints (issue #289): primaryLocationLineHash, ontolintIdentity/v2 and, for a shared
+    # identity, ontolintFingerprint/v1.  The three outputs above and below do not use the flag and did not change.
+    "sarif_fingerprints": ([_kitchen(), "--format", "sarif", "--sarif-fingerprints"], None),
     "text_base_langs": ([_kitchen(), "--base", KITCHEN_BASE, "--language", "en", "--language", "fr"], None),
     "json_thresholds": (
         [_kitchen(), "--format", "json", "--depth-limit", "1", "--inheritance-limit", "0", "--soup-limit", "0"],
@@ -328,6 +335,10 @@ CLI_CASES: dict[str, tuple[list[str], int | None]] = {
         None,
     ),
     "multi_file_sarif": ([str(FIXTURES / "clean.ttl"), _kitchen(), "--format", "sarif"], None),
+    "multi_file_sarif_fingerprints": (
+        [str(FIXTURES / "clean.ttl"), _kitchen(), "--format", "sarif", "--sarif-fingerprints"],
+        None,
+    ),
     "multi_file_text": ([_kitchen(), str(FIXTURES / "clean.ttl")], None),
     "multi_file_one_broken": ([_kitchen(), str(FIXTURES / "broken.ttl"), str(FIXTURES / "does-not-exist.ttl")], None),
     "directory_input": ([str(FIXTURES)], None),
