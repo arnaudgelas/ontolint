@@ -3941,6 +3941,125 @@
     "a0636f4c6863b862cf297421ce11e52a96d36277515ab461a1f1d403d5530884"
    ]
   ],
+  "OBO016:axiom annotation": [
+   [
+    "OBO016",
+    "https://example.test/onto#A",
+    [
+     "http://www.geneontology.org/formats/oboInOwl#hasDbXref",
+     "\"https://example.org/x\""
+    ],
+    "50a120a7f5329cf317ab30b490b9c70f3a87e28cc6d4679413ec876078c9747e"
+   ]
+  ],
+  "OBO016:axiom with several sources": [
+   [
+    "OBO016",
+    "https://example.test/onto#A",
+    [
+     "http://www.geneontology.org/formats/oboInOwl#hasDbXref",
+     "\"http://example.org/x\""
+    ],
+    "32b52ea1ce5fec3e8a6a0a0700406abc9becc5e12b38230baeb311ac0d88054b"
+   ],
+   [
+    "OBO016",
+    "https://example.test/onto#B",
+    [
+     "http://www.geneontology.org/formats/oboInOwl#hasDbXref",
+     "\"http://example.org/x\""
+    ],
+    "4489e8eb5a1aec46f5adde06b2c31043b1d96312270d15a56e084d9c69283602"
+   ]
+  ],
+  "OBO016:ftp url": [
+   [
+    "OBO016",
+    "https://example.test/onto#A",
+    [
+     "http://www.geneontology.org/formats/oboInOwl#hasDbXref",
+     "\"ftp://example.org/x\""
+    ],
+    "9991669e211c52bf00a5995d6e4aa0d068d9a75abcf36dc20c77910e36685147"
+   ]
+  ],
+  "OBO016:http url": [
+   [
+    "OBO016",
+    "https://example.test/onto#A",
+    [
+     "http://www.geneontology.org/formats/oboInOwl#hasDbXref",
+     "\"http://example.org/x\""
+    ],
+    "32b52ea1ce5fec3e8a6a0a0700406abc9becc5e12b38230baeb311ac0d88054b"
+   ]
+  ],
+  "OBO016:https url": [
+   [
+    "OBO016",
+    "https://example.test/onto#A",
+    [
+     "http://www.geneontology.org/formats/oboInOwl#hasDbXref",
+     "\"https://example.org/x\""
+    ],
+    "50a120a7f5329cf317ab30b490b9c70f3a87e28cc6d4679413ec876078c9747e"
+   ]
+  ],
+  "OBO016:iri value": [
+   [
+    "OBO016",
+    "https://example.test/onto#A",
+    [
+     "http://www.geneontology.org/formats/oboInOwl#hasDbXref",
+     "http://example.org/x"
+    ],
+    "8344fd80e58b79ca6ad13602e2a153c089695fbeac955429661e517665e39070"
+   ]
+  ],
+  "OBO016:language-tagged url": [
+   [
+    "OBO016",
+    "https://example.test/onto#A",
+    [
+     "http://www.geneontology.org/formats/oboInOwl#hasDbXref",
+     "\"http://example.org/x\"@en"
+    ],
+    "a5d722c084771acec7274160cd9d94abfc748b66fce1ad08c41ef6308ec5a658"
+   ]
+  ],
+  "OBO016:on a property": [
+   [
+    "OBO016",
+    "https://example.test/onto#p",
+    [
+     "http://www.geneontology.org/formats/oboInOwl#hasDbXref",
+     "\"http://example.org/x\""
+    ],
+    "690b564b83a803cfa575b33c0374df0bfa9622c390205032bfe1b8d51a059996"
+   ]
+  ],
+  "OBO016:one good and one url": [
+   [
+    "OBO016",
+    "https://example.test/onto#A",
+    [
+     "http://www.geneontology.org/formats/oboInOwl#hasDbXref",
+     "\"https://example.org/1\""
+    ],
+    "0062228d04c59a133e5f1374749b3fe6279476b55af4779058eda40c586f3746"
+   ]
+  ],
+  "OBO016:upper-case scheme": [
+   [
+    "OBO016",
+    "https://example.test/onto#A",
+    [
+     "http://www.geneontology.org/formats/oboInOwl#hasDbXref",
+     "\"HTTP://example.org/x\""
+    ],
+    "d1e6c375ef16319d39bd6f6e4a9cd34ae788ef67ae2ea2b1d9f7964d7b530cc4"
+   ]
+  ],
   "ONT001:no owl:Ontology": [
    [
     "ONT001",

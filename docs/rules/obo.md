@@ -26,11 +26,11 @@ specifications share. Each rule's own specification is shown under the rule.
 
 Source: `src/ontolint/rules/obo.py`.
 
-OBO Foundry convention rules: OBO001-OBO014.
+OBO Foundry convention rules: OBO001-OBO016.
 
 These rules encode conventions of the OBO Foundry (identifiers, textual definitions, obsolescence, scoped synonyms, PURLs, naming).  They only make sense for ontologies that follow those conventions, so the ``OBO`` family is *opt-in*: see `ontolint.profiles.OPT_IN_FAMILIES`.  It runs with ``--select OBO`` / ``--select OBO0xx`` or ``--profile obo`` and never as part of the default selection.
 
-*Specified under each rule: OBO015.*
+*Specified under each rule: OBO016, OBO015.*
 
 Every rule is an asserted-graph check: nothing is entailed, no import is followed and no network is used.  Rules that would need outside data (a registry lookup, the full RO term list, a reasoner) are not implemented; ``OBO005`` is deliberately narrowed to a small embedded table of well-known RO and BFO relations.  Annotation properties are the IAO and oboInOwl ones used by OBO ontologies.
 
@@ -1922,6 +1922,204 @@ ex:i a owl:NamedIndividual ; oio:hasDbXref "not a curie" .
 @prefix obo: <http://purl.obolibrary.org/obo/> .
 @prefix oio: <http://www.geneontology.org/formats/oboInOwl#> .
 ex:onto a owl:Ontology . [] a owl:Axiom ; owl:annotatedSource ex:onto ; owl:annotatedProperty obo:IAO_0000115 ; owl:annotatedTarget "A thing." ; oio:hasDbXref "bad xref" .
+```
+
+#### OBO016: Database cross-reference written as a URL or an IRI
+
+- **Severity:** info
+- **Scope:** term
+- **Category:** context-dependent
+- **Module:** [`obo`](#module-obo)
+- **Fix:** Write the cross-reference as PREFIX:local (for example PMID:12345) and keep the URL in an rdfs:seeAlso.
+
+**Specification.** An ``oboInOwl:hasDbXref`` on the same terms and axiom annotations as OBO015 whose value is written as a URL or an IRI, not as a ``PREFIX:local`` cross-reference: a literal that starts with a URI scheme and ``//`` (``http://example.org/x``, ``https://...``, ``ftp://...``; the scheme is matched case-insensitively), or an IRI object.  One finding per value.  OBO015 accepts these values (they match ROBOT's ``invalid_xref`` grammar), so the two rules never report the same value.  Info and opt-in with the family: the OBO Flat File Format 1.4 expects an xref to be an identifier that translates to an IRI (``PREFIX:local``), but ROBOT accepts URLs, so a URL is a style deviation from the convention and not a malformed value.  A literal such as ``mailto:x@y`` or ``urn:isbn:1`` has no ``//`` and is a ``PREFIX:local`` shape, so it is not reported.
+
+*Flagged:* `http url`
+
+```turtle
+@prefix obo: <http://purl.obolibrary.org/obo/> .
+@prefix oio: <http://www.geneontology.org/formats/oboInOwl#> .
+ex:A a owl:Class ; oio:hasDbXref "http://example.org/x" .
+```
+
+Reported: `Database cross-reference 'http://example.org/x' (oboInOwl:hasDbXref) is a URL or an IRI, not a PREFIX:local CURIE.`
+
+*Flagged:* `https url`
+
+```turtle
+@prefix obo: <http://purl.obolibrary.org/obo/> .
+@prefix oio: <http://www.geneontology.org/formats/oboInOwl#> .
+ex:A a owl:Class ; oio:hasDbXref "https://example.org/x" .
+```
+
+Reported: `Database cross-reference 'https://example.org/x' (oboInOwl:hasDbXref) is a URL or an IRI, not a PREFIX:local CURIE.`
+
+*Flagged:* `ftp url`
+
+```turtle
+@prefix obo: <http://purl.obolibrary.org/obo/> .
+@prefix oio: <http://www.geneontology.org/formats/oboInOwl#> .
+ex:A a owl:Class ; oio:hasDbXref "ftp://example.org/x" .
+```
+
+Reported: `Database cross-reference 'ftp://example.org/x' (oboInOwl:hasDbXref) is a URL or an IRI, not a PREFIX:local CURIE.`
+
+*Flagged:* `upper-case scheme`
+
+```turtle
+@prefix obo: <http://purl.obolibrary.org/obo/> .
+@prefix oio: <http://www.geneontology.org/formats/oboInOwl#> .
+ex:A a owl:Class ; oio:hasDbXref "HTTP://example.org/x" .
+```
+
+Reported: `Database cross-reference 'HTTP://example.org/x' (oboInOwl:hasDbXref) is a URL or an IRI, not a PREFIX:local CURIE.`
+
+*Flagged:* `iri value`
+
+```turtle
+@prefix obo: <http://purl.obolibrary.org/obo/> .
+@prefix oio: <http://www.geneontology.org/formats/oboInOwl#> .
+ex:A a owl:Class ; oio:hasDbXref <http://example.org/x> .
+```
+
+Reported: `Database cross-reference 'http://example.org/x' (oboInOwl:hasDbXref) is a URL or an IRI, not a PREFIX:local CURIE.`
+
+*Flagged:* `on a property`
+
+```turtle
+@prefix obo: <http://purl.obolibrary.org/obo/> .
+@prefix oio: <http://www.geneontology.org/formats/oboInOwl#> .
+ex:p a owl:ObjectProperty ; oio:hasDbXref "http://example.org/x" .
+```
+
+Reported: `Database cross-reference 'http://example.org/x' (oboInOwl:hasDbXref) is a URL or an IRI, not a PREFIX:local CURIE.`
+
+*Flagged:* `language-tagged url`
+
+```turtle
+@prefix obo: <http://purl.obolibrary.org/obo/> .
+@prefix oio: <http://www.geneontology.org/formats/oboInOwl#> .
+ex:A a owl:Class ; oio:hasDbXref "http://example.org/x"@en .
+```
+
+Reported: `Database cross-reference 'http://example.org/x' (oboInOwl:hasDbXref) is a URL or an IRI, not a PREFIX:local CURIE.`
+
+*Flagged:* `one good and one url`
+
+```turtle
+@prefix obo: <http://purl.obolibrary.org/obo/> .
+@prefix oio: <http://www.geneontology.org/formats/oboInOwl#> .
+ex:A a owl:Class ; oio:hasDbXref "PMID:1", "https://example.org/1" .
+```
+
+Reported: `Database cross-reference 'https://example.org/1' (oboInOwl:hasDbXref) is a URL or an IRI, not a PREFIX:local CURIE.`
+
+*Flagged:* `axiom annotation`
+
+```turtle
+@prefix obo: <http://purl.obolibrary.org/obo/> .
+@prefix oio: <http://www.geneontology.org/formats/oboInOwl#> .
+ex:A a owl:Class . [] a owl:Axiom ; owl:annotatedSource ex:A ; owl:annotatedProperty obo:IAO_0000115 ; owl:annotatedTarget "A thing." ; oio:hasDbXref "https://example.org/x" .
+```
+
+Reported: `Database cross-reference 'https://example.org/x' (oboInOwl:hasDbXref) is a URL or an IRI, not a PREFIX:local CURIE.`
+
+*Flagged:* `axiom with several sources`
+
+```turtle
+@prefix obo: <http://purl.obolibrary.org/obo/> .
+@prefix oio: <http://www.geneontology.org/formats/oboInOwl#> .
+ex:A a owl:Class . ex:B a owl:Class . [] a owl:Axiom ; owl:annotatedSource ex:A, ex:B ; owl:annotatedProperty obo:IAO_0000115 ; owl:annotatedTarget "A thing." ; oio:hasDbXref "http://example.org/x" .
+```
+
+Reported: `Database cross-reference 'http://example.org/x' (oboInOwl:hasDbXref) is a URL or an IRI, not a PREFIX:local CURIE.`
+
+*Clean:* `curie`
+
+```turtle
+@prefix obo: <http://purl.obolibrary.org/obo/> .
+@prefix oio: <http://www.geneontology.org/formats/oboInOwl#> .
+ex:A a owl:Class ; oio:hasDbXref "PMID:12345" .
+```
+
+*Clean:* `not a curie is OBO015's`
+
+```turtle
+@prefix obo: <http://purl.obolibrary.org/obo/> .
+@prefix oio: <http://www.geneontology.org/formats/oboInOwl#> .
+ex:A a owl:Class ; oio:hasDbXref "not a curie" .
+```
+
+*Clean:* `urn has no authority`
+
+```turtle
+@prefix obo: <http://purl.obolibrary.org/obo/> .
+@prefix oio: <http://www.geneontology.org/formats/oboInOwl#> .
+ex:A a owl:Class ; oio:hasDbXref "urn:isbn:0451450523" .
+```
+
+*Clean:* `mailto has no authority`
+
+```turtle
+@prefix obo: <http://purl.obolibrary.org/obo/> .
+@prefix oio: <http://www.geneontology.org/formats/oboInOwl#> .
+ex:A a owl:Class ; oio:hasDbXref "mailto:x@example.org" .
+```
+
+*Clean:* `scheme and slashes only`
+
+```turtle
+@prefix obo: <http://purl.obolibrary.org/obo/> .
+@prefix oio: <http://www.geneontology.org/formats/oboInOwl#> .
+ex:A a owl:Class ; oio:hasDbXref "http://" .
+```
+
+*Clean:* `url inside a longer text`
+
+```turtle
+@prefix obo: <http://purl.obolibrary.org/obo/> .
+@prefix oio: <http://www.geneontology.org/formats/oboInOwl#> .
+ex:A a owl:Class ; oio:hasDbXref "see http://example.org/x" .
+```
+
+*Clean:* `blank node value`
+
+```turtle
+@prefix obo: <http://purl.obolibrary.org/obo/> .
+@prefix oio: <http://www.geneontology.org/formats/oboInOwl#> .
+ex:A a owl:Class ; oio:hasDbXref [ a owl:Thing ] .
+```
+
+*Clean:* `another property`
+
+```turtle
+@prefix obo: <http://purl.obolibrary.org/obo/> .
+@prefix oio: <http://www.geneontology.org/formats/oboInOwl#> .
+ex:A a owl:Class ; rdfs:seeAlso "http://example.org/x" .
+```
+
+*Clean:* `ontology header is not a term`
+
+```turtle
+@prefix obo: <http://purl.obolibrary.org/obo/> .
+@prefix oio: <http://www.geneontology.org/formats/oboInOwl#> .
+ex:onto a owl:Ontology ; oio:hasDbXref "http://example.org/x" .
+```
+
+*Clean:* `untyped resource is not a term`
+
+```turtle
+@prefix obo: <http://purl.obolibrary.org/obo/> .
+@prefix oio: <http://www.geneontology.org/formats/oboInOwl#> .
+ex:x oio:hasDbXref "http://example.org/x" .
+```
+
+*Clean:* `individual is not a term`
+
+```turtle
+@prefix obo: <http://purl.obolibrary.org/obo/> .
+@prefix oio: <http://www.geneontology.org/formats/oboInOwl#> .
+ex:i a owl:NamedIndividual ; oio:hasDbXref "http://example.org/x" .
 ```
 
 #### OBO014: More than one textual definition in the same language

@@ -1,9 +1,18 @@
-"""OBO Foundry convention rules: OBO001-OBO014.
+"""OBO Foundry convention rules: OBO001-OBO016.
 
 These rules encode conventions of the OBO Foundry (identifiers, textual definitions, obsolescence,
 scoped synonyms, PURLs, naming).  They only make sense for ontologies that follow those conventions,
 so the ``OBO`` family is *opt-in*: see :data:`ontolint.profiles.OPT_IN_FAMILIES`.  It runs with
 ``--select OBO`` / ``--select OBO0xx`` or ``--profile obo`` and never as part of the default selection.
+
+* **OBO016.** An ``oboInOwl:hasDbXref`` on the same terms and axiom annotations as OBO015 whose value is written as a
+  URL or an IRI, not as a ``PREFIX:local`` cross-reference: a literal that starts with a URI scheme and ``//``
+  (``http://example.org/x``, ``https://...``, ``ftp://...``; the scheme is matched case-insensitively), or an IRI
+  object.  One finding per value.  OBO015 accepts these values (they match ROBOT's ``invalid_xref`` grammar), so the
+  two rules never report the same value.  Info and opt-in with the family: the OBO Flat File Format 1.4 expects an
+  xref to be an identifier that translates to an IRI (``PREFIX:local``), but ROBOT accepts URLs, so a URL is a style
+  deviation from the convention and not a malformed value.  A literal such as ``mailto:x@y`` or ``urn:isbn:1`` has
+  no ``//`` and is a ``PREFIX:local`` shape, so it is not reported.
 
 * **OBO015.** An ``oboInOwl:hasDbXref`` literal on a term (a local class, object property or datatype property;
   an ontology header, an annotation property, an individual or an untyped resource is not one), or on an
@@ -81,6 +90,7 @@ OBSOLESCENCE_REMEDIES = (IAO_OBSOLESCENCE_REASON, IAO_TERM_TRACKER, IAO_REPLACED
 UNSCOPED_SYNONYMS = (OIO_SYNONYM, SKOS.altLabel)
 MAX_QUOTE = 60  # Characters of a label or synonym quoted in a message.
 
+URL_SHAPED = re.compile(r"[A-Za-z][A-Za-z0-9+.-]*://\S", re.IGNORECASE)  # a scheme and an authority: a URL
 XREF_PATTERN = re.compile(r"[A-Za-z_][A-Za-z0-9_.-]*[A-Za-z0-9_]:[^\s]+")  # ROBOT's invalid_xref.rq.
 ID_PATTERN = re.compile(r"[A-Za-z][A-Za-z0-9]*(?:_[A-Za-z][A-Za-z0-9]*)*_[A-Za-z]*[0-9]+")
 ONTOLOGY_PATTERN = re.compile(re.escape(OBO_NS) + r"([a-z][a-z0-9_]*)(?:\.owl|/\S+\.owl)")
@@ -224,6 +234,13 @@ SPECS: tuple[RuleSpec, ...] = (
         "Malformed database cross-reference",
         Severity.WARNING,
         "Write oboInOwl:hasDbXref values as PREFIX:local CURIEs without whitespace (for example PMID:12345).",
+        RuleScope.TERM,
+    ),
+    _spec(
+        "OBO016",
+        "Database cross-reference written as a URL or an IRI",
+        Severity.INFO,
+        "Write the cross-reference as PREFIX:local (for example PMID:12345) and keep the URL in an rdfs:seeAlso.",
         RuleScope.TERM,
     ),
 )
@@ -537,8 +554,27 @@ def _xref_syntax(ctx: RuleContext, terms: list[URIRef]) -> None:
             )
 
 
+def _url_xref(ctx: RuleContext, terms: list[URIRef]) -> None:
+    in_scope = frozenset(terms)
+    for holder, value in sorted(ctx.g.subject_objects(OIO_DB_XREF), key=lambda pair: (str(pair[0]), str(pair[1]))):
+        if isinstance(value, Literal):
+            if not URL_SHAPED.match(str(value)):
+                continue
+        elif not isinstance(value, URIRef):
+            continue
+        for focus in _xref_foci(holder, in_scope, ctx):
+            ctx.add(
+                "OBO016",
+                focus,
+                f"Database cross-reference {_quote(str(value))} (oboInOwl:hasDbXref) is a URL or an IRI,"
+                " not a PREFIX:local CURIE.",
+                confidence="certain",
+                subject=(OIO_DB_XREF, value),
+            )
+
+
 def run(ctx: RuleContext) -> None:
-    """Emit OBO001-OBO015."""
+    """Emit OBO001-OBO016."""
     terms = _terms(ctx)
     deprecated = _deprecated(ctx)
     _identifier_pattern(ctx, terms, deprecated)
@@ -556,3 +592,4 @@ def run(ctx: RuleContext) -> None:
     _definition_case(ctx, terms, deprecated)
     _multiple_definitions(ctx, terms)
     _xref_syntax(ctx, terms)
+    _url_xref(ctx, terms)
