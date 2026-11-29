@@ -29,6 +29,19 @@ Turtle files:
 | an ontology with `owl:unionOf` and `owl:allValuesFrom` (outside EL) | ELK | 1 | `There are 1 unsatisfiable classes` for `D`; no message about any axiom ELK left out, at INFO or at `-vv` |
 | a truncated Turtle file | ELK, HermiT | 1 | `INVALID ONTOLOGY FILE ERROR Could not load a valid ontology from file` |
 
+Measured the same day, same image and flags, each run twice (identical output both times), to test the OWL Full and
+silent-success cases the table above did not cover:
+
+| Input | Reasoner | Exit | Output |
+|---|---|---|---|
+| OWL Full: a class also typed as a plain resource, a property that is both object and datatype property | HermiT, ELK | 0 | nothing at all |
+| a consistent, coherent DL file | HermiT, ELK | 0 | nothing at all |
+| the same Full file under `robot validate-profile --profile DL` | n/a | 1 | `NOT in profile` and `PROFILE VIOLATION ERROR` |
+
+The commands are `docker run --rm --network none -v DIR:/w:ro ontolint-robot:1.9.11 reason --input /w/F.ttl --reasoner R`
+and `validate-profile --profile DL --input /w/F.ttl`. The input files are not committed yet; #177 commits them as fixtures,
+and until then this table is an observation, not evidence the acceptance table can cite.
+
 Consequences that shape the decision:
 
 1. **Exit status cannot tell the outcomes apart.** Unsatisfiable, inconsistent and unreadable input all exit 1, and a crash
@@ -36,7 +49,11 @@ Consequences that shape the decision:
 2. **ELK is silent about what it ignored.** It reasons over the EL part and says nothing at the default or the verbose log
    level. A "no problem found" from ELK on a non-EL ontology is therefore not "consistent"; an inconsistency it does find
    is real (reasoning over fewer axioms cannot invent one), but the absence of one proves nothing.
-3. ROBOT's messages are its own wording and may change between releases. A parser of them is tied to the pinned version.
+3. **Neither reasoner says a file is outside OWL 2 DL.** On OWL Full input HermiT and ELK exit 0 and print nothing, exactly
+   as on a clean file, so "no output, exit 0" is not a verdict. `unsupported` for Full input can only come from a
+   separate `validate-profile` run before reasoning (DL for HermiT, EL for ELK), and a "pass" is only valid when that
+   run accepted the input.
+4. ROBOT's messages are its own wording and may change between releases. A parser of them is tied to the pinned version.
 
 ## Decision
 
@@ -46,7 +63,9 @@ Consequences that shape the decision:
   `robot validate-profile --profile EL` accepts (SEM001's machinery); on any other input ELK is not run and the rule is
   `unsupported`, never "consistent" and never "no finding". A reasoner is chosen by the user (`--reasoner`, default
   HermiT); there is no automatic fallback from one to the other, because the two give different completeness.
-- Input outside OWL 2 DL (a `Full` ontology) is `unsupported` for every reasoner.
+- Input outside OWL 2 DL (a `Full` ontology) is `unsupported` for every reasoner. The adapter must establish this itself,
+  by running `robot validate-profile --profile DL` (or `EL` for ELK) first: the reasoners do not report it (measured
+  above). The profile check is therefore a precondition of every pass, and costs a second container run.
 - Whelk, JFact, EMR and Structural, which ROBOT ships, are not supported until someone needs them and a fixture says what
   they return.
 
@@ -81,6 +100,8 @@ Consequences that shape the decision:
   - **`failed`:** malformed input, a crashed Java process, an unrecognised message with a non-zero exit, or a missing
     image. TOOL001, exit 2.
   - **`failed` (timeout):** the budget was exceeded.
+- A zero exit with empty output is a pass only after the profile precondition of section 1 held; ROBOT prints nothing on
+  success, so the adapter must not read silence as success on its own.
 - Anything not matching a known message is `failed`. A new ROBOT wording therefore fails loudly instead of passing.
 
 ### 5. Profile compliance and consistency stay apart
@@ -105,7 +126,7 @@ Each row becomes a fixture in #177; "expected" is the outcome the adapter must p
 | inconsistent ontology | HermiT; ELK on an EL file | SEM002, one finding | verdict (read from the message, not the exit code) |
 | consistent and coherent, in the profile | HermiT; ELK on an EL file | none | verdict (pass) |
 | input outside the reasoner's profile (ELK with `owl:unionOf`) | ELK | none | `unsupported` |
-| input outside OWL 2 DL | any | none | `unsupported` |
+| input outside OWL 2 DL (reasoner exits 0, silent; measured) | any | none | `unsupported`, from the profile precondition |
 | malformed input | any | none | `failed` |
 | Java process crashed (killed, non-zero, no message) | any | none | `failed` |
 | timeout | any | none | `failed` |
@@ -125,7 +146,7 @@ Each row becomes a fixture in #177; "expected" is the outcome the adapter must p
 
 - The messages are parsed from ROBOT's log. A reworded message makes the rule `failed`, not wrong; the weekly validation
   job (which builds the image) is where that shows first.
-- The table above was measured on four small files, not on a corpus. How long reasoning takes on EMMO or CCO is
+- The observations above were measured on seven small files, not on a corpus. How long reasoning takes on EMMO or CCO is
   unknown and is the first measurement of #177, before any default is chosen.
 - HermiT cannot reason over some very large ontologies in 2 GB. The outcome is then a timeout or an out-of-memory exit,
   both `failed`.
