@@ -3,7 +3,7 @@
 A severity is a decision (``docs/severity-decisions.md``): it is what ``--fail-on`` gates a build on.
 ``RuleSpec.severity`` is the only place that declares it for most rules, and the generated rule reference
 (``docs/rules/*.md``), the goldens and the SARIF rules all derive from it, so a changed ``Severity.X`` used to surface
-as a failure to regenerate ("run ``tests/rule_docs_generator.py``") or as a diff of a golden.  Four checks say what is
+as a failure to regenerate ("run ``tests/rule_docs_generator.py``") or as a diff of a golden.  Five checks say what is
 wrong instead:
 
 * the registered severity of every rule is the one the committed reference publishes, and a mismatch names the rule and
@@ -12,11 +12,16 @@ wrong instead:
   grade each finding (D2, :data:`PER_FINDING`);
 * a finding reports the registered severity, except the D2 rules, whose findings may report another one; nothing else
   grades per finding by accident, and a D2 rule that stopped doing it is noticed;
+* every rule a graph evaluates has a positive case that is run (:data:`NOT_A_GRAPH_RULE` lists the thirteen that do not,
+  and must equal the set found), so that no rule escapes the third check for want of a case;
 * the rows of the decision record that no other test pins (``tests/test_severity_decisions.py`` and
   ``tests/test_shq_severity_decisions.py`` pin the rest) are checked against the registry, and against the record.
 
 None of these restates the registry: the first reads what the reference publishes, the second a rule of the record,
-the third what the rules emit, the fourth the record's own rows.
+the third what the rules emit, the fifth the record's own rows.
+
+Collecting this module runs no rule: the emitted severities are computed once, by a fixture, and the parametrisation
+reads the rule ids of the cases (issue #350).
 """
 
 from __future__ import annotations
@@ -29,6 +34,7 @@ from rule_cases import load_cases
 from rule_harness import graph
 
 from ontolint import Linter
+from ontolint.models import RuleBackend
 from ontolint.rules.specs import RULE_SPECS
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -52,8 +58,21 @@ RECORDED = {
     "METRIC002": "warning",  # keep warning
 }
 
+#: Rules that no graph evaluates: the CLI front end, ROBOT and pySHACL report them, so their cases are probes (a
+#: command line, a mocked container), not a graph for ``Linter.execute``.  Equal to the set found: it cannot go stale.
+NOT_A_GRAPH_RULE = frozenset(
+    {
+        "INPUT001", "SEC001", "SEC002", "SEC003", "SEC006", "SEC009", "SEC010", "SEC011", "SEC013", "SEC015",
+        "SEM001", "SHACL001", "TOOL001",
+    }
+)  # fmt: skip
+
 SPECS = {spec.rule_id: spec for spec in RULE_SPECS}
 CASES = load_cases()
+#: The rules with a positive case that builds a graph: what ``_emitted`` runs (cheap to compute, unlike running it).
+WITH_POSITIVE_CASE = sorted(
+    rule_id for rule_id, cases in CASES.items() if rule_id in SPECS and any(c.probe is None for c in cases.positive)
+)
 
 
 def published() -> dict[str, tuple[str, str]]:
@@ -115,20 +134,36 @@ def _emitted() -> dict[str, set[str]]:
     return emitted
 
 
-EMITTED = _emitted()
+@pytest.fixture(scope="module")
+def emitted() -> dict[str, set[str]]:
+    """Computed once, when a test asks for it, and not when the module is collected."""
+    return _emitted()
 
 
-def test_the_cases_reach_rules_of_every_family() -> None:
+def test_every_rule_a_graph_evaluates_has_a_positive_case_that_is_run() -> None:
+    """Without a case a rule is not parametrised below, and a severity it reports would go unseen."""
+    without = set(SPECS) - set(WITH_POSITIVE_CASE)
+
+    assert without == NOT_A_GRAPH_RULE, (
+        f"rules with no positive case that builds a graph: {sorted(without - NOT_A_GRAPH_RULE)} (add one, or, if no "
+        f"graph evaluates the rule, add it to NOT_A_GRAPH_RULE); listed but now with a case: "
+        f"{sorted(NOT_A_GRAPH_RULE - without)}"
+    )
+    assert {SPECS[rule_id].backend for rule_id in without}.isdisjoint({RuleBackend.RDFLIB})
+
+
+def test_the_cases_reach_rules_of_every_family(emitted: dict[str, set[str]]) -> None:
     """A guard against the cases collapsing: the check below sees rules of the families that have any."""
     assert {"ALIGN", "CLS", "DATA", "IRI", "LEX", "OWL", "SEC", "SHQ", "SKOS"} <= {
-        r.rstrip("0123456789") for r in EMITTED
+        r.rstrip("0123456789") for r in emitted
     }
+    assert set(emitted) <= set(WITH_POSITIVE_CASE)
 
 
-@pytest.mark.parametrize("rule_id", sorted(EMITTED))
-def test_a_finding_reports_the_registered_severity(rule_id: str) -> None:
+@pytest.mark.parametrize("rule_id", WITH_POSITIVE_CASE)
+def test_a_finding_reports_the_registered_severity(rule_id: str, emitted: dict[str, set[str]]) -> None:
     registered = SPECS[rule_id].severity.value
-    severities = EMITTED[rule_id]
+    severities = emitted.get(rule_id, set())
     if rule_id in PER_FINDING:
         assert registered in PER_FINDING[rule_id]
         assert severities <= PER_FINDING[rule_id], (
@@ -143,9 +178,9 @@ def test_a_finding_reports_the_registered_severity(rule_id: str) -> None:
 
 
 @pytest.mark.parametrize("rule_id", sorted(PER_FINDING))
-def test_a_rule_that_grades_each_finding_still_does(rule_id: str) -> None:
+def test_a_rule_that_grades_each_finding_still_does(rule_id: str, emitted: dict[str, set[str]]) -> None:
     """The D2 rows are not stale: the cases of the rule reach each of its severities."""
-    assert EMITTED[rule_id] == PER_FINDING[rule_id]
+    assert emitted[rule_id] == PER_FINDING[rule_id]
 
 
 @pytest.mark.parametrize(("rule_id", "severity"), sorted(RECORDED.items()))
