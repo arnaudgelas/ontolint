@@ -421,6 +421,19 @@
     "stdout": "sha256:0094ee53907d2139e33fa00d89f4dc1390ab015798a6724f25e772365e837626 (363905 chars)"
    }
   },
+  "multi_file_sarif_fingerprints": {
+   "to_file": {
+    "exit": 1,
+    "file": "sha256:15793c7679406ed02b509f1fecab2ccfcad81ae861d652c7882fc878ea8f4170 (392876 chars)",
+    "stderr": "",
+    "stdout": ""
+   },
+   "to_stdout": {
+    "exit": 1,
+    "stderr": "",
+    "stdout": "sha256:15793c7679406ed02b509f1fecab2ccfcad81ae861d652c7882fc878ea8f4170 (392876 chars)"
+   }
+  },
   "multi_file_text": {
    "to_file": {
     "exit": 1,
@@ -485,6 +498,19 @@
     "exit": 1,
     "stderr": "",
     "stdout": "sha256:6d3ccabe0c9e3225f204b741f231243ec01f7728b9031e78af19337925fbf307 (344740 chars)"
+   }
+  },
+  "sarif_fingerprints": {
+   "to_file": {
+    "exit": 1,
+    "file": "sha256:0b0849c8b71441472a738386b5e8d7a3cb20f6e4887d4ca1583c60c08fb0fee5 (373711 chars)",
+    "stderr": "",
+    "stdout": ""
+   },
+   "to_stdout": {
+    "exit": 1,
+    "stderr": "",
+    "stdout": "sha256:0b0849c8b71441472a738386b5e8d7a3cb20f6e4887d4ca1583c60c08fb0fee5 (373711 chars)"
    }
   },
   "sarif_shapes": {

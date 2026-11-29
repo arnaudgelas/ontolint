@@ -804,20 +804,32 @@ Action's own error annotations.
 
 ### SARIF `partialFingerprints`
 
-Without them, GitHub code scanning computes its own fingerprint from the rule and about 100 characters of source
-from the result's start line, so results of one rule that start on one line can be shown as one alert, and
-re-serializing an ontology moves its lines and re-opens its alerts. `--sarif-fingerprints` (with `--format sarif`;
+Without them, GitHub code scanning computes its own fingerprint (`primaryLocationLineHash`) from the rule and about 100
+characters of source from the result's start line, so results of one rule that start on one line can be shown as one alert,
+and re-serializing an ontology moves its lines and re-opens its alerts. `--sarif-fingerprints` (with `--format sarif`;
 the Action's `sarif-fingerprints: true`) writes `partialFingerprints` on every result:
 
-* `ontolintIdentity/v2`: the [baseline](#policy-and-baselines) version 2 identity of the finding (rule, focus and
-  subject, never the message), the same value in a one-file and a multi-file run;
+* `primaryLocationLineHash`: the one key code scanning documents and matches alerts by. Its value is `<16 hex digits>:<n>`, the
+  shape code scanning writes itself: the first sixteen digits of the [baseline](#policy-and-baselines) version 2 identity of
+  the finding (rule, focus and subject, never the message), and the finding's rank `n` among the findings of the same file
+  that share that identity (1 for nearly every finding; the rank follows the message, never the line);
+* `ontolintIdentity/v2`: the full version 2 identity, the same value in a one-file and a multi-file run;
 * `ontolintFingerprint/v1`: the version 1 baseline hash, without the path, only on a result whose identity another
   result of the same file shares, so those results stay apart.
 
-It is off by default because adopting it changes the fingerprints of every alert that already exists: GitHub
-matches alerts by fingerprint, so the next upload closes the old alerts and opens new ones once. Whether code
-scanning uses these keys (its documentation names `primaryLocationLineHash` as the one it uses) was observed
-on an upload (issue #149): code scanning did not use either key to match alerts, so the flag stays opt-in in 0.17.0 and later (issue #191), see [docs/sarif-fingerprints-observation.md](https://github.com/arnaudgelas/ontolint/blob/main/docs/sarif-fingerprints-observation.md);
+GitHub keeps a `primaryLocationLineHash` it finds in a report and only warns when it differs from the one it would compute,
+so with the flag the alerts are matched on the identity of the finding, not on the text of its line.
+
+It is off by default, for two reasons. Adopting it changes the fingerprint of every alert that already exists: GitHub matches
+alerts by fingerprint, so the next upload closes the old alerts and opens new ones once (a user of the flag before this key
+existed pays that once more). And a result without a region (ONT002, LEX007, SEC007 and any result of a ROBOT-converted file)
+has no alert without the flag and one at line 1 with it (observed on the three such results of the kitchen sink, issue #149):
+they describe the ontology as a whole, and the flag makes them visible to code scanning.
+
+What has been observed (issue #149, run 46123087281): code scanning did not use `ontolintIdentity/v2` or
+`ontolintFingerprint/v1` to match alerts (135 of 138 alerts were new after a re-serialization). Whether it keeps alerts with
+`primaryLocationLineHash` is **not yet observed** (issue #289); until a run shows alerts that stay, the flag stays opt-in in 0.17.0 and later
+(issue #191), see [docs/sarif-fingerprints-observation.md](https://github.com/arnaudgelas/ontolint/blob/main/docs/sarif-fingerprints-observation.md);
 `TODO.md` (GITHUB-ACTION) says what is and is not verified.
 
 ### Optional SHACL validation
