@@ -188,6 +188,7 @@ dev = [
     "pytest-gremlins>=1.13.2",
     "pytest-randomly>=5.1.0",
     "pytest-xdist>=3.8.0",
+    "pyyaml>=6.0.2",
     "ruff>=0.17.4",
 ]
 release = [
