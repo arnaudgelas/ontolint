@@ -185,7 +185,7 @@ package and its test tools:
 
 ```bash
 python -m pip install -e .
-python -m pip install pytest hypothesis pytest-gremlins pytest-xdist pytest-randomly pytest-archon
+python -m pip install pytest hypothesis pytest-gremlins pytest-xdist pytest-randomly pytest-archon pytest-timeout
 ```
 
 ## Run the linter
@@ -1117,6 +1117,10 @@ uv run pytest -q -n auto -m 'not slow'
 # order with it, or switch shuffling off
 uv run pytest -q -p randomly --randomly-seed=12345
 uv run pytest -q -p no:randomly
+
+# A test that runs longer than 600 s (the `timeout` of pyproject.toml, pytest-timeout) fails with its name and a stack
+# instead of holding the run. Raise it for one test with @pytest.mark.timeout(N), or for a run with --timeout=N
+uv run pytest -q --timeout=60
 
 # The package's layering (pytest-archon): rule modules never import the CLI, and so on
 uv run pytest -q --no-cov tests/test_architecture.py
