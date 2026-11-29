@@ -153,6 +153,26 @@ def _file_id_prefix(iri: str) -> str | None:
     return f"{directory}/{name}_" if name else None
 
 
+def borrowed_declarations(
+    declared: Iterable[URIRef],
+    annotation_properties: Iterable[object],
+    described: Iterable[object],
+    ontologies: Iterable[URIRef],
+) -> frozenset[URIRef]:
+    """The terms of ``declared`` that a file declares only to use them, as OWL 2 DL makes it declare its annotations.
+
+    A borrowed declaration is an annotation property with no triple but its declaration (``described`` holds every
+    subject that has any other) outside the namespaces the ontology IRIs derive: ``bibo:doi a owl:AnnotationProperty``
+    in a header file says nothing about the namespace of the ontology.  :data:`WELL_KNOWN_NAMESPACES` names the
+    vocabularies everyone borrows; this is for the rest.  An annotation property the ontology mints in its own
+    namespace is its own, however bare.
+    """
+    exact, folded = derive_prefixes(ontologies)
+    derived = Ownership(OwnershipMode.DERIVED, None, exact, folded)
+    properties, subjects = frozenset(annotation_properties), frozenset(described)
+    return frozenset(t for t in declared if t in properties and t not in subjects and not derived.owns(t))
+
+
 def namespace_of_iri(iri: str) -> str | None:
     """Return ``iri`` up to and including its last ``#`` or ``/`` (``None`` when it has neither)."""
     cut = max(iri.rfind("#"), iri.rfind("/"))
