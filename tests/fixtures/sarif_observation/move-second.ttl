@@ -1,0 +1,13 @@
+@prefix owl: <http://www.w3.org/2002/07/owl#> .
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+@prefix ex: <https://example.test/obs#> .
+
+<https://example.test/obs> a owl:Ontology .
+
+# Four lines of comment move every declaration below down.
+# They are not part of the graph,
+# so every finding keeps its identity
+# and changes its line.
+ex:A a owl:Class .
+ex:B a owl:Class .
+ex:C a owl:Class .

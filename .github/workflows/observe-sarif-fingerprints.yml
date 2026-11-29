@@ -1,15 +1,20 @@
 name: Observe SARIF fingerprints
 
-# A manual experiment, never a check (issue #149, docs/sarif-fingerprints-observation.md).  It uploads SARIF reports of
-# tests/fixtures/kitchen_sink.ttl to code scanning and records what GitHub does with `partialFingerprints`, so that the
-# decision of issue #191 (stay opt-in, or default on) rests on an observation and not on the documentation.
+# A manual experiment, never a check (issues #149, #289, #297, docs/sarif-fingerprints-observation.md).  It uploads SARIF
+# reports of small inputs to code scanning and records what GitHub does with `partialFingerprints` and with
+# `primaryLocationLineHash`, so that the decision of issue #191 (stay opt-in, or default on) rests on an observation and
+# not on the documentation.
 #
-# Every upload is a job of its own, because codeql-action/upload-sarif accepts one upload per category per job; the
-# last job closes what the others opened.  Run it from a throwaway branch
-# (`gh workflow run observe-sarif-fingerprints.yml --ref <branch>`): the alerts it opens
-# belong to that ref and to categories that start with `ontolint-observe-`, and the last step closes them by uploading
-# empty reports.  The Action under test is the one of the checkout (`uses: ./`), which installs the ontolint release the
-# checkout's pyproject.toml names from PyPI, so that release must carry `--sarif-fingerprints` (0.16.0 and every later release do).
+# Every upload is a job of its own (a matrix entry is one), because codeql-action/upload-sarif accepts one upload per
+# category per job; the last job closes what the others opened.  Run it from a NEW throwaway branch
+# (`gh workflow run observe-sarif-fingerprints.yml --ref <branch>`): the first job refuses a ref that already holds
+# an alert of the experiment, because a run that starts from alerts says nothing about what one upload does (#297).
+# The alerts it opens belong to that ref and to categories that start with `ontolint-observe-`; the experiments upload
+# different paths, so that they do not share alerts, and the last job closes them by uploading empty reports.  The
+# Action under test is the one of the checkout (`uses: ./`), which installs the ontolint release the checkout's
+# pyproject.toml names from PyPI, so that release must carry `--sarif-fingerprints` (0.16.0 and every later release do).
+# The names of the experiments are listed three times (the probe matrices, the cleanup matrix and the summary);
+# tests/test_github_action.py keeps the three equal.
 on:
   workflow_dispatch:
     inputs:
@@ -26,8 +31,38 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  preflight:
+    name: Refuse a ref that already holds alerts of the experiment
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      security-events: read
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Record the alerts of the ref before anything runs
+        run: |
+          set -euo pipefail
+          python3 scripts/observe_sarif_alerts.py snapshot --name before --out snapshots
+      - name: Refuse a ref that holds alerts of the experiment
+        run: |
+          python3 scripts/observe_sarif_alerts.py check-clean snapshots/before.json
+      - name: Keep the snapshot
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: sarif-before
+          path: snapshots/before.json
+          retention-days: 30
+
   prepare:
     name: Prepare the files
+    needs:
+      - preflight
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
@@ -45,9 +80,10 @@ jobs:
       - name: Prepare the files
         run: |
           set -euo pipefail
-          mkdir -p obs/pair
-          cp tests/fixtures/kitchen_sink.ttl obs/kitchen.ttl
-          cp tests/fixtures/kitchen_sink.ttl obs/original.ttl
+          # One directory per experiment, so that no two experiments upload the same path and share an alert (#297).
+          mkdir -p obs/plain obs/fp obs/pair obs/adopt
+          cp tests/fixtures/kitchen_sink.ttl obs/plain/kitchen.ttl
+          cp tests/fixtures/kitchen_sink.ttl obs/fp/kitchen.ttl
           # Two files that report the same rule, focus, subject and message: identical fingerprints, other artifact URIs.
           printf '%s\n' \
             '@prefix owl: <http://www.w3.org/2002/07/owl#> .' \
@@ -58,11 +94,22 @@ jobs:
           # The same graph, written in another order: lines move, identities do not.
           uv run --no-project --with rdflib==7.6.0 python - <<'PY'
           from rdflib import Graph
-          graph = Graph().parse("obs/original.ttl", format="turtle")
+          graph = Graph().parse("tests/fixtures/kitchen_sink.ttl", format="turtle")
           graph.serialize("obs/reserialized.ttl", format="turtle")
           PY
-          cmp -s obs/original.ttl obs/reserialized.ttl && { echo "the re-serialized file is the original"; exit 1; }
-          rm obs/original.ttl
+          cmp -s tests/fixtures/kitchen_sink.ttl obs/reserialized.ttl && { echo "the re-serialized file is the original"; exit 1; }
+          # Adopting the flag in a category that already holds alerts: the same file, uploaded without it and then with it.
+          cp tests/fixtures/kitchen_sink.ttl obs/adopt/first.ttl
+          cp tests/fixtures/kitchen_sink.ttl obs/adopt/second.ttl
+          # The small inputs (tests/fixtures/sarif_observation/README.md), each uploaded without and with the flag.
+          for flag in plain fp; do
+            mkdir -p "obs/line-$flag" "obs/sibling-$flag" "obs/move-$flag"
+            cp tests/fixtures/sarif_observation/line.ttl "obs/line-$flag/first.ttl"
+            cp tests/fixtures/sarif_observation/sibling-first.ttl "obs/sibling-$flag/first.ttl"
+            cp tests/fixtures/sarif_observation/sibling-second.ttl "obs/sibling-$flag/second.ttl"
+            cp tests/fixtures/sarif_observation/move-first.ttl "obs/move-$flag/first.ttl"
+            cp tests/fixtures/sarif_observation/move-second.ttl "obs/move-$flag/second.ttl"
+          done
       - name: Keep the files
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -79,6 +126,8 @@ jobs:
     permissions:
       contents: read
       security-events: write
+    env:
+      GH_TOKEN: ${{ github.token }}
     steps:
       - name: Check out repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -94,21 +143,26 @@ jobs:
         id: plain
         uses: ./
         with:
-          files: obs/kitchen.ttl
+          files: obs/plain/kitchen.ttl
           fail-on: never
-          sarif-file: obs-plain.sarif
+          sarif-file: plain-first.sarif
           summary: "false"
       - name: Upload without fingerprints
         uses: github/codeql-action/upload-sarif@33d7b85da1a04171e211befe2c739303b9a4c066 # v4.39.3
         with:
-          sarif_file: obs-plain.sarif
+          sarif_file: plain-first.sarif
           category: ontolint-observe-plain
-      - name: Keep the report
+      - name: Record the alerts
+        run: |
+          set -euo pipefail
+          python3 scripts/observe_sarif_alerts.py snapshot --name plain --stage 1 --out snapshots
+      - name: Keep the report and the alerts
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: sarif-plain
           path: |
-            obs-plain.sarif
+            plain-first.sarif
+            snapshots/plain-1.json
           retention-days: 30
 
   fp:
@@ -137,29 +191,27 @@ jobs:
         id: fp
         uses: ./
         with:
-          files: obs/kitchen.ttl
+          files: obs/fp/kitchen.ttl
           fail-on: never
-          sarif-file: obs-fp.sarif
+          sarif-file: fp-first.sarif
           sarif-fingerprints: "true"
           summary: "false"
       - name: Upload with fingerprints
         uses: github/codeql-action/upload-sarif@33d7b85da1a04171e211befe2c739303b9a4c066 # v4.39.3
         with:
-          sarif_file: obs-fp.sarif
+          sarif_file: fp-first.sarif
           category: ontolint-observe-fp
-      - name: Record the alerts after the first upload with fingerprints
+      - name: Record the alerts
         run: |
           set -euo pipefail
-          gh api --paginate "repos/$GITHUB_REPOSITORY/code-scanning/alerts?tool_name=ontolint&ref=$GITHUB_REF&per_page=100&state=open" \
-            | jq -s 'add // []' > alerts-fp-1.json
-          jq 'length' alerts-fp-1.json
+          python3 scripts/observe_sarif_alerts.py snapshot --name fp --stage 1 --out snapshots
       - name: Keep the report and the alerts
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: sarif-fp
           path: |
-            obs-fp.sarif
-            alerts-fp-1.json
+            fp-first.sarif
+            snapshots/fp-1.json
           retention-days: 30
 
   reserialized:
@@ -186,35 +238,31 @@ jobs:
       # 3. The same graph re-serialized, same path, same category (in a job of its own): the alerts must stay the same alerts.
       - name: Re-serialize the file
         run: |
-          cp obs/reserialized.ttl obs/kitchen.ttl
+          cp obs/reserialized.ttl obs/fp/kitchen.ttl
       - name: Lint the re-serialized file with fingerprints
         uses: ./
         with:
-          files: obs/kitchen.ttl
+          files: obs/fp/kitchen.ttl
           fail-on: never
-          sarif-file: obs-fp-reserialized.sarif
+          sarif-file: fp-second.sarif
           sarif-fingerprints: "true"
           summary: "false"
       - name: Upload the re-serialized file
         uses: github/codeql-action/upload-sarif@33d7b85da1a04171e211befe2c739303b9a4c066 # v4.39.3
         with:
-          sarif_file: obs-fp-reserialized.sarif
+          sarif_file: fp-second.sarif
           category: ontolint-observe-fp
-      - name: Record the alerts after the re-serialized upload
+      - name: Record the alerts
         run: |
           set -euo pipefail
-          gh api --paginate "repos/$GITHUB_REPOSITORY/code-scanning/alerts?tool_name=ontolint&ref=$GITHUB_REF&per_page=100&state=open" \
-            | jq -s 'add // []' > alerts-fp-2.json
-          gh api --paginate "repos/$GITHUB_REPOSITORY/code-scanning/alerts?tool_name=ontolint&ref=$GITHUB_REF&per_page=100&state=fixed" \
-            | jq -s 'add // []' > alerts-fixed-2.json
-      - name: Keep the alerts
+          python3 scripts/observe_sarif_alerts.py snapshot --name fp --stage 2 --out snapshots
+      - name: Keep the report and the alerts
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: sarif-reserialized
           path: |
-            obs-fp-reserialized.sarif
-            alerts-fp-2.json
-            alerts-fixed-2.json
+            fp-second.sarif
+            snapshots/fp-2.json
           retention-days: 30
 
   pair:
@@ -226,6 +274,8 @@ jobs:
     permissions:
       contents: read
       security-events: write
+    env:
+      GH_TOKEN: ${{ github.token }}
     steps:
       - name: Check out repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -244,26 +294,174 @@ jobs:
             obs/pair/one.ttl
             obs/pair/two.ttl
           fail-on: never
-          sarif-file: obs-pair.sarif
+          sarif-file: pair-first.sarif
           sarif-fingerprints: "true"
           summary: "false"
       - name: Upload the pair
         uses: github/codeql-action/upload-sarif@33d7b85da1a04171e211befe2c739303b9a4c066 # v4.39.3
         with:
-          sarif_file: obs-pair.sarif
+          sarif_file: pair-first.sarif
           category: ontolint-observe-pair
-      - name: Keep the report
+      - name: Record the alerts
+        run: |
+          set -euo pipefail
+          python3 scripts/observe_sarif_alerts.py snapshot --name pair --stage 1 --out snapshots
+      - name: Keep the report and the alerts
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: sarif-pair
           path: |
-            obs-pair.sarif
+            pair-first.sarif
+            snapshots/pair-1.json
+          retention-days: 30
+
+  # 5. The inputs of tests/fixtures/sarif_observation, each without and with the flag, and the adoption of the flag in a
+  # category that already holds alerts.  One entry at a time (max-parallel), so that the alerts of the ref that each
+  # snapshot counts are those of the entries before it and nobody else's.
+  probe-first:
+    name: First upload of ${{ matrix.name }}
+    needs:
+      - pair
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      security-events: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      NAME: ${{ matrix.name }}
+    strategy:
+      fail-fast: false
+      max-parallel: 1
+      matrix:
+        include:
+          - name: line-plain
+            flag: "false"
+          - name: line-fp
+            flag: "true"
+          - name: sibling-plain
+            flag: "false"
+          - name: sibling-fp
+            flag: "true"
+          - name: move-plain
+            flag: "false"
+          - name: move-fp
+            flag: "true"
+          - name: adopt
+            flag: "false"
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Fetch the files
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: observation-files
+          path: obs
+      - name: Put the first version in place
+        run: |
+          set -euo pipefail
+          cp "obs/$NAME/first.ttl" "obs/$NAME/ontology.ttl"
+      - name: Lint the first version
+        uses: ./
+        with:
+          files: obs/${{ matrix.name }}/ontology.ttl
+          fail-on: never
+          sarif-file: ${{ matrix.name }}-first.sarif
+          sarif-fingerprints: ${{ matrix.flag }}
+          summary: "false"
+      - name: Upload the first version
+        uses: github/codeql-action/upload-sarif@33d7b85da1a04171e211befe2c739303b9a4c066 # v4.39.3
+        with:
+          sarif_file: ${{ matrix.name }}-first.sarif
+          category: ontolint-observe-${{ matrix.name }}
+      - name: Record the alerts
+        run: |
+          set -euo pipefail
+          python3 scripts/observe_sarif_alerts.py snapshot --name "$NAME" --stage 1 --out snapshots
+      - name: Keep the report and the alerts
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: sarif-probe-${{ matrix.name }}-1
+          path: |
+            ${{ matrix.name }}-first.sarif
+            snapshots/${{ matrix.name }}-1.json
+          retention-days: 30
+
+  # The experiments that change something between two uploads to one category: the sibling that comes, the lines that
+  # move, and the flag that is turned on.  `line-*` has one upload and is not here.
+  probe-second:
+    name: Second upload of ${{ matrix.name }}
+    needs:
+      - probe-first
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      security-events: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      NAME: ${{ matrix.name }}
+    strategy:
+      fail-fast: false
+      max-parallel: 1
+      matrix:
+        include:
+          - name: sibling-plain
+            flag: "false"
+          - name: sibling-fp
+            flag: "true"
+          - name: move-plain
+            flag: "false"
+          - name: move-fp
+            flag: "true"
+          - name: adopt
+            flag: "true"
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Fetch the files
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: observation-files
+          path: obs
+      - name: Put the second version in place
+        run: |
+          set -euo pipefail
+          cp "obs/$NAME/second.ttl" "obs/$NAME/ontology.ttl"
+      - name: Lint the second version
+        uses: ./
+        with:
+          files: obs/${{ matrix.name }}/ontology.ttl
+          fail-on: never
+          sarif-file: ${{ matrix.name }}-second.sarif
+          sarif-fingerprints: ${{ matrix.flag }}
+          summary: "false"
+      - name: Upload the second version
+        uses: github/codeql-action/upload-sarif@33d7b85da1a04171e211befe2c739303b9a4c066 # v4.39.3
+        with:
+          sarif_file: ${{ matrix.name }}-second.sarif
+          category: ontolint-observe-${{ matrix.name }}
+      - name: Record the alerts
+        run: |
+          set -euo pipefail
+          python3 scripts/observe_sarif_alerts.py snapshot --name "$NAME" --stage 2 --out snapshots
+      - name: Keep the report and the alerts
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: sarif-probe-${{ matrix.name }}-2
+          path: |
+            ${{ matrix.name }}-second.sarif
+            snapshots/${{ matrix.name }}-2.json
           retention-days: 30
 
   summarize:
     name: Summarize what GitHub did
     needs:
-      - pair
+      - probe-second
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
@@ -272,83 +470,67 @@ jobs:
     env:
       GH_TOKEN: ${{ github.token }}
     steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - name: Fetch the reports and the alert lists
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           pattern: sarif-*
           merge-multiple: true
-          path: .
+          path: evidence
+      - name: Record the alerts of the ref after the run
+        run: |
+          set -euo pipefail
+          python3 scripts/observe_sarif_alerts.py snapshot --name after --out evidence
       - name: Summarize what GitHub did
         run: |
           set -euo pipefail
-          gh api --paginate "repos/$GITHUB_REPOSITORY/code-scanning/alerts?tool_name=ontolint&ref=$GITHUB_REF&per_page=100&state=open" \
-            | jq -s 'add // []' > alerts-all.json
-          count() { jq --arg c "$2" '[.[] | select(.most_recent_instance.category | contains($c))] | length' "$1"; }
-          results() { jq '[.runs[].results[]] | length' "$1"; }
-          no_region() { jq '[.runs[].results[] | select(([.locations[]?.physicalLocation.region] | map(select(. != null)) | length) == 0)] | length' "$1"; }
-          same_numbers() { [ "$(jq -S '[.[] | select(.most_recent_instance.category | contains("ontolint-observe-fp")) | .number] | sort' "$1")" = "$(jq -S '[.[] | select(.most_recent_instance.category | contains("ontolint-observe-fp")) | .number] | sort' "$2")" ] && echo yes || echo no; }
-          {
-            echo "## What code scanning did with the fingerprints"
-            echo
-            echo "| Observation | Value |"
-            echo "| --- | --- |"
-            echo "| Results in the SARIF without the flag | $(results obs-plain.sarif) |"
-            echo "| Results in the SARIF with the flag | $(results obs-fp.sarif) |"
-            echo "| Open alerts, category plain | $(count alerts-all.json ontolint-observe-plain) |"
-            echo "| Open alerts, category fp, after the first upload | $(count alerts-fp-1.json ontolint-observe-fp) |"
-            echo "| Open alerts, category fp, after the re-serialized upload | $(count alerts-fp-2.json ontolint-observe-fp) |"
-            echo "| Same alerts (numbers) before and after the re-serialized upload | $(same_numbers alerts-fp-1.json alerts-fp-2.json) |"
-            echo "| Alerts fixed by the re-serialized upload | $(count alerts-fixed-2.json ontolint-observe-fp) |"
-            echo "| Results in the pair SARIF | $(results obs-pair.sarif) |"
-            echo "| Open alerts, category pair | $(count alerts-all.json ontolint-observe-pair) |"
-            echo "| Results without a region in the SARIF with the flag | $(no_region obs-fp.sarif) |"
-            echo "| Open alerts for rules whose results have no region (ONT002, LEX007, SEC007) | $(jq '[.[] | select(.rule.id | IN("ONT002","LEX007","SEC007"))] | length' alerts-all.json) |"
-            echo
-            echo "How to read it: docs/sarif-fingerprints-observation.md."
-          } >> "$GITHUB_STEP_SUMMARY"
-          cat "$GITHUB_STEP_SUMMARY"
-          mkdir -p evidence && cp obs-*.sarif alerts-*.json evidence/
-
+          python3 scripts/observe_sarif_alerts.py summarize evidence \
+            --names plain fp pair line-plain line-fp sibling-plain sibling-fp move-plain move-fp adopt > summary.md
+          cat summary.md >> "$GITHUB_STEP_SUMMARY"
+          cat summary.md
       - name: Keep the evidence
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: sarif-fingerprints-observation
-          path: evidence/
+          path: |
+            evidence/
+            summary.md
           retention-days: 30
 
   cleanup:
-    name: Close the alerts the experiment opened
+    name: Close the alerts of ${{ matrix.name }}
     needs:
+      - preflight
       - prepare
       - plain
       - fp
       - reserialized
       - pair
+      - probe-first
+      - probe-second
       - summarize
-    if: ${{ inputs.cleanup && !cancelled() }}
+    if: ${{ inputs.cleanup && !cancelled() && needs.preflight.result == 'success' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     permissions:
       contents: read
       security-events: write
+    strategy:
+      fail-fast: false
+      matrix:
+        name: [plain, fp, pair, line-plain, line-fp, sibling-plain, sibling-fp, move-plain, move-fp, adopt]
     steps:
-      # 5. Leave no alert behind: one empty report per category, one upload per category in this job.
-      - name: Write empty reports
+      # 6. Leave no alert behind: one empty report per category, one upload per category in each job.  A run that
+      # preflight refused closes nothing: what is there was not opened by this run.
+      - name: Write an empty report
         run: |
           set -euo pipefail
           jq -n '{version: "2.1.0", "$schema": "https://json.schemastore.org/sarif-2.1.0.json", runs: [{tool: {driver: {name: "ontolint"}}, results: []}]}' > empty.sarif
-      - name: Close the plain alerts
+      - name: Close the alerts
         uses: github/codeql-action/upload-sarif@33d7b85da1a04171e211befe2c739303b9a4c066 # v4.39.3
         with:
           sarif_file: empty.sarif
-          category: ontolint-observe-plain
-      - name: Close the fingerprint alerts
-        uses: github/codeql-action/upload-sarif@33d7b85da1a04171e211befe2c739303b9a4c066 # v4.39.3
-        with:
-          sarif_file: empty.sarif
-          category: ontolint-observe-fp
-      - name: Close the pair alerts
-        uses: github/codeql-action/upload-sarif@33d7b85da1a04171e211befe2c739303b9a4c066 # v4.39.3
-        with:
-          sarif_file: empty.sarif
-          category: ontolint-observe-pair
+          category: ontolint-observe-${{ matrix.name }}
