@@ -233,9 +233,10 @@ def build_parser() -> argparse.ArgumentParser:
     ap.add_argument(
         "--sarif-fingerprints",
         action="store_true",
-        help="Add partialFingerprints to every SARIF result (ontolintIdentity/v2, the baseline identity, and "
-        "ontolintFingerprint/v1 for a result whose identity another result shares), so code scanning keeps "
-        "results of one rule on one line apart; requires --format sarif. Adopting it re-opens existing alerts once",
+        help="Add partialFingerprints to every SARIF result: primaryLocationLineHash (the baseline identity and an "
+        "occurrence index, the one key code scanning documents), ontolintIdentity/v2 and, for a result whose identity "
+        "another result shares, ontolintFingerprint/v1; requires --format sarif. Adopting it re-opens existing alerts "
+        "once, and a result without a region becomes an alert at line 1",
     )
     ap.add_argument(
         "--write-quality-snapshot",
