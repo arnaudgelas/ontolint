@@ -497,4 +497,37 @@ CASES = {
             ),
         ],
     ),
+    "OBO016": rule_cases(
+        [
+            _ttl("http url", 'ex:A a owl:Class ; oio:hasDbXref "http://example.org/x" .'),
+            _ttl("https url", 'ex:A a owl:Class ; oio:hasDbXref "https://example.org/x" .'),
+            _ttl("ftp url", 'ex:A a owl:Class ; oio:hasDbXref "ftp://example.org/x" .'),
+            _ttl("upper-case scheme", 'ex:A a owl:Class ; oio:hasDbXref "HTTP://example.org/x" .'),
+            _ttl("iri value", "ex:A a owl:Class ; oio:hasDbXref <http://example.org/x> ."),
+            _ttl("on a property", 'ex:p a owl:ObjectProperty ; oio:hasDbXref "http://example.org/x" .'),
+            _ttl("language-tagged url", 'ex:A a owl:Class ; oio:hasDbXref "http://example.org/x"@en .'),
+            _ttl("one good and one url", 'ex:A a owl:Class ; oio:hasDbXref "PMID:1", "https://example.org/1" .'),
+            _ttl("axiom annotation", "ex:A a owl:Class . " + _axiom('oio:hasDbXref "https://example.org/x"')),
+            _ttl(
+                "axiom with several sources",
+                "ex:A a owl:Class . ex:B a owl:Class . "
+                + _axiom('oio:hasDbXref "http://example.org/x"').replace(
+                    "owl:annotatedSource ex:A", "owl:annotatedSource ex:A, ex:B"
+                ),
+            ),
+        ],
+        [
+            _ttl("curie", 'ex:A a owl:Class ; oio:hasDbXref "PMID:12345" .'),
+            _ttl("not a curie is OBO015's", 'ex:A a owl:Class ; oio:hasDbXref "not a curie" .'),
+            _ttl("urn has no authority", 'ex:A a owl:Class ; oio:hasDbXref "urn:isbn:0451450523" .'),
+            _ttl("mailto has no authority", 'ex:A a owl:Class ; oio:hasDbXref "mailto:x@example.org" .'),
+            _ttl("scheme and slashes only", 'ex:A a owl:Class ; oio:hasDbXref "http://" .'),
+            _ttl("url inside a longer text", 'ex:A a owl:Class ; oio:hasDbXref "see http://example.org/x" .'),
+            _ttl("blank node value", "ex:A a owl:Class ; oio:hasDbXref [ a owl:Thing ] ."),
+            _ttl("another property", 'ex:A a owl:Class ; rdfs:seeAlso "http://example.org/x" .'),
+            _ttl("ontology header is not a term", 'ex:onto a owl:Ontology ; oio:hasDbXref "http://example.org/x" .'),
+            _ttl("untyped resource is not a term", 'ex:x oio:hasDbXref "http://example.org/x" .'),
+            _ttl("individual is not a term", 'ex:i a owl:NamedIndividual ; oio:hasDbXref "http://example.org/x" .'),
+        ],
+    ),
 }
