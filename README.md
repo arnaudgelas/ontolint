@@ -754,12 +754,14 @@ jobs:
 | `fail-on` | `error`, `warning`, `info` or `never`; empty keeps ontolint's default. |
 | `sarif-file` | Where to write the SARIF report (default `ontolint.sarif`); it must resolve inside the workspace. |
 | `summary` | `true` (default) appends the [Markdown summary](#pull-request-summary-markdown) to the job summary. |
-| `sarif-fingerprints` | `false` (default). `true` passes `--sarif-fingerprints` to the SARIF run only, see [SARIF `partialFingerprints`](#sarif-partialfingerprints). `--sarif-fingerprints` in `args` is refused. |
+| `sarif-fingerprints` | `false` (default). `true` passes `--sarif-fingerprints` to the run, see [SARIF `partialFingerprints`](#sarif-partialfingerprints). `--sarif-fingerprints` in `args` is refused. |
 
 Outputs are `sarif-file`, `summary-file` (the Markdown summary, kept until the job ends) and
 `exit-code` (`0`, `1` on findings at or above `fail-on`, `2` on a tool failure). The Action runs
-ontolint twice, once per format (`--format markdown`, then `--format sarif`), and writes both reports
-before the step fails, so run the upload with `!cancelled()`. A tool failure (exit `2`) can leave
+ontolint once (`--format sarif --output FILE --also-write markdown=SUMMARY`), so both reports show the same findings and the
+exit status is that run's own, and writes both reports before the step fails, so run the upload with `!cancelled()`.
+Before 0.19.0 it ran ontolint twice, once per format, which cost a whole second run and could make the two reports
+disagree under `--max-validation-seconds` (`docs/action-run-cost.md`). A tool failure (exit `2`) can leave
 no SARIF file, hence the `hashFiles` guard above.
 
 What the Action does and does not do:
