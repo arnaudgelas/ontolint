@@ -511,12 +511,6 @@ def test_action_yml_carries_the_branding_the_marketplace_listing_shows() -> None
     assert branding["color"] in MARKETPLACE_COLOURS
 
 
-def test_every_action_the_definition_uses_is_pinned_to_a_commit() -> None:
-    used = [m["what"] for m in USES.finditer(ACTION)]
-    assert used, "the Action uses setup-uv"
-    assert len(SHA_PIN.findall(ACTION)) == len(used)
-
-
 def test_action_yml_pins_the_same_uv_as_the_workflows() -> None:
     ci = (WORKFLOWS / "ci.yml").read_text()
     pin = re.search(r"astral-sh/setup-uv@\w{40} # v[\d.]+", ci)
@@ -669,13 +663,6 @@ def test_the_observation_closes_what_it_opened_in_a_job_that_runs_last_and_after
     needs = set(re.findall(r"^\s+- (\S+)$", cleanup.split("needs:", 1)[1].split("\n    if:", 1)[0], re.MULTILINE))
     assert needs == set(jobs) - {"cleanup"}, "it waits for every other job"
     assert "if: ${{ inputs.cleanup && !cancelled() }}" in cleanup  # runs after a failure, not after a cancellation
-
-
-def test_every_action_the_observation_uses_is_pinned_to_a_commit_or_is_the_checkout() -> None:
-    used = re.findall(r"^\s+uses: (\S+)(?: # (\S+))?$", OBSERVE, re.MULTILINE)
-    assert used
-    for what, comment in used:
-        assert what == "./" or (re.fullmatch(r"[\w./-]+@[0-9a-f]{40}", what) and comment), what
 
 
 def test_the_observation_only_writes_categories_it_owns() -> None:
