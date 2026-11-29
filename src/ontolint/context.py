@@ -7,7 +7,7 @@ contents describe exactly the graph supplied to :class:`ontolint.Linter`.
 from __future__ import annotations
 
 from collections import defaultdict
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Collection, Mapping
 from dataclasses import dataclass
 from types import MappingProxyType
 
@@ -15,7 +15,7 @@ from rdflib import Graph, URIRef
 from rdflib.namespace import OWL, RDF, RDFS, SH, SKOS
 from rdflib.term import Node
 
-from .ownership import Ownership
+from .ownership import Ownership, borrowed_declarations
 
 KINDS = (
     OWL.Class,
@@ -116,8 +116,19 @@ class GraphContext:
         concepts = declared(SKOS.Concept)
         terms = set().union(*(declared(type_) for type_ in KINDS))
         # In an import closure, the root file's own declarations decide ownership, so a large import never
-        # outweighs them; an umbrella that declares no term leaves the decision to the whole closure.
-        deciding = [t for t in terms if str(t) in root_terms] or terms
+        # outweighs them; an umbrella that declares no term leaves the decision to the whole closure.  The annotation
+        # properties a root declares only to use them (``bibo:doi``, OWL 2 DL) are no term of its own (issue #328).
+        rooted = [t for t in terms if str(t) in root_terms]
+        if rooted:
+            described = {
+                subject
+                for predicate, subjects in subjects_by_predicate.items()
+                if predicate != RDF.type
+                for subject in subjects
+            }
+            borrowed = borrowed_declarations(rooted, subjects_by_type[OWL.AnnotationProperty], described, ontologies)
+            rooted = [t for t in rooted if t not in borrowed]
+        deciding: Collection[URIRef] = rooted or terms
         ownership = Ownership.for_terms(base, ontologies, deciding)
         owns: Callable[[object], bool] = ownership.owns
         if is_local is not None:

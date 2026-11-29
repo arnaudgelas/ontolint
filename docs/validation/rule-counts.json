@@ -307,13 +307,195 @@
       "exit_status": 0,
       "expected_exit_status": 0,
       "files": {
+        "contributors-mappings.ttl": {
+          "counts": {
+            "LEX002": 1,
+            "LEX010": 1
+          }
+        },
+        "disciplines/chemistry.ttl": {
+          "counts": {
+            "CLS011": 1,
+            "LEX002": 2,
+            "LEX010": 1,
+            "LEX020": 4,
+            "OWL006": 1
+          }
+        },
+        "disciplines/computerscience.ttl": {
+          "counts": {
+            "CLS004": 1,
+            "LEX002": 15,
+            "LEX016": 1,
+            "OWL005": 1
+          }
+        },
+        "disciplines/isq.ttl": {
+          "counts": {
+            "CLS004": 20,
+            "CLS011": 3,
+            "LEX010": 1,
+            "LEX015": 3,
+            "LEX016": 5,
+            "LEX020": 5,
+            "OWL011": 6
+          }
+        },
+        "disciplines/manufacturing.ttl": {
+          "counts": {
+            "CLS004": 2,
+            "LEX002": 84,
+            "LEX016": 1,
+            "OWL005": 2
+          }
+        },
+        "disciplines/materials.ttl": {
+          "counts": {
+            "CLS004": 2,
+            "LEX002": 12,
+            "LEX016": 1
+          }
+        },
+        "disciplines/math.ttl": {
+          "counts": {
+            "CLS004": 1,
+            "LEX002": 16,
+            "OWL005": 1,
+            "OWL006": 3,
+            "OWL011": 1
+          }
+        },
+        "disciplines/metrology.ttl": {
+          "counts": {
+            "GOV001": 5,
+            "LEX002": 2,
+            "LEX010": 5,
+            "LEX020": 6,
+            "OWL005": 10,
+            "OWL006": 7,
+            "OWL011": 3
+          }
+        },
+        "disciplines/models.ttl": {
+          "counts": {
+            "LEX002": 3,
+            "OWL005": 2,
+            "OWL006": 2
+          }
+        },
+        "disciplines/properties.ttl": {
+          "counts": {
+            "LEX002": 2,
+            "OWL006": 1
+          }
+        },
+        "disciplines/units/sidimensionalunits.ttl": {
+          "counts": {
+            "CLS011": 1,
+            "LEX025": 1,
+            "OWL005": 1,
+            "OWL006": 1
+          }
+        },
+        "disciplines/units/siunits.ttl": {
+          "counts": {
+            "GOV008": 2,
+            "LEX010": 1,
+            "LEX020": 3
+          }
+        },
         "emmo.ttl": {
           "counts": {
             "DATA003": 1,
             "GOV017": 1,
             "IRI004": 1,
-            "LEX001": 2,
-            "LEX002": 2
+            "LEX007": 1
+          }
+        },
+        "foundation/annotations-deprecated.ttl": {
+          "counts": {
+            "GOV001": 17,
+            "GOV008": 11,
+            "LEX020": 19
+          }
+        },
+        "foundation/annotations.ttl": {
+          "counts": {
+            "LEX010": 3
+          }
+        },
+        "foundation/mereocausality.ttl": {
+          "counts": {
+            "CLS005": 1,
+            "LEX002": 18,
+            "LEX016": 3,
+            "LEX020": 2,
+            "OWL005": 43,
+            "OWL006": 43,
+            "OWL011": 1
+          }
+        },
+        "perspectives/holistic.ttl": {
+          "counts": {
+            "LEX002": 1,
+            "OWL005": 1
+          }
+        },
+        "perspectives/persistence.ttl": {
+          "counts": {
+            "LEX002": 19,
+            "LEX020": 1,
+            "OWL005": 23,
+            "OWL006": 20
+          }
+        },
+        "perspectives/reductionistic.ttl": {
+          "counts": {
+            "CLS007": 1,
+            "LEX016": 1,
+            "OWL005": 4,
+            "OWL011": 2
+          }
+        },
+        "perspectives/semiotics.ttl": {
+          "counts": {
+            "LEX002": 24,
+            "LEX016": 1,
+            "LEX020": 1,
+            "OWL005": 27,
+            "OWL006": 27
+          }
+        },
+        "reference/agency.ttl": {
+          "counts": {
+            "LEX016": 1,
+            "OWL005": 1
+          }
+        },
+        "reference/persholistic.ttl": {
+          "counts": {
+            "OWL004": 2
+          }
+        },
+        "reference/physicalistic.ttl": {
+          "counts": {
+            "CLS011": 1,
+            "LEX016": 3,
+            "OWL011": 1
+          }
+        },
+        "reference/symbolic.ttl": {
+          "counts": {
+            "CLS007": 2,
+            "OWL006": 1
+          }
+        },
+        "reference/workflow.ttl": {
+          "counts": {
+            "LEX002": 3,
+            "LEX016": 1,
+            "OWL004": 1,
+            "OWL005": 3
           }
         }
       }
