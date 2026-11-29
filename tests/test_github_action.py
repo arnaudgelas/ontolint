@@ -650,34 +650,104 @@ def test_no_job_of_the_observation_uploads_twice_to_one_category() -> None:
     jobs = _observe_jobs()
     assert len(jobs) > 1
     for name, text in jobs.items():
-        categories = re.findall(r"^\s+category: (\S+)$", text, re.MULTILINE)
+        categories = re.findall(r"^\s+category: (.+)$", text, re.MULTILINE)
         assert len(categories) == len(set(categories)), f"job {name} uploads twice to one category: {categories}"
+
+
+def _matrix_names(job: str) -> list[str]:
+    """The experiment names of a job's matrix: ``include: - name: x`` entries or ``name: [x, y]``."""
+    text = _observe_jobs()[job]
+    inline = re.search(r"^\s+name: \[(?P<names>[^\]]+)\]$", text, re.MULTILINE)
+    if inline:
+        return [n.strip() for n in inline["names"].split(",")]
+    return re.findall(r"^\s+- name: (\S+)$", text, re.MULTILINE)
+
+
+def _opened_categories() -> set[str]:
+    opened: set[str] = set()
+    for name, text in _observe_jobs().items():
+        if name == "cleanup":
+            continue
+        for category in re.findall(r"^\s+category: (.+)$", text, re.MULTILINE):
+            if "${{ matrix.name }}" in category:
+                opened |= {category.replace("${{ matrix.name }}", n) for n in _matrix_names(name)}
+            else:
+                opened.add(category)
+    return opened
 
 
 def test_the_observation_closes_what_it_opened_in_a_job_that_runs_last_and_after_a_failure() -> None:
     jobs = _observe_jobs()
     assert "cleanup" in jobs
     cleanup = jobs["cleanup"]
-    opened = {c for name, text in jobs.items() if name != "cleanup" for c in re.findall(r"category: (\S+)", text)}
-    assert opened == set(re.findall(r"^\s+category: (\S+)$", cleanup, re.MULTILINE)), "each category opened is closed"
+    closed = {f"ontolint-observe-{n}" for n in _matrix_names("cleanup")}
+    assert re.findall(r"^\s+category: (.+)$", cleanup, re.MULTILINE) == ["ontolint-observe-${{ matrix.name }}"]
+    assert closed == _opened_categories(), "each category opened is closed, one upload per category in one job"
     needs = set(re.findall(r"^\s+- (\S+)$", cleanup.split("needs:", 1)[1].split("\n    if:", 1)[0], re.MULTILINE))
     assert needs == set(jobs) - {"cleanup"}, "it waits for every other job"
-    assert "if: ${{ inputs.cleanup && !cancelled() }}" in cleanup  # runs after a failure, not after a cancellation
+
+
+def test_the_names_of_the_experiments_are_the_same_in_the_matrices_the_cleanup_and_the_summary() -> None:
+    summary = re.search(r"--names ([\w -]+?)(?: >|\n)", OBSERVE)
+    assert summary
+    probes = _matrix_names("probe-first")
+    assert set(_matrix_names("probe-second")) <= set(probes), "a second upload follows a first one"
+    assert sorted(summary[1].split()) == sorted(["plain", "fp", "pair", *probes])
+    assert sorted(_matrix_names("cleanup")) == sorted(summary[1].split())
+
+
+def test_the_probes_go_one_at_a_time_so_each_snapshot_counts_the_alerts_before_it() -> None:
+    for job in ("probe-first", "probe-second"):
+        assert "max-parallel: 1" in _observe_jobs()[job]
+        assert "fail-fast: false" in _observe_jobs()[job]
+
+
+def test_the_probes_pass_the_flag_of_their_matrix_entry_and_no_other_job_does_it_by_expression() -> None:
+    for job in ("probe-first", "probe-second"):
+        assert "sarif-fingerprints: ${{ matrix.flag }}" in _observe_jobs()[job]
+    assert OBSERVE.count("sarif-fingerprints: ${{") == 2
+    first = dict(re.findall(r"- name: (\S+)\n\s+flag: \"(\w+)\"", _observe_jobs()["probe-first"]))
+    second = dict(re.findall(r"- name: (\S+)\n\s+flag: \"(\w+)\"", _observe_jobs()["probe-second"]))
+    assert second["adopt"] == "true", "the adoption turns the flag on for the second upload to the category"
+    assert all(second[n] == first[n] for n in second if n != "adopt"), "the others keep the flag of their first upload"
+
+
+def test_the_experiments_upload_different_paths_so_that_they_do_not_share_alerts() -> None:
+    """Run 46123087281 uploaded one path to two categories, so one alert held an instance of each (#297)."""
+    assert "obs/kitchen.ttl" not in OBSERVE
+    paths = re.findall(r"^\s+files: (obs/\S+)$", OBSERVE, re.MULTILINE)
+    assert len(paths) == len(set(paths)) + 1, "the second upload of a category re-uses its own path, and only that one"
+    assert "files: obs/plain/kitchen.ttl" in OBSERVE and "files: obs/fp/kitchen.ttl" in OBSERVE
+    assert OBSERVE.count("files: obs/fp/kitchen.ttl") == 2
+
+
+def test_the_first_job_refuses_a_ref_that_already_holds_alerts_of_the_experiment() -> None:
+    jobs = _observe_jobs()
+    preflight = jobs["preflight"]
+    assert "needs:" not in preflight
+    assert "scripts/observe_sarif_alerts.py check-clean" in preflight
+    assert "security-events: read" in preflight and "upload-sarif" not in preflight
+    assert "- preflight" in jobs["prepare"].split("needs:", 1)[1].split("runs-on", 1)[0]
+    assert preflight.index("snapshot --name before") < preflight.index("check-clean")
 
 
 def test_the_observation_only_writes_categories_it_owns() -> None:
-    categories = re.findall(r"^\s+category: (\S+)$", OBSERVE, re.MULTILINE)
+    categories = re.findall(r"^\s+category: (.+)$", OBSERVE, re.MULTILINE)
     assert len(categories) >= 6
     assert all(c.startswith("ontolint-observe-") for c in categories)
     for owned in ("plain", "fp", "pair"):  # each category it opens, it closes
-        assert categories.count(f"ontolint-observe-{owned}") >= 2
+        assert f"ontolint-observe-{owned}" in _opened_categories()
+        assert owned in _matrix_names("cleanup")
 
 
-def test_the_cleanup_job_runs_after_a_failure_but_not_after_a_cancellation() -> None:
+def test_the_cleanup_job_runs_after_a_failure_but_not_after_a_cancellation_or_a_refused_start() -> None:
     # `!cancelled()` is a status-check function, so GitHub does not add the implicit `success()`: the job runs after a
     # failed job and is skipped only when the run is cancelled.  A bare `inputs.cleanup` would add `success()` back.
+    # A run that preflight refused did not open the alerts that are there, so it closes none of them (#297).
     cleanup = _observe_jobs()["cleanup"]
-    assert re.findall(r"^    if: (.+)$", cleanup, re.MULTILINE) == ["${{ inputs.cleanup && !cancelled() }}"]
+    assert re.findall(r"^    if: (.+)$", cleanup, re.MULTILINE) == [
+        "${{ inputs.cleanup && !cancelled() && needs.preflight.result == 'success' }}"
+    ]
     assert not re.search(r"^        if: ", cleanup, re.MULTILINE), "no step of the cleanup job is conditional"
     assert OBSERVE.count("inputs.cleanup") == 1, "nothing before the cleanup is conditional on it"
 
@@ -701,8 +771,8 @@ def test_the_observation_page_names_the_workflow_and_the_readme_points_to_the_pa
     assert "opt-in in 0.17.0" in page
     readme = (ROOT / "README.md").read_text()
     assert "docs/sarif-fingerprints-observation.md" in readme and "stays opt-in in 0.17.0" in readme
-    for category in re.findall(r"`(ontolint-observe-\w+)`", page):
-        assert f"category: {category}" in OBSERVE
+    for category in re.findall(r"`(ontolint-observe-[\w-]+)`", page):
+        assert category in _opened_categories(), category
 
 
 def test_the_observation_page_quotes_the_results_the_fixture_gives(capsys: pytest.CaptureFixture[str]) -> None:

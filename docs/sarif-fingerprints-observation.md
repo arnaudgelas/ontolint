@@ -14,43 +14,64 @@ their alerts is not worth shipping on an assumption, and an observation costs on
 
 ## Observe
 
-`.github/workflows/observe-sarif-fingerprints.yml` is a manual workflow, never a check. Run it from a **throwaway branch** of
-a repository with code scanning enabled (the alerts belong to that ref and to categories `ontolint-observe-*`; the last
-steps close them with empty reports):
+`.github/workflows/observe-sarif-fingerprints.yml` is a manual workflow, never a check. Run it from a **new throwaway branch**
+of a repository with code scanning enabled (the alerts belong to that ref and to categories `ontolint-observe-*`; the last
+jobs close them with empty reports):
 
 ```bash
-git switch -c observe-sarif-fingerprints && git push -u origin HEAD
-gh workflow run observe-sarif-fingerprints.yml --ref observe-sarif-fingerprints
+git switch -c observe-sarif-fingerprints-2 && git push -u origin HEAD
+gh workflow run observe-sarif-fingerprints.yml --ref observe-sarif-fingerprints-2
 gh run watch
 ```
 
-Every upload is a job of its own (`plain`, `fp`, `reserialized`, `pair`), chained with `needs`, because
-`github/codeql-action/upload-sarif` accepts **one upload per category per job** ("only one run of the codeql/analyze or
-codeql/upload-sarif actions is allowed per job per tool/category"): the experiment re-uploads to the `fp` category to see whether
-its alerts stay, and closes each category it opened, which no single job can do. The last job, `cleanup`, closes the three
-categories with empty reports. It runs after a failed job too (`!cancelled()` is a status check, so no implicit `success()` applies)
-and is skipped only when the run is cancelled or `cleanup` is `false`. After a cancellation, close the alerts by hand: upload an
-empty SARIF report (`runs[0].results: []`) once per category (`ontolint-observe-plain`, `ontolint-observe-fp`,
-`ontolint-observe-pair`), or re-run the workflow from the same branch with `cleanup` left on.
+The first job, `preflight`, **refuses a ref that already holds an open alert in a category of the experiment** and says how to
+start over. Run 46123087281 started from 138 alerts a failed run had left, so its first upload with the flag adopted them and
+said nothing about what one upload does to an empty branch (#297). A refused run closes nothing: what is there was not
+opened by it. Close such alerts by uploading an empty SARIF report (`runs[0].results: []`) once per category it names, or use
+a branch that never ran the experiment. Alerts that were *fixed* by an earlier run are not refused; they are counted in the
+table (a fixed alert that returns reopens under its old number), and a new branch has none.
+
+Every upload is a job of its own (`plain`, `fp`, `reserialized`, `pair`, and one matrix entry per probe), chained with `needs`,
+because `github/codeql-action/upload-sarif` accepts **one upload per category per job** ("only one run of the codeql/analyze or
+codeql/upload-sarif actions is allowed per job per tool/category"): the experiment re-uploads to a category to see whether its
+alerts stay, and closes each category it opened, which no single job can do. The last job, `cleanup`, closes every category with
+an empty report, one matrix entry each. It runs after a failed job too (`!cancelled()` is a status check, so no implicit
+`success()` applies) and is skipped when the run is cancelled, when `cleanup` is `false`, or when `preflight` refused the start.
+After a cancellation, close the alerts by hand as above, or re-run the workflow from the same branch with `cleanup` left on.
 
 The first run (run 45125513939, 2026-11-23) failed twice before it observed anything: the Action cannot run twice in one job
 (`uv venv` refused the environments the first use left in `$RUNNER_TEMP`; fixed in the Action), and the closing upload to a category
 already uploaded to in the same job was refused (fixed by this layout). It left the alerts of the `plain` category open on the
-branch it ran from; a run of this workflow from that branch, once the branch carries the fix, closes them.
+branch it ran from, which is why the second run started from alerts.
 
-It lints `tests/fixtures/kitchen_sink.ttl` with the Action of the checkout (which installs the release its `pyproject.toml`
-names, so that release must carry the flag: 0.16.0 and every later release do), uploads four SARIF reports, queries the alerts API after each and
-writes a table to the job summary, with the reports and the alert lists kept as an artifact for 30 days:
+**The experiments do not share alerts.** One alert is one result at one path in one ref, and holds an *instance* for every category
+that uploaded it; run 46123087281 uploaded one path to two categories, so 135 alerts held an instance of each and a category's count
+was not what its upload had made. Each experiment now uploads a path of its own (`obs/<name>/...`), and the tables count an alert
+in a category when **one of its instances** is (`GET /repos/{owner}/{repo}/code-scanning/alerts/{n}/instances`), not when its latest
+instance is. The workflow does the reading in `scripts/observe_sarif_alerts.py`, which is tested on the shape of the API's answers.
 
-| Upload | Category | What it answers |
+It lints `tests/fixtures/kitchen_sink.ttl` and the small files of `tests/fixtures/sarif_observation/` with the Action of the
+checkout (which installs the release its `pyproject.toml` names, so that release must carry the flag: 0.16.0 and every later
+release do), uploads the reports, queries the alerts API after each upload and writes a table to the job summary, with the
+reports and the snapshots kept as an artifact for 30 days:
+
+| Experiment | Category | What it answers |
 | --- | --- | --- |
-| the file, no flag | `ontolint-observe-plain` | how many alerts GitHub makes from 138 results on its own |
-| the file, with the flag | `ontolint-observe-fp` | whether the alert count follows the results or the identities |
-| the same graph re-serialized, same path and category | `ontolint-observe-fp` | whether the alerts stay the same alerts (numbers) or are closed and reopened |
+| the kitchen sink, no flag | `ontolint-observe-plain` | how many alerts GitHub makes from 138 results on its own |
+| the kitchen sink, with the flag | `ontolint-observe-fp` | whether the alert count follows the results or the identities |
+| the same graph re-serialized, same path and category | `ontolint-observe-fp` (second upload) | whether the alerts stay the same alerts (numbers) or are closed and reopened |
 | two files with one rule, focus, subject and message | `ontolint-observe-pair` | whether identical fingerprints with different artifact URIs stay two alerts |
+| three classes on one line (`line.ttl`), without and with the flag | `ontolint-observe-line-plain`, `ontolint-observe-line-fp` | whether results of one rule that start on one line stay three alerts |
+| a third class added on the line of two others (`sibling-*.ttl`), without and with the flag | `ontolint-observe-sibling-plain`, `ontolint-observe-sibling-fp` | whether the alerts of the two stay when a sibling comes |
+| four lines of comment added above three classes (`move-*.ttl`), without and with the flag | `ontolint-observe-move-plain`, `ontolint-observe-move-fp` | whether a finding that moves inside its file stays one alert |
+| the kitchen sink without the flag, then with it, to one category | `ontolint-observe-adopt` | what adopting the flag costs a category that already holds alerts: the README says every alert reopens once, and no run has observed it |
 
-The summary also counts the results that have no region (ONT002, LEX007 and SEC007 in the fixture: 3) and the open alerts for
-those rules, which is the answer to whether a result without a location becomes an alert at all.
+The table reads, per experiment:
+
+* the results of each upload, and how many have no region (ONT002, LEX007 and SEC007 in the fixture: 3);
+* the alerts in the category after each upload, and how many of them **kept** their number, are **new** or are **no longer open**;
+* the alerts open on the ref after each upload, a running total: each experiment's figure includes the ones before it, so read
+  the difference.
 
 ## Read it
 
@@ -60,6 +81,11 @@ those rules, which is the answer to whether a result without a location becomes 
 | the re-serialized upload fixes and reopens alerts | GitHub ignores the custom keys | write `primaryLocationLineHash` (identity plus an occurrence index) instead, observe again, and only then consider a default |
 | the pair becomes one alert | identical fingerprints collapse | keep `ontolintFingerprint/v1` out of the shared case or add the occurrence index; observe again |
 | results without a region have no alerts | expected: code scanning needs a location | document it; no change |
+| `adopt`: the second upload keeps the first one's alerts (kept = alerts, new = 0) | adopting the flag in a category that holds alerts costs nothing | the README's "every alert reopens once" is wrong for this case; correct it and the upgrade note |
+| `adopt`: the second upload has new alerts and the first ones are no longer open | adopting the flag reopens the alerts, as the README says | keep the sentence; it is now observed |
+| `line-plain` has fewer alerts than results, `line-fp` as many as results | without the flag GitHub merges results of one rule on one line, and the flag keeps them apart | the case for the flag, with the observation to cite |
+| `sibling-*` or `move-*`: kept = alerts, new = 0 for `-fp` and not for `-plain` | the flag survives what moves lines and what comes to a line | the case for the flag |
+| `sibling-*` or `move-*`: new > 0 for `-fp` | an alert is not tracked by the keys ontolint writes | not a default: read the instances of the new alerts and write `primaryLocationLineHash` (#289) |
 
 ## Result
 

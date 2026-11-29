@@ -1,0 +1,334 @@
+"""The bookkeeping of the SARIF fingerprint observation, and the inputs it uploads (issues #149, #297).
+
+``scripts/observe_sarif_alerts.py`` reads what code scanning did.  The workflow cannot run in a test, so what is tested
+is the shape of the API's answers (as run 46123087281 recorded them) and what the script makes of them.
+"""
+
+# ruff: noqa: PLR2004
+
+from __future__ import annotations
+
+import importlib.util
+import json
+import subprocess
+import sys
+from collections import Counter
+from collections.abc import Sequence
+from pathlib import Path
+from types import ModuleType
+from typing import Any
+
+import pytest
+
+from ontolint.cli import main as ontolint_main
+
+ROOT = Path(__file__).parent.parent
+INPUTS = ROOT / "tests" / "fixtures" / "sarif_observation"
+REPO = "octo/ontolint"
+REF = "refs/heads/observe"
+
+
+def _script() -> ModuleType:
+    spec = importlib.util.spec_from_file_location("observe_sarif_alerts", ROOT / "scripts" / "observe_sarif_alerts.py")
+    assert spec is not None
+    assert spec.loader is not None
+    module = importlib.util.module_from_spec(spec)
+    sys.modules["observe_sarif_alerts"] = module
+    spec.loader.exec_module(module)
+    return module
+
+
+script = _script()
+
+
+def _alert(number: int, rule: str = "LEX001", *categories: str) -> dict[str, Any]:
+    return {
+        "number": number,
+        "rule": rule,
+        "instances": [{"category": c, "path": "obs/x.ttl"} for c in categories],
+    }
+
+
+def _snap(open_alerts: Sequence[dict[str, Any]] = (), fixed: Sequence[dict[str, Any]] = ()) -> dict[str, Any]:
+    return {"open": list(open_alerts), "fixed": list(fixed)}
+
+
+class FakeGh:
+    """The ``gh api`` answers for a set of alerts: pages as ``--paginate`` prints them (one array per page)."""
+
+    def __init__(self, open_alerts: Sequence[dict[str, Any]], fixed: Sequence[dict[str, Any]] = ()) -> None:
+        self.open_alerts = list(open_alerts)
+        self.fixed = list(fixed)
+        self.calls: list[list[str]] = []
+
+    def __call__(self, argv: Sequence[str]) -> str:
+        self.calls.append(list(argv))
+        path = argv[-1]
+        if "/instances" in path:
+            number = int(path.split("/alerts/")[1].split("/")[0])
+            alert = next(a for a in self.open_alerts if a["number"] == number)
+            return json.dumps(
+                [{"ref": REF, "category": i["category"], "location": {"path": i["path"]}} for i in alert["instances"]]
+            )
+        if "state=fixed" in path:
+            return json.dumps(
+                [{"number": a["number"], "most_recent_instance": {"category": a["category"]}} for a in self.fixed]
+            )
+        pages = [self.open_alerts[i : i + 2] for i in range(0, len(self.open_alerts), 2)] or [[]]
+        return "".join(json.dumps([{"number": a["number"], "rule": {"id": a["rule"]}} for a in page]) for page in pages)
+
+
+# --- reading the API ---------------------------------------------------------------------------------------------
+
+
+def test_the_pages_of_a_paginated_answer_are_concatenated_arrays() -> None:
+    assert script.parse_pages('[{"a":1},{"a":2}][{"a":3}]\n[]') == [{"a": 1}, {"a": 2}, {"a": 3}]
+    assert script.parse_pages("") == []
+    assert script.parse_pages(' \n[{"a":1}]\n ') == [{"a": 1}]
+
+
+def test_the_listing_asks_for_this_tool_this_ref_and_this_state() -> None:
+    gh = FakeGh([])
+
+    script.list_alerts(gh, REPO, REF, "open")
+
+    (argv,) = gh.calls
+    assert argv[:3] == ["gh", "api", "--paginate"]
+    assert argv[3] == f"repos/{REPO}/code-scanning/alerts?tool_name=ontolint&ref={REF}&per_page=100&state=open"
+
+
+def test_a_snapshot_holds_the_instances_of_every_open_alert_and_the_category_of_each_fixed_one() -> None:
+    alerts = [_alert(n, "LEX001", "ontolint-observe-a") for n in range(1, 6)]
+    gh = FakeGh(alerts, fixed=[{"number": 9, "category": "ontolint-observe-b"}])
+
+    taken = script.snapshot(gh, REPO, REF)
+
+    assert [a["number"] for a in taken["open"]] == [1, 2, 3, 4, 5], "all pages are read"
+    assert all(a["instances"] == [{"category": "ontolint-observe-a", "path": "obs/x.ttl"}] for a in taken["open"])
+    assert taken["fixed"] == [{"number": 9, "category": "ontolint-observe-b"}]
+    instance_calls = [c[-1] for c in gh.calls if "/instances" in c[-1]]
+    assert instance_calls == [
+        f"repos/{REPO}/code-scanning/alerts/{n}/instances?ref={REF}&per_page=100" for n in range(1, 6)
+    ]
+
+
+def test_the_default_runner_reports_a_failed_command(monkeypatch: pytest.MonkeyPatch) -> None:
+    def failing(argv: list[str], **_: Any) -> subprocess.CompletedProcess[str]:
+        return subprocess.CompletedProcess(argv, 1, stdout="", stderr="HTTP 403")
+
+    monkeypatch.setattr(script.subprocess, "run", failing)
+    with pytest.raises(RuntimeError, match="HTTP 403"):
+        script.run_gh(["gh", "api", "x"])
+
+    def working(argv: list[str], **_: Any) -> subprocess.CompletedProcess[str]:
+        return subprocess.CompletedProcess(argv, 0, stdout="[]", stderr="")
+
+    monkeypatch.setattr(script.subprocess, "run", working)
+    assert script.run_gh(["gh", "api", "x"]) == "[]"
+
+
+# --- a category's alerts are read from the instances (#297) ----------------------------------------------------------
+
+
+def test_an_alert_with_an_instance_in_two_categories_is_counted_in_both() -> None:
+    """Run 46123087281: 135 alerts had their latest instance in `plain` and an older one in `fp`; counting by the latest
+    instance made `fp` look as if its upload had created alerts that were already there."""
+    shared = _alert(5, "LEX001", "ontolint-observe-plain", "ontolint-observe-fp")
+    snap = _snap([shared, _alert(6, "LEX001", "ontolint-observe-fp"), _alert(7, "LEX001", "other")])
+
+    assert script.in_category(snap, "plain") == {5}
+    assert script.in_category(snap, "fp") == {5, 6}
+    assert script.in_category(snap, "pair") == set()
+
+
+def test_the_alerts_of_the_experiment_are_those_with_an_instance_in_one_of_its_categories() -> None:
+    snap = _snap([_alert(1, "R", "ontolint-observe-fp", "other"), _alert(2, "R", "codeql"), _alert(3, "R")])
+
+    assert script.of_the_experiment(snap) == {1: ["ontolint-observe-fp"]}
+
+
+# --- the clean start -------------------------------------------------------------------------------------------------
+
+
+def test_a_ref_without_alerts_of_the_experiment_is_a_clean_start() -> None:
+    assert script.check_clean(_snap()) == []
+    assert (
+        script.check_clean(_snap([_alert(1, "R", "codeql")], fixed=[{"number": 2, "category": "ontolint-observe-fp"}]))
+        == []
+    )
+
+
+def test_an_open_alert_in_any_category_of_the_experiment_refuses_the_start_and_says_how_to_begin_again() -> None:
+    reasons = script.check_clean(
+        _snap([_alert(4, "R", "ontolint-observe-plain"), _alert(31, "R", "ontolint-observe-fp"), _alert(8, "R", "x")])
+    )
+
+    text = "\n".join(reasons)
+    assert "2 alert(s)" in text and "4, 31" in text
+    assert "ontolint-observe-fp" in text and "ontolint-observe-plain" in text
+    assert "new throwaway branch" in text and "empty SARIF report" in text
+    assert "4, 31." in text, "an alert of another category (8) is not blamed"
+
+
+def test_a_long_list_of_alerts_is_cut_short_in_the_message() -> None:
+    reasons = script.check_clean(_snap([_alert(n, "R", "ontolint-observe-fp") for n in range(1, 139)]))
+
+    assert "1, 2, 3, 4, 5, 6, 7, 8, 9, 10 and 128 more" in reasons[0]
+
+
+# --- the table -------------------------------------------------------------------------------------------------------
+
+
+def _write(directory: Path, name: str, value: Any) -> None:
+    (directory / name).write_text(json.dumps(value), encoding="utf-8")
+
+
+def _sarif(*regions: bool) -> dict[str, Any]:
+    results = [
+        {"ruleId": "R", "locations": [{"physicalLocation": {"region": {"startLine": 1}} if has else {}}]}
+        for has in regions
+    ]
+    return {"runs": [{"results": results}]}
+
+
+def test_the_table_counts_kept_new_and_no_longer_open_alerts_by_instance(tmp_path: Path) -> None:
+    cat = "ontolint-observe-fp"
+    _write(tmp_path, "before.json", _snap(fixed=[{"number": 1, "category": cat}]))
+    _write(tmp_path, "fp-first.sarif", _sarif(True, True, False))
+    _write(tmp_path, "fp-second.sarif", _sarif(True, True, False))
+    _write(tmp_path, "fp-1.json", _snap([_alert(1, "R", cat), _alert(2, "R", cat), _alert(3, "R", cat)]))
+    _write(
+        tmp_path,
+        "fp-2.json",
+        _snap([_alert(1, "R", cat), _alert(2, "R", "x"), _alert(4, "R", cat), _alert(5, "R", cat)]),
+    )
+    _write(tmp_path, "pair-first.sarif", _sarif(True, True))
+    _write(tmp_path, "pair-1.json", _snap([_alert(9, "R", "ontolint-observe-pair")]))
+
+    table = script.summarize(tmp_path, ["fp", "pair"])
+
+    assert "0 open" in table.split("\n")[2] and "1 fixed" in table.split("\n")[2]
+    rows = {
+        line.split("|")[1].strip(): [c.strip() for c in line.split("|")[2:-1]]
+        for line in table.split("\n")
+        if line.startswith("| `")
+    }
+    # results, without a region, alerts in the category, kept, new, no longer open, open on the ref
+    assert rows["`fp`"] == ["3 / 3", "1 / 1", "3 / 3", "1", "2", "2", "3 / 4"]
+    assert rows["`pair`"] == ["2", "0", "1", "", "", "", "1"]
+    assert "docs/sarif-fingerprints-observation.md" in table
+
+
+def test_a_result_without_a_region_is_one_whose_locations_hold_no_region() -> None:
+    results = _sarif(True, False, False)["runs"][0]["results"] + [{"ruleId": "R"}]
+
+    assert script._without_region(results) == 3  # noqa: SLF001 -- the figure the table prints
+
+
+# --- the command line ------------------------------------------------------------------------------------------------
+
+
+def test_check_clean_exits_with_one_and_names_the_alerts(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    clean, dirty = tmp_path / "clean.json", tmp_path / "dirty.json"
+    clean.write_text(json.dumps(_snap()), encoding="utf-8")
+    dirty.write_text(json.dumps(_snap([_alert(7, "R", "ontolint-observe-fp")])), encoding="utf-8")
+
+    assert script.main(["check-clean", str(clean)], {}) == 0
+    assert capsys.readouterr().err == ""
+    assert script.main(["check-clean", str(dirty)], {"GITHUB_ACTIONS": "true"}) == 1
+    assert capsys.readouterr().err.startswith("::error::1 alert(s)")
+    assert script.main(["check-clean", str(dirty)], {}) == 1
+    assert capsys.readouterr().err.startswith("1 alert(s)")
+
+
+def test_snapshot_writes_the_file_the_table_reads(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    gh = FakeGh([_alert(1, "LEX001", "ontolint-observe-line-fp")])
+    env = {"GITHUB_REPOSITORY": REPO, "GITHUB_REF": REF}
+
+    assert script.main(["snapshot", "--name", "line-fp", "--stage", "1", "--out", str(tmp_path / "out")], env, gh) == 0
+
+    written = tmp_path / "out" / "line-fp-1.json"
+    assert capsys.readouterr().out.strip() == str(written)
+    assert script.in_category(json.loads(written.read_text(encoding="utf-8")), "line-fp") == {1}
+
+
+def test_a_snapshot_without_a_stage_is_the_one_taken_before_the_run(tmp_path: Path) -> None:
+    env = {"GITHUB_REPOSITORY": REPO, "GITHUB_REF": REF}
+
+    assert script.main(["snapshot", "--name", "before", "--out", str(tmp_path)], env, FakeGh([])) == 0
+    assert json.loads((tmp_path / "before.json").read_text(encoding="utf-8")) == {"open": [], "fixed": []}
+
+
+def test_snapshot_needs_the_repository_and_the_ref(tmp_path: Path) -> None:
+    with pytest.raises(SystemExit, match="GITHUB_REPOSITORY"):
+        script.main(["snapshot", "--name", "x", "--stage", "1", "--out", str(tmp_path)], {"GITHUB_REF": REF})
+
+
+def test_summarize_prints_the_table(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    _write(tmp_path, "before.json", _snap())
+    _write(tmp_path, "plain-first.sarif", _sarif(True))
+    _write(tmp_path, "plain-1.json", _snap([_alert(1, "R", "ontolint-observe-plain")]))
+
+    assert script.main(["summarize", str(tmp_path), "--names", "plain"], {}) == 0
+    assert "| `plain` | 1 | 0 | 1 |" in capsys.readouterr().out
+
+
+# --- the inputs ------------------------------------------------------------------------------------------------------
+
+
+def _results(capsys: pytest.CaptureFixture[str], path: Path) -> list[dict[str, Any]]:
+    assert ontolint_main([str(path), "--format", "sarif", "--sarif-fingerprints"]) in (0, 1)
+    return json.loads(capsys.readouterr().out)["runs"][0]["results"]
+
+
+def _line(result: dict[str, Any]) -> int:
+    return result["locations"][0]["physicalLocation"]["region"]["startLine"]
+
+
+def _identities(results: list[dict[str, Any]]) -> Counter[tuple[str, str]]:
+    return Counter((r["ruleId"], r["partialFingerprints"]["ontolintIdentity/v2"]) for r in results)
+
+
+def test_the_line_input_makes_three_results_of_one_rule_that_start_on_one_line(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    results = _results(capsys, INPUTS / "line.ttl")
+
+    crowded = [r for r in results if r["ruleId"] == "LEX001"]
+    assert len(crowded) == 3
+    assert len({_line(r) for r in crowded}) == 1
+
+
+def test_the_sibling_input_adds_a_result_on_the_line_of_the_others_and_keeps_their_identities(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    first = _results(capsys, INPUTS / "sibling-first.ttl")
+    second = _results(capsys, INPUTS / "sibling-second.ttl")
+
+    assert not _identities(first) - _identities(second), "nothing is lost when the sibling comes"
+    assert sum(_identities(second).values()) - sum(_identities(first).values()) >= 1
+    lex001 = [r for r in second if r["ruleId"] == "LEX001"]
+    assert len({_line(r) for r in lex001}) == 1 and len(lex001) == 3
+
+
+def test_the_move_input_moves_every_declaration_and_changes_no_identity(capsys: pytest.CaptureFixture[str]) -> None:
+    first = _results(capsys, INPUTS / "move-first.ttl")
+    second = _results(capsys, INPUTS / "move-second.ttl")
+
+    assert _identities(first) == _identities(second)
+    moved = [r for r in first if r["ruleId"] == "LEX001"]
+    assert moved
+    assert not {_line(r) for r in moved} & {_line(r) for r in second if r["ruleId"] == "LEX001"}
+
+
+def test_every_input_is_described_in_the_readme_of_the_directory() -> None:
+    readme = (INPUTS / "README.md").read_text(encoding="utf-8")
+
+    assert sorted(p.name for p in INPUTS.glob("*.ttl")) == [
+        "line.ttl",
+        "move-first.ttl",
+        "move-second.ttl",
+        "sibling-first.ttl",
+        "sibling-second.ttl",
+    ]
+    assert all(f"`{p.name}`" in readme for p in INPUTS.glob("*.ttl"))
