@@ -13,7 +13,8 @@ by the reviewer of the release (`docs/releasing.md`), not by these jobs.
 | [`jena.yml`](../.github/workflows/jena.yml) | `47 6 * * 1` | 15 | The tests that need Java, on Apache Jena 4.10.0 (a pinned Temurin 11, the zip checked against its published SHA-512, each jar against the digests in the tests): `riot` still writes the committed JSON-LD fixtures of `tests/fixtures/java_jsonld` up to the order the writers leave open, and `shacl validate` still does what `tests/fixtures/jena_shacl/cases.json` records for the values behind SHQ008, SHQ011 and SHQ015. | maintainer | nothing | A red checksum step: the archive changed or the download is corrupt; do not unpack it. A red riot test: a fixture no longer equals what Jena writes; regenerate as `tests/fixtures/java_jsonld/README.md` says, or find what changed in the JVM. A red SHACL test: Jena no longer does what the severity decision rests on (`docs/severity-decisions.md`, "Engine checks"); read the case, then decide the rule's severity again. Within the week. |
 
 `corpus.yml` is green when nothing moved and red, with the diff, when something did. It needs the network (GitHub and the
-hosts of the calibration files) and fetches into the runner's temporary directory; nothing it downloads is committed
+hosts of the calibration files) and Docker (it builds the ROBOT image first: the automatce edit file is read through
+ROBOT), and fetches into the runner's temporary directory; nothing it downloads is committed
 (`docs/validation/corpus.md`).
 
 ### Reproduce a run
@@ -21,6 +22,7 @@ hosts of the calibration files) and fetches into the runner's temporary director
 The artifact is optional: the same diff is one command away on any machine with the network.
 
 ```bash
+docker build --tag ontolint-robot:1.9.11 docker/robot   # the automatce edit file is read through ROBOT
 uv run python scripts/corpus.py fetch DIR
 uv run python scripts/corpus_counts.py check DIR      > rule-counts.md
 uv run python scripts/metric_corpus.py check DIR      > metric-corpus.txt

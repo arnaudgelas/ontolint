@@ -755,6 +755,120 @@
           "exit_status": 0
         }
       ]
+    },
+    {
+      "id": "emmo",
+      "repository": "emmo-repo/EMMO",
+      "commit": "ad9b707c2e368aaa9f5b90da83818d6fcf6a661c",
+      "licence": "CC-BY-4.0",
+      "note": "The Elementary Multiperspective Material Ontology 1.0.4 as published: emmo.ttl imports contributors-mappings and the disciplines, which reach the foundation, perspectives, reference and unit modules through a catalog per directory (43 files in the closure, versioned module IRIs). Only the files the closure loads and the catalogs next to them are pinned. Shows per-directory catalogs in a closure (TODO.md, Real-world ontologies).",
+      "files": {
+        "catalog-v001.xml": "f132081427c543f16ae0aaf2f98a6785cff985fe3d03144a818e0b775f4fcda4",
+        "contributors-mappings.ttl": "9112e76d093ee1777c08cec32bdbacc3e75a725c05e34b7e577a791dbcc8e461",
+        "contributors.ttl": "0ae1728499f3d81d91778ca8577373782f34a102d408a4bd47220000ff93fb7f",
+        "disciplines/catalog-v001.xml": "69244a3048e1c0082a5c1b3a23d583ac2daf33cfa001161ab853b9ba20b1acc6",
+        "disciplines/chemistry.ttl": "d5075e3f73d1eba1c99ad1d7e7b58b23cfef1849a37cffc8c6d1b6e09d4414d4",
+        "disciplines/computerscience.ttl": "32c514a31e7c39a6e3b20522334cce4301fb72dba1665c56c80fb29e72a86746",
+        "disciplines/disciplines.ttl": "f3a1d25b45fb46dca0d16d5f07d9868a9b66dc0c1ede0b4810fc38a69fa3726c",
+        "disciplines/geometrical.ttl": "ee0fdc3223ae9e4016f55b77d74b89fbf602babe527c09968df6685ff8de9e46",
+        "disciplines/isq.ttl": "35400cb7ce6b7107ab186e07a1dbe0b0937cf7c4a65614ad039cd53381e717d5",
+        "disciplines/manufacturing.ttl": "4097ef630b343fee97c33732925ee8cf7453d8b70ac01cfbf138a872d7d34959",
+        "disciplines/materials.ttl": "c8bbddae14f89ef6cfddff1a87db2ced43af7b8faab106bc76161ad91a304694",
+        "disciplines/math.ttl": "1f18ca7feaf0e7b0282a232e1fd7311d205c783fce8e4072407ebcb799433909",
+        "disciplines/metrology.ttl": "9b5e82cb807270d72e00664da1a6260458071e26af2c0434abc6dd586196bb9e",
+        "disciplines/models.ttl": "25b66b53deb0e3c8089d32234a4136df2d6ec0f0b2c166d92f506272ee88cada",
+        "disciplines/perceptual.ttl": "ee7165242f6fa69bdfd03e9afecb078c1207dc3bc924395ec67cef184ee1a7eb",
+        "disciplines/periodictable.ttl": "4ebb46a264760966cd4e334d58c041f867fce739ae4db6acd87e9a57b0d103f2",
+        "disciplines/properties.ttl": "f42dc3e20531c559542e6ef438990c9e48e842373faf10f11766ebcc13067067",
+        "disciplines/sisystem.ttl": "e98bbcd5a0a35ec5b50870c93e1bfd9e02da36adfeb4cacf7d64861cabdd409a",
+        "disciplines/units/catalog-v001.xml": "bd3634d374a3eef47fab7cdf9563704c593d56f03b9924b8d3068c75163b70dc",
+        "disciplines/units/coherentsiunits.ttl": "494a441c529af8b2bd613f0ff250cd1df14c6ab71910db78183f4e002d949631",
+        "disciplines/units/noncoherentsiunits.ttl": "845eae97b1c4cc3c8095986690a94d5e35546d07a36c3753316dcb0f6d684d20",
+        "disciplines/units/prefixedsiunits.ttl": "1bc3f88e1048b55d1566c37fef76fec6f71cc39ee4996a05cfafffc21b829cb4",
+        "disciplines/units/siacceptedspecialunits.ttl": "47dbc9ebc5258e4b9b3670ed4ede29e539ca742c565882d762ba369297bf1b6b",
+        "disciplines/units/sidimensionalunits.ttl": "0b0354b3b65c1c5b0272a0ad7c2c621b34c9c08211a391de6f6c48a09abf8338",
+        "disciplines/units/siunits.ttl": "a671a20baa660983969149a2c636d01de12f083fefdafb4554d602487105599d",
+        "emmo.ttl": "54882534206f70ad0af4d498fc41955c61281b65bc7fab15fd9ca15de9161d30",
+        "foundation/annotations-deprecated.ttl": "36b3601b98396c1e00257f90d91641990ebacc39100d47cc4fddbffeec171538",
+        "foundation/annotations.ttl": "aedaa177a6f0c72f8e56eabc5579fc3c6b3213c2e9c4bf047e5042fcfeb12828",
+        "foundation/catalog-v001.xml": "bcd0a14a899b582a989f52190e38acf61f490607b1561225431defa7b3205413",
+        "foundation/mereocausality.ttl": "bc2dd75c2890c5fda8fe39af15767f3d40dd60d5f6356bab4f72c0cd3a7a55d6",
+        "perspectives/catalog-v001.xml": "bce9774b91e6504cfe61dc37632b1a09691cf537ac2209be44087a007e1ef3e5",
+        "perspectives/contrast.ttl": "fcfd6c5f0f2f0752c619a42f856ee05ba24734dc7072e29de6d4c33e43d4def8",
+        "perspectives/holistic.ttl": "cd33ad7946e05520cc9434258f61fe4b5a419e8c27f5e633387e2a3c4f5fc776",
+        "perspectives/persistence.ttl": "b53fe48c698df0e63e1858fe8a0651c255c0728d21415213e36a1fa79d6875e8",
+        "perspectives/perspective.ttl": "20bd636cee941890643c157f0c71e2f3231efd6252e7090f574ba6baf71ea407",
+        "perspectives/perspectives.ttl": "058a06d10fc58fe4fc7bd50305c869b7dae7f5cc8e77b29fe1ce24f242faa728",
+        "perspectives/reductionistic.ttl": "330823908f69765ef98bef92e05a83c5ba1ca566936abf74a18b321180e015e7",
+        "perspectives/semiotics.ttl": "608a5627dcc978f574f558c6e1cccd1b34c300ee40a2e26dd51c98faf93c468b",
+        "perspectives/structural.ttl": "e25c75be254fd3a5bfd1316af4ec73d2ec81b210f13a127d854b9ca79fcb3274",
+        "reference/agency.ttl": "52084976bf9762cfeee7c51a11ddfc756e4d4d138c6ac04b5344f4fe558aa441",
+        "reference/catalog-v001.xml": "78be8fff89ff3406f50438ed623cd9f7e3ecad1d587e0464a5916d3ee449ac71",
+        "reference/data.ttl": "d5208e86ceb493f9981eca941e921435b4145e21f1e433054a5b9ed55d358f99",
+        "reference/information.ttl": "4504647be560f147f1a722acf2ddd2c2e88b774275861a2033f65c8d8161a067",
+        "reference/persholistic.ttl": "f96fbb6cdbb277089b29947baecbf7ba7a8036ca57f273f7a19ecac3182a92f5",
+        "reference/physicalistic.ttl": "0122ce3bb10fbc7d259174f9e4a8ed1a6abde84ef2d919ab09ae01757d6ed3bf",
+        "reference/reference.ttl": "fc361f0315e5b21ce288a0192c7dc335b20e28bf70969952994e1cdc87239c40",
+        "reference/standardmodel.ttl": "aac67a329b91bfe42d88373f1a70b5a651a46b13f3d17d569a4c7edd70a53653",
+        "reference/symbolic.ttl": "217fa8487b05b7e4d421694c88c0d39579f54326491c47c292d69e8359092d77",
+        "reference/workflow.ttl": "505ba31f2c8dad5fb04019c3f3d4e64453f570d41b15b002e1ed7d85e49250d4"
+      },
+      "runs": [
+        {
+          "name": "closure",
+          "inputs": [
+            "emmo.ttl"
+          ],
+          "args": [
+            "--follow-imports",
+            "--import-root",
+            "{root}",
+            "--catalog",
+            "{root}/catalog-v001.xml"
+          ],
+          "exit_status": 0
+        }
+      ]
+    },
+    {
+      "id": "automatce-edit",
+      "repository": "materialdigital/automatce",
+      "commit": "7b9e9880ff22ed86e076c505ee22c02a19873508",
+      "licence": "CC-BY-4.0",
+      "note": "The ODK edit file of the automotive circular-economy ontology: automatce-edit.owl (OWL Functional Syntax) imports nine components and two imports of PMDCo and LOGO (Manchester and Functional Syntax) through one catalog and rewriteURI prefixes, 12 imports in all. Every file is read through ROBOT (--convert-with-robot, the ontolint-robot image), so a run needs Docker. The release artifacts of the same repository are the automatce-base.ttl entry. Shows ownership of release artifacts against the edit source, and Functional Syntax in a closure (TODO.md, Real-world ontologies).",
+      "files": {
+        "src/ontology/automatce-edit.owl": "8e2450302b570f5af7fd6c2d04a5b33eaf51de6fdc55860cbdbc6a1a16c33c99",
+        "src/ontology/catalog-v001.xml": "2f423d16037fd5387e6c17fc4a09b7ff9cdfc1b1cbd0d0c0dec594e813ed9a59",
+        "src/ontology/components/automatce-axioms-shared.owl": "87843227b0bb997f59fa7d59f5296311c8b2cf672ebed1f40625fad97ed8ed3d",
+        "src/ontology/components/automatce-dismantling_information.owl": "653269fb25a650e57a38dd224be85fadbc69a0098bbce018132387d3f97dbdc0",
+        "src/ontology/components/automatce-engineering_data.owl": "5060f812e692ba1664c9cf47ff9877477d9c8ebef91438905895dd7dddbdad18",
+        "src/ontology/components/automatce-material_data.owl": "07b74ff1aacd1a49cfe24d9156fe226c14fea17ca0a6e23154d187899ddceaf7",
+        "src/ontology/components/automatce-product_data.owl": "d81cc2297279d64f2365f04faf45bd94235e01576e793c61cfb906391d73633c",
+        "src/ontology/components/automatce-shared.owl": "665150005b202787daab7fa2bc47e3ac36319990be7974292a463c5f83af19b0",
+        "src/ontology/components/automatce-sustainability_data.owl": "800746631a0df5fb4cbcb5413b5988889d6ebd6d93c8698e9fac7e8197b00873",
+        "src/ontology/components/automatce-transactional_data.owl": "3b8233d0f1291118caa6284fdde24c2bea51c383f444326dff66f9d7084a4530",
+        "src/ontology/components/automatce-usage_data.owl": "540db9289df74981d3d3fed1f1b22b3d7fa3c3cd0ccc76ac2725ceddacf83c15",
+        "src/ontology/components/imports-edit.owl": "83323025835939e13bb791fa08a8f9267cfa777f311fbc163f8860100f264108",
+        "src/ontology/imports/logo_import.owl": "7851576c9657f76d6f61eac19832017140e3e7d0ef597a322ac127b6891cdd57",
+        "src/ontology/imports/pmdco_import.owl": "e919a01a8764ba1b38a488e0a36f8be2f96473b06766493a91d69d269b47e719"
+      },
+      "runs": [
+        {
+          "name": "closure",
+          "inputs": [
+            "src/ontology/automatce-edit.owl"
+          ],
+          "args": [
+            "--follow-imports",
+            "--convert-with-robot",
+            "--import-root",
+            "{root}",
+            "--catalog",
+            "{root}/src/ontology/catalog-v001.xml"
+          ],
+          "exit_status": 0
+        }
+      ]
     }
   ],
   "counts": {

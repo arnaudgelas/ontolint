@@ -37,6 +37,21 @@ The `cco-umbrella` source is the case that needs both: CCO's `AllCoreOntology.tt
 BFO through `../` in `src/cco-merged/catalog-v001.xml`, so its run names `--import-root {root}` and that catalog,
 and its second run lints the modules with their own catalog.
 
+The `emmo` and `automatce-edit` sources are closures of the same kind (issue #327):
+
+* `emmo` is EMMO 1.0.4 at one commit: `emmo.ttl` imports `contributors-mappings` and the disciplines, which reach the
+  foundation, perspectives, reference and unit modules through **a catalog per directory** (the catalog next to an
+  imported file is consulted before the root one). Of the repository only the 43 files the closure loads and the six
+  catalogs are pinned (49 files, about 4 MB). Its run passes `--follow-imports`, `--import-root {root}` and the root
+  catalog.
+* `automatce-edit` is the ODK **edit file** of the automotive circular-economy ontology: `automatce-edit.owl` (OWL
+  Functional Syntax) and its twelve imports (nine components and two imports in Manchester and Functional Syntax,
+  plus `imports-edit.owl`), mapped by one catalog and two `rewriteURI` prefixes. Ontolint cannot read those syntaxes
+  itself, so the run passes `--convert-with-robot` and **needs Docker and the `ontolint-robot:1.9.11` image**
+  (`docker build --tag ontolint-robot:1.9.11 docker/robot`; `corpus.yml` builds it first). Without the image the run
+  ends with exit 2 and `check` reports a status change, not a count of zero. The release artifacts of the same
+  repository are the `automatce-base.ttl` entry above; this source is what they are built from.
+
 ## Adding a source
 
 1. `uv run python scripts/corpus.py pin OWNER/REPO COMMIT PATH...` prints the `files` block.

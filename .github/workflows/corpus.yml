@@ -46,6 +46,11 @@ jobs:
       - name: Install dependencies
         run: uv sync --frozen --group dev
 
+      # The automatce edit file and its components are OWL Functional and Manchester Syntax: ontolint reads them through
+      # ROBOT in this image (--convert-with-robot, the default --robot-image), the one validation.yml builds (#327).
+      - name: Build the ROBOT image
+        run: docker build --tag ontolint-robot:1.9.11 docker/robot
+
       - name: Fetch the pinned corpus
         run: uv run python scripts/corpus.py fetch "$RUNNER_TEMP/corpus"
 
