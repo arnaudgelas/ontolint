@@ -24,6 +24,7 @@ from pathlib import Path
 import pytest
 
 from ontolint import main
+from ontolint.reporting import MARKDOWN_MAX_BYTES
 
 ROOT = Path(__file__).parent.parent
 FIXTURES = Path(__file__).parent / "fixtures"
@@ -218,10 +219,10 @@ def test_dependencies_come_from_the_hash_locked_files_and_they_match_the_lock(
 # -- the inputs ----------------------------------------------------------------------------------
 
 
-def test_a_default_run_asks_for_one_markdown_and_one_sarif_report(tmp_path: Path) -> None:
+def test_a_default_run_asks_for_one_run_that_writes_the_sarif_report_and_the_summary(tmp_path: Path) -> None:
     settings = entrypoint.read_settings(_env(tmp_path, files="a.ttl\nb.ttl", args="--profile\nstrict"))
     assert settings.files == ["a.ttl", "b.ttl"]
-    assert entrypoint.report_command(["py", "-m", "ontolint"], settings, "markdown", Path("out.md")) == [
+    assert entrypoint.run_command(["py", "-m", "ontolint"], settings, Path("out.md")) == [
         "py",
         "-m",
         "ontolint",
@@ -230,17 +231,25 @@ def test_a_default_run_asks_for_one_markdown_and_one_sarif_report(tmp_path: Path
         "--profile",
         "strict",
         "--format",
-        "markdown",
+        "sarif",
         "--output",
-        "out.md",
+        str(settings.sarif_file),
+        "--also-write",
+        "markdown=out.md",
     ]
+
+
+def test_without_a_summary_the_run_asks_for_no_second_report(tmp_path: Path) -> None:
+    settings = entrypoint.read_settings(_env(tmp_path, summary="false"))
+    assert "--also-write" not in entrypoint.run_command(["x"], settings, None)
 
 
 def test_fail_on_is_passed_only_when_set(tmp_path: Path) -> None:
     unset = entrypoint.read_settings(_env(tmp_path))
-    assert "--fail-on" not in entrypoint.report_command(["x"], unset, "sarif", Path("o"))
+    assert "--fail-on" not in entrypoint.run_command(["x"], unset, None)
     chosen = entrypoint.read_settings(_env(tmp_path, fail_on="warning"))
-    assert entrypoint.report_command(["x"], chosen, "sarif", Path("o"))[-6:-4] == ["--fail-on", "warning"]
+    command = entrypoint.run_command(["x"], chosen, None)
+    assert command[command.index("--fail-on") : command.index("--fail-on") + 2] == ["--fail-on", "warning"]
 
 
 @pytest.mark.parametrize(
@@ -382,17 +391,28 @@ def test_a_tool_failure_is_exit_two_and_still_writes_the_outputs(tmp_path: Path)
     assert _outputs(tmp_path)["exit-code"] == "2"
 
 
-def test_both_reports_are_attempted_even_when_the_first_run_fails(tmp_path: Path) -> None:
+def test_ontolint_is_invoked_once_with_both_reports_asked_for(tmp_path: Path) -> None:
     command = _stub(
         tmp_path,
+        f"open({str(tmp_path / 'log')!r}, 'a').write(' '.join(sys.argv[1:]) + '\\n')\n"
         "out = sys.argv[sys.argv.index('--output') + 1]\n"
         "open(out, 'w').write('x')\n"
-        f"open({str(tmp_path / 'log')!r}, 'a').write(sys.argv[sys.argv.index('--format') + 1] + '\\n')\n"
-        "sys.exit(2 if 'markdown' in sys.argv else 1)\n",
+        "also = sys.argv[sys.argv.index('--also-write') + 1].split('=', 1)[1]\n"
+        "open(also, 'w').write('summary\\n')\n"
+        "sys.exit(1)\n",
     )
     settings = entrypoint.read_settings(_env(tmp_path))
-    assert entrypoint.run(settings, command, {}) == 2
-    assert (tmp_path / "log").read_text().split() == ["markdown", "sarif"]
+    assert entrypoint.run(settings, command, {}) == 1, "the exit status is the one run's own"
+    assert len((tmp_path / "log").read_text().splitlines()) == 1
+    assert (tmp_path / "ontolint.sarif").read_text() == "x"
+    assert (tmp_path / "step_summary").read_text() == "summary\n"
+
+
+def test_a_failing_run_still_writes_the_outputs(tmp_path: Path) -> None:
+    command = _stub(tmp_path, "sys.exit(2)\n")
+    assert entrypoint.run(entrypoint.read_settings(_env(tmp_path)), command, {}) == 2
+    outputs = _outputs(tmp_path)
+    assert outputs["exit-code"] == "2" and outputs["summary-file"] == ""
 
 
 def test_ontolint_output_cannot_inject_workflow_commands(tmp_path: Path, capfd: pytest.CaptureFixture[str]) -> None:
@@ -406,13 +426,89 @@ def test_ontolint_output_cannot_inject_workflow_commands(tmp_path: Path, capfd: 
     assert captured.err == "", "stderr is merged into stdout so the runner sees one ordered stream"
     lines = captured.out.splitlines()
     stops = [line for line in lines if line.startswith("::stop-commands::")]
-    assert len(stops) == 2  # one around each report
-    assert len(set(stops)) == 2  # a fresh token every time
+    assert len(stops) == 1  # one around the one run
+    assert len(set(stops)) == 1
     for stop in stops:
         token = stop.removeprefix("::stop-commands::")
         assert len(token) >= 32
         begin, end = lines.index(stop), lines.index(f"::{token}::")
         assert lines[begin + 1 : end] == ["::set-env name=PWNED::1", "::error::hostile"]
+
+
+# -- one run gives what the two runs of 0.18.0 gave (issue #190) ----------------------------------
+
+
+@pytest.fixture
+def workspace(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    """A workspace the run starts in, with the files the cases lint."""
+    shutil.copy(FIXTURES / "broken.ttl", tmp_path / "broken.ttl")
+    monkeypatch.chdir(tmp_path)
+    return tmp_path
+
+
+def _two_runs(
+    workspace: Path, files: list[str], *, fingerprints: bool = False, fail_on: str = "error"
+) -> tuple[int, bytes | None, bytes | None]:
+    """What the Action did before #190: ontolint once per format, the worse exit status kept."""
+    summary, sarif = workspace / "two-runs.md", workspace / "two-runs.sarif"
+    first = main([*files, "--fail-on", fail_on, "--format", "markdown", "--output", str(summary)])
+    flag = ["--sarif-fingerprints"] if fingerprints else []  # the SARIF run only, as the Action passed it
+    second = main([*files, *flag, "--fail-on", fail_on, "--format", "sarif", "--output", str(sarif)])
+    return (
+        max(first, second),
+        summary.read_bytes() if summary.exists() else None,
+        sarif.read_bytes() if sarif.exists() else None,
+    )
+
+
+@pytest.mark.parametrize(
+    ("files", "fingerprints", "fail_on"),
+    [
+        ([CLEAN_NAME], False, "error"),
+        ([KITCHEN_NAME], False, "error"),
+        ([KITCHEN_NAME], False, "never"),
+        ([KITCHEN_NAME, CLEAN_NAME], False, "warning"),
+        (["missing.ttl"], False, "error"),
+        (["broken.ttl", CLEAN_NAME], False, "error"),
+        ([KITCHEN_NAME], True, "error"),
+    ],
+    ids=["clean", "findings", "findings, never", "two files", "exit 2", "one broken", "fingerprints"],
+)
+def test_one_run_writes_the_reports_and_the_exit_status_the_two_runs_wrote(
+    workspace: Path, capsys: pytest.CaptureFixture[str], files: list[str], fingerprints: bool, fail_on: str
+) -> None:
+    inputs = {"fail_on": fail_on, "files": "\n".join(files), "sarif_fingerprints": str(fingerprints).lower()}
+    env = _env(workspace, **inputs)  # copies the fixtures into the workspace, where both flows read them
+    code, markdown, sarif = _two_runs(workspace, files, fingerprints=fingerprints, fail_on=fail_on)
+    capsys.readouterr()
+
+    one = entrypoint.run(entrypoint.read_settings(env))
+
+    capsys.readouterr()
+    assert one == code
+    written, appended = workspace / "ontolint.sarif", workspace / "step_summary"
+    assert (written.read_bytes() if written.exists() else None) == sarif
+    assert (appended.read_bytes() if appended.exists() else None) == markdown
+
+
+def test_the_summary_of_thousands_of_findings_is_what_it_was_and_fits_the_step_summary(
+    workspace: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Six thousand findings: the summary lists the first of them and stays far under ``MARKDOWN_MAX_BYTES``, the cap
+    GitHub's step summary limit (1 MiB) is met with.  The byte cap itself is tested with the report (test_cli_markdown);
+    here the file the run writes beside the SARIF report is the file the Markdown run wrote."""
+    lines = ["@prefix owl: <http://www.w3.org/2002/07/owl#> .", "@prefix : <https://example.test/onto#> .", ""]
+    lines += ["<https://example.test/onto> a owl:Ontology ."] + [f":C{i} a owl:Class ." for i in range(6000)]
+    (workspace / "big.ttl").write_text("\n".join(lines) + "\n", encoding="utf-8")
+    env = _env(workspace, files="big.ttl")
+    _, markdown, _ = _two_runs(workspace, ["big.ttl"])
+    capsys.readouterr()
+
+    entrypoint.run(entrypoint.read_settings(env))
+
+    appended = (workspace / "step_summary").read_bytes()
+    assert 0 < len(appended) <= MARKDOWN_MAX_BYTES
+    assert appended == markdown
 
 
 def test_the_child_gets_no_secret_of_the_caller(tmp_path: Path) -> None:
@@ -605,12 +701,11 @@ def test_the_shell_in_the_action_passes_shellcheck(tmp_path: Path) -> None:
         assert result.returncode == 0, result.stdout
 
 
-def test_sarif_fingerprints_reach_the_sarif_run_only(tmp_path: Path) -> None:
+def test_sarif_fingerprints_are_passed_to_the_run_only_when_asked_for(tmp_path: Path) -> None:
     on = entrypoint.read_settings(_env(tmp_path, sarif_fingerprints="true"))
     off = entrypoint.read_settings(_env(tmp_path))
-    assert "--sarif-fingerprints" in entrypoint.report_command(["x"], on, "sarif", Path("o"))
-    assert "--sarif-fingerprints" not in entrypoint.report_command(["x"], on, "markdown", Path("o"))
-    assert "--sarif-fingerprints" not in entrypoint.report_command(["x"], off, "sarif", Path("o"))
+    assert "--sarif-fingerprints" in entrypoint.run_command(["x"], on, Path("o.md"))
+    assert "--sarif-fingerprints" not in entrypoint.run_command(["x"], off, Path("o.md"))
 
 
 def test_a_run_with_sarif_fingerprints_writes_them(tmp_path: Path) -> None:
