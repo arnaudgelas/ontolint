@@ -203,6 +203,10 @@ IDENTITY_KEY = f"ontolintIdentity/v{IDENTITY_TAG.rsplit('-', 1)[-1]}"
 """The SARIF ``partialFingerprints`` key of :func:`identity`; its suffix moves with :data:`IDENTITY_TAG`."""
 FINGERPRINT_KEY = "ontolintFingerprint/v1"
 """The key of the path-free version 1 :func:`fingerprint`, written only for a result whose identity is shared."""
+LINE_HASH_KEY = "primaryLocationLineHash"
+"""The one ``partialFingerprints`` key GitHub documents; that it matches alerts by it is unobserved (#289)."""
+LINE_HASH_DIGITS = 16
+"""The hex digits of the identity in a :data:`LINE_HASH_KEY` value: the width code scanning writes its own with."""
 
 
 def unique_identities(report: FileReport) -> list[tuple[Finding, str, bool]]:
@@ -214,18 +218,46 @@ def unique_identities(report: FileReport) -> list[tuple[Finding, str, bool]]:
     return [(f, i, counts[i] == 1) for f, i in pairs]
 
 
-def sarif_fingerprints(report: FileReport) -> dict[Finding, dict[str, str]]:
-    """The SARIF ``partialFingerprints`` of each finding of ``report`` (SARIF 2.1.0, section 3.27.17).
+def occurrence_indexes(report: FileReport) -> list[int]:
+    """For each finding of ``report``, its 1-based rank among the findings of the file that share its identity.
 
-    Every result gets its :func:`identity` under :data:`IDENTITY_KEY`: it holds no message, so a reworded message,
-    a moved line or a re-serialized file keeps it.  A result whose identity another result of the report shares
-    (a rule's subject is incomplete, as in :mod:`ontolint.baseline`) also gets the path-free version 1
-    :func:`fingerprint` under :data:`FINGERPRINT_KEY`, so such results stay apart.
+    The rank follows the path-free version 1 :func:`fingerprint` (the message), never the line or the place in the
+    report, so a re-serialized file ranks its findings as before.  A finding whose identity is its own is always 1.
+    The rank counts per :data:`LINE_HASH_DIGITS` prefix, so two identities that collide on it still differ.
+    Findings equal in every compared field cannot be told apart and rank in report order.
     """
-    return {
-        f: {IDENTITY_KEY: ident} if unique else {IDENTITY_KEY: ident, FINGERPRINT_KEY: fingerprint(f)}
-        for f, ident, unique in unique_identities(report)
-    }
+    ids = [identity(f) for f in report.findings]
+    order = sorted(range(len(ids)), key=lambda i: (ids[i], fingerprint(report.findings[i])))
+    seen: Counter[str] = Counter()
+    ranks = [0] * len(ids)
+    for i in order:
+        prefix = ids[i][:LINE_HASH_DIGITS]  # rank per prefix, so two identities that share one are still told apart
+        seen[prefix] += 1
+        ranks[i] = seen[prefix]
+    return ranks
+
+
+def sarif_fingerprints(report: FileReport) -> list[dict[str, str]]:
+    """The SARIF ``partialFingerprints`` of each finding of ``report``, in report order (SARIF 2.1.0, 3.27.17).
+
+    Every result gets ``primaryLocationLineHash``, the one key code scanning documents: the first sixteen digits of its
+    :func:`identity` and the :func:`occurrence_indexes` rank, ``"<hash>:<n>"`` as code scanning writes its own.  The
+    identity holds no message, so a reworded message, a moved line or a re-serialized file keeps the value; the rank
+    keeps results that share an identity apart.  Run 46123087281 showed that code scanning ignored the two ontolint keys
+    below and matched on a value it computed itself (the rule and the source of the start line).  Whether it uses this
+    key instead is an unobserved hypothesis (#289): the strategy is experimental and opt-in.
+
+    Every result also gets its full :func:`identity` under :data:`IDENTITY_KEY`, and a result whose identity another
+    result of the report shares (a rule's subject is incomplete, as in :mod:`ontolint.baseline`) gets the path-free
+    version 1 :func:`fingerprint` under :data:`FINGERPRINT_KEY`.  Both stay as documented in 0.17.0; code scanning
+    was observed to ignore them.
+    """
+    ranks = occurrence_indexes(report)
+    return [
+        {LINE_HASH_KEY: f"{ident[:LINE_HASH_DIGITS]}:{rank}", IDENTITY_KEY: ident}
+        | ({} if unique else {FINGERPRINT_KEY: fingerprint(f)})
+        for (f, ident, unique), rank in zip(unique_identities(report), ranks, strict=True)
+    ]
 
 
 def effective_severity(spec: RuleSpec, overrides: Mapping[str, str]) -> str:
@@ -522,9 +554,13 @@ def to_sarif_report(report: RunReport, exit_status: int | None = None) -> dict[s
         },
         "invocations": [_sarif_invocation(report, exit_status)],
         "results": [
-            _sarif_result(f, r, rule_index, partials.get(f))
-            for r, partials in ((r, sarif_fingerprints(r) if report.sarif_fingerprints else {}) for r in report.files)
-            for f in r.findings
+            _sarif_result(f, r, rule_index, partial)
+            for r in report.files
+            for f, partial in zip(
+                r.findings,
+                sarif_fingerprints(r) if report.sarif_fingerprints else [None] * len(r.findings),
+                strict=True,
+            )
         ],
     }
     run["properties"] = {"ontolintCatalogue": catalogue_identity(), "ontolintRuleCounts": rule_counts(report)}

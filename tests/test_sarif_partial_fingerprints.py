@@ -8,6 +8,7 @@ GitHub does with the keys is not tested here: it needs an upload (the issue's Do
 from __future__ import annotations
 
 import json
+import re
 from collections import Counter, defaultdict
 from collections.abc import Callable
 from pathlib import Path
@@ -23,6 +24,7 @@ from ontolint.reporting import (
     FINGERPRINT_KEY,
     IDENTITY_KEY,
     IDENTITY_TAG,
+    LINE_HASH_KEY,
     FileReport,
     RunReport,
     fingerprint,
@@ -156,8 +158,9 @@ def test_the_value_ignores_the_message_and_the_severity() -> None:
     a = _finding("Missing label.")
     b = _finding("Reworded.")
     c = Finding("ONT001", "error", a.focus, a.message, a.suggestion)
+    expected = {LINE_HASH_KEY: f"{identity(a)[:16]}:1", IDENTITY_KEY: identity(a)}
     for f in (a, b, c):
-        assert _constructed(f)[0]["partialFingerprints"] == {IDENTITY_KEY: identity(a)}
+        assert _constructed(f)[0]["partialFingerprints"] == expected
 
 
 def test_a_shared_identity_adds_the_version_1_fingerprint_to_those_results_only() -> None:
@@ -193,15 +196,160 @@ def test_the_same_finding_in_two_files_is_told_apart_by_the_artifact_location_on
         sarif_fingerprints=True,
     )
     first, second = to_sarif_report(report)["runs"][0]["results"]
-    assert first["partialFingerprints"] == second["partialFingerprints"] == {IDENTITY_KEY: identity(f)}
+    assert first["partialFingerprints"] == second["partialFingerprints"]
+    assert first["partialFingerprints"] == {LINE_HASH_KEY: f"{identity(f)[:16]}:1", IDENTITY_KEY: identity(f)}
     uris = [r["locations"][0]["physicalLocation"]["artifactLocation"]["uri"] for r in (first, second)]
     assert uris[0] != uris[1]
 
 
-def test_a_sibling_coming_or_going_keeps_the_identity_key_and_only_moves_the_version_1_one() -> None:
+def test_a_sibling_coming_or_going_keeps_the_identity_and_adds_only_the_version_1_key() -> None:
     one, two = _finding("First."), _finding("Second.")
     alone = _constructed(one)[0]["partialFingerprints"]
     crowded = _constructed(one, two)[0]["partialFingerprints"]
-    assert alone == {IDENTITY_KEY: identity(one)}
+    assert alone == {LINE_HASH_KEY: f"{identity(one)[:16]}:1", IDENTITY_KEY: identity(one)}
     assert crowded[IDENTITY_KEY] == alone[IDENTITY_KEY]
+    assert crowded[LINE_HASH_KEY].split(":")[0] == alone[LINE_HASH_KEY].split(":")[0], "the identity stays"
     assert set(crowded) - set(alone) == {FINGERPRINT_KEY}
+    # The disclosed cost: while a sibling shares the identity, a result's rank depends on the messages of the group, so
+    # the rank (the part after the colon) can change when the sibling comes or goes.  Unrelated results do not move.
+
+
+# --- primaryLocationLineHash (issue #289) -----------------------------------------------------------------------------
+#
+# Run 46123087281 showed that code scanning ignored the two keys above and matched alerts on a value it computed itself:
+# the rule and about 100 characters of source from the start line, so a re-serialized file reopened 135 of 138 alerts.
+# The one key it documents is ``primaryLocationLineHash``; whether GitHub uses a value it finds is unobserved
+# (an experiment).
+
+LINE_HASH = re.compile(r"[0-9a-f]{16}:[1-9][0-9]*")
+HASH_PREFIX = 16
+
+
+def _line_hash(result: dict[str, Any]) -> str:
+    return result["partialFingerprints"][LINE_HASH_KEY]
+
+
+def test_the_line_hash_key_is_the_one_code_scanning_documents() -> None:
+    assert LINE_HASH_KEY == "primaryLocationLineHash"
+
+
+def test_every_result_carries_a_line_hash_shaped_as_code_scanning_writes_its_own(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    results = _results(capsys, str(KITCHEN))
+    assert results
+    assert all(LINE_HASH.fullmatch(_line_hash(r)) for r in results), "sixteen hex digits, a colon and a count"
+
+
+def test_a_result_without_the_flag_has_no_line_hash(capsys: pytest.CaptureFixture[str]) -> None:
+    assert all("partialFingerprints" not in r for r in _results(capsys, str(KITCHEN), flag=False))
+
+
+def test_the_line_hash_is_the_identity_and_an_occurrence_index_never_a_line_or_a_message() -> None:
+    a = _finding("Missing label.")
+    reworded = _finding("Reworded.")
+
+    first, again = _constructed(a)[0], _constructed(reworded)[0]
+
+    assert _line_hash(first) == f"{identity(a)[:HASH_PREFIX]}:1"
+    assert _line_hash(first) == _line_hash(again)
+
+
+def test_results_that_share_an_identity_are_told_apart_by_the_index_in_a_fixed_order() -> None:
+    one, two, three = _finding("First."), _finding("Second."), _finding("Third.")
+
+    forward = [_line_hash(r) for r in _constructed(one, two, three)]
+    backward = [_line_hash(r) for r in reversed(_constructed(three, two, one))]
+
+    assert sorted(h.split(":")[1] for h in forward) == ["1", "2", "3"]
+    assert len(set(forward)) == len(forward)
+    assert forward == backward, "the index follows the finding, not its place in the report"
+    assert len({h.split(":")[0] for h in forward}) == 1, "one identity, one prefix"
+
+
+def test_two_equal_findings_get_two_indexes() -> None:
+    """The first version of the key held a dict by finding: equal findings (all compared fields equal) overwrote one
+    another, and both results got the value of the last."""
+    f = _finding()
+
+    first, second = (_line_hash(r) for r in _constructed(f, f))
+
+    assert first != second
+    assert sorted([first.split(":")[1], second.split(":")[1]]) == ["1", "2"]
+
+
+def test_two_identities_that_share_the_prefix_in_one_file_still_get_two_values(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A prefix collision is possible by design (64 bits); in one file the rank must still tell them apart."""
+    monkeypatch.setattr("ontolint.reporting.LINE_HASH_DIGITS", 1)
+    findings = [_finding(focus=f"https://example.test/{n}") for n in range(40)]  # 40 identities, 16 prefixes
+
+    hashes = [_line_hash(r) for r in _constructed(*findings)]
+
+    assert len(set(hashes)) == len(hashes)
+
+
+def test_the_index_counts_per_file_so_the_same_finding_in_two_files_has_one_value() -> None:
+    f = _finding()
+    report = RunReport(
+        (FileReport("a.ttl", "file:///a.ttl", (f,)), FileReport("b.ttl", "file:///b.ttl", (f,))),
+        sarif_fingerprints=True,
+    )
+
+    first, second = to_sarif_report(report)["runs"][0]["results"]
+
+    assert _line_hash(first) == _line_hash(second) == f"{identity(f)[:HASH_PREFIX]}:1"
+
+
+def test_a_sibling_that_comes_leaves_the_hash_of_an_unrelated_result_alone() -> None:
+    a = _finding("A.", focus="https://example.test/A")
+    b = _finding("B.", focus="https://example.test/B")
+    sibling = _finding("A again.", focus="https://example.test/A")
+
+    alone = _constructed(a, b)
+    crowded = _constructed(a, b, sibling)
+
+    assert _line_hash(alone[1]) == _line_hash(crowded[1])
+
+
+def test_a_result_without_a_region_gets_a_line_hash_too(capsys: pytest.CaptureFixture[str]) -> None:
+    results = _results(capsys, str(KITCHEN))
+    regionless = [r for r in results if "region" not in r["locations"][0]["physicalLocation"]]
+
+    assert {r["ruleId"] for r in regionless} == {"LEX007", "ONT002", "SEC007"}
+    assert all(LINE_HASH.fullmatch(_line_hash(r)) for r in regionless)
+
+
+def test_the_line_hashes_survive_a_reserialization_that_moves_every_line(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    moved = tmp_path / "moved.nt"
+    Graph().parse(KITCHEN, format="turtle").serialize(moved, format="nt", encoding="utf-8")
+    original = _results(capsys, str(KITCHEN))
+    again = _results(capsys, str(moved))
+    assert Counter(map(_start_line, original)) != Counter(map(_start_line, again))
+
+    def named(results: list[dict[str, Any]]) -> Counter[str]:
+        # A re-serialization relabels blank nodes, so the comparison is on results whose focus is an IRI.
+        return Counter(_line_hash(r) for r in results if "Focus: _:" not in r["message"]["text"])
+
+    kept = named(original)
+    assert sum(kept.values()) > KEPT_RESULTS
+    assert not kept - named(again)
+
+
+def test_no_two_results_of_one_file_share_a_line_hash(capsys: pytest.CaptureFixture[str]) -> None:
+    results = _results(capsys, str(KITCHEN))
+
+    assert len({(r["ruleId"], _line_hash(r)) for r in results}) == len(results)
+    assert len({_line_hash(r) for r in results}) == len(results), "an alert is told apart by its hash alone"
+
+
+def test_a_one_file_run_gives_each_result_the_line_hash_of_a_multi_file_run(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    alone = _results(capsys, str(KITCHEN))
+    together = _results(capsys, str(FIXTURES / "clean.ttl"), str(KITCHEN))
+    uri = alone[0]["locations"][0]["physicalLocation"]["artifactLocation"]["uri"]
+    in_kitchen = [r for r in together if r["locations"][0]["physicalLocation"]["artifactLocation"]["uri"] == uri]
+
+    assert Counter(map(_line_hash, in_kitchen)) == Counter(map(_line_hash, alone))
