@@ -1136,7 +1136,7 @@ GITHUB-ACTION ships them. DUPLICATE-ONTOLOGY-ID is independent of the rest and c
   - Disclosed cost: while a sibling shares a result's identity, the result's set of partial
     fingerprints depends on its message, and the set changes when that sibling appears or goes.
   - Left open, to decide from an observed upload: whether ontolint also writes
-    `primaryLocationLineHash` (GitHub keeps a value it finds and warns when it differs from its
+    `primaryLocationLineHash` (hypothesis, unobserved: that GitHub uses a value it finds instead of its
     own), whether the upload goes through `upload-sarif` or the REST API, and where in the result
     the key sits.
 
