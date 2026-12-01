@@ -809,7 +809,7 @@ characters of source from the result's start line, so results of one rule that s
 and re-serializing an ontology moves its lines and re-opens its alerts. `--sarif-fingerprints` (with `--format sarif`;
 the Action's `sarif-fingerprints: true`) writes `partialFingerprints` on every result:
 
-* `primaryLocationLineHash`: the one key code scanning documents and matches alerts by. Its value is `<16 hex digits>:<n>`, the
+* `primaryLocationLineHash`: the one key code scanning documents (experimental, see below). Its value is `<16 hex digits>:<n>`, the
   shape code scanning writes itself: the first sixteen digits of the [baseline](#policy-and-baselines) version 2 identity of
   the finding (rule, focus and subject, never the message), and the finding's rank `n` among the findings of the same file
   that share that identity (1 for nearly every finding; the rank follows the message, never the line);
@@ -817,8 +817,10 @@ the Action's `sarif-fingerprints: true`) writes `partialFingerprints` on every r
 * `ontolintFingerprint/v1`: the version 1 baseline hash, without the path, only on a result whose identity another
   result of the same file shares, so those results stay apart.
 
-GitHub keeps a `primaryLocationLineHash` it finds in a report and only warns when it differs from the one it would compute,
-so with the flag the alerts are matched on the identity of the finding, not on the text of its line.
+**Experimental.** The hypothesis is that code scanning uses the `primaryLocationLineHash` it finds in a report instead of the
+one it computes, so that alerts follow the identity of the finding and not the text of its line. That has not been observed:
+GitHub may ignore, normalize or reject the value, and early users may see alert churn. The flag stays off by default, and the
+first observation after a release that carries it decides whether that default ever changes.
 
 It is off by default, for two reasons. Adopting it changes the fingerprint of every alert that already exists: GitHub matches
 alerts by fingerprint, so the next upload closes the old alerts and opens new ones once (a user of the flag before this key
@@ -827,7 +829,7 @@ has no alert without the flag and one at line 1 with it (observed on the three s
 they describe the ontology as a whole, and the flag makes them visible to code scanning.
 
 What has been observed (issue #149, run 46123087281): code scanning did not use `ontolintIdentity/v2` or
-`ontolintFingerprint/v1` to match alerts (135 of 138 alerts were new after a re-serialization). Whether it keeps alerts with
+`ontolintFingerprint/v1` to match alerts (135 of 138 alerts were new after a re-serialization). Whether alerts follow
 `primaryLocationLineHash` is **not yet observed** (issue #289); until a run shows alerts that stay, the flag stays opt-in in 0.17.0 and later
 (issue #191), see [docs/sarif-fingerprints-observation.md](https://github.com/arnaudgelas/ontolint/blob/main/docs/sarif-fingerprints-observation.md);
 `TODO.md` (GITHUB-ACTION) says what is and is not verified.

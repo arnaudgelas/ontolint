@@ -204,7 +204,7 @@ IDENTITY_KEY = f"ontolintIdentity/v{IDENTITY_TAG.rsplit('-', 1)[-1]}"
 FINGERPRINT_KEY = "ontolintFingerprint/v1"
 """The key of the path-free version 1 :func:`fingerprint`, written only for a result whose identity is shared."""
 LINE_HASH_KEY = "primaryLocationLineHash"
-"""The one ``partialFingerprints`` key GitHub code scanning documents, and the one it matches alerts by (#289)."""
+"""The one ``partialFingerprints`` key GitHub documents; that it matches alerts by it is unobserved (#289)."""
 LINE_HASH_DIGITS = 16
 """The hex digits of the identity in a :data:`LINE_HASH_KEY` value: the width code scanning writes its own with."""
 
@@ -243,14 +243,14 @@ def sarif_fingerprints(report: FileReport) -> list[dict[str, str]]:
     Every result gets ``primaryLocationLineHash``, the one key code scanning documents: the first sixteen digits of its
     :func:`identity` and the :func:`occurrence_indexes` rank, ``"<hash>:<n>"`` as code scanning writes its own.  The
     identity holds no message, so a reworded message, a moved line or a re-serialized file keeps the value; the rank
-    keeps results that share an identity apart.  Run 46123087281 showed that code scanning matches alerts on a value it
-    computes itself (the rule and the source of the start line) unless this key is present, and that it ignores the two
-    ontolint keys below (#289).
+    keeps results that share an identity apart.  Run 46123087281 showed that code scanning ignored the two ontolint keys
+    below and matched on a value it computed itself (the rule and the source of the start line).  Whether it uses this
+    key instead is an unobserved hypothesis (#289): the strategy is experimental and opt-in.
 
     Every result also gets its full :func:`identity` under :data:`IDENTITY_KEY`, and a result whose identity another
     result of the report shares (a rule's subject is incomplete, as in :mod:`ontolint.baseline`) gets the path-free
-    version 1 :func:`fingerprint` under :data:`FINGERPRINT_KEY`.  Both stay as documented in 0.17.0 and are not what
-    code scanning matches on.
+    version 1 :func:`fingerprint` under :data:`FINGERPRINT_KEY`.  Both stay as documented in 0.17.0; code scanning
+    was observed to ignore them.
     """
     ranks = occurrence_indexes(report)
     return [

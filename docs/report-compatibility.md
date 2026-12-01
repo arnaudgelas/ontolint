@@ -82,7 +82,7 @@ through property bags (`run.properties`, `result.properties`, `reportingDescript
 `backend`, `scope`, `executionSummary`, `status`, `results`) keep their names and meanings. **A new property name starts with `ontolint`**
 (for example a future `ontolintCatalogue`), so it can never collide with a property name SARIF or a consumer reserves. Fingerprint keys carry a version in their
 name (`ontolintIdentity/v2`, `ontolintFingerprint/v1`): a changed meaning is a new name with a new version, and the old one is deprecated as above.
-`primaryLocationLineHash` is GitHub's own key, so it has no version in its name: its value is `<16 hex digits of the identity>:<rank>`, and a change of that derivation moves with `IDENTITY_TAG` (a baseline break, `tests/golden/identities.json`) or is announced as one.
+`primaryLocationLineHash` is GitHub's own key (written experimentally: GitHub using it to match alerts is unobserved), so it has no version in its name: its value is `<16 hex digits of the identity>:<rank>`, and a change of that derivation moves with `IDENTITY_TAG` (a baseline break, `tests/golden/identities.json`) or is announced as one.
 A new `ontolint*` property is additive; the report still validates against the SARIF 2.1.0 schema (`tests/test_sarif_schema.py`).
 
 ## Frozen samples and the checks
