@@ -1,10 +1,14 @@
 # ADR 0001: Reasoner-backed semantics (SEM\*)
 
-- **Status:** Proposed (issue #176). It becomes Accepted when the maintainer says so; nothing below is implemented by it.
-- **Decides:** which reasoners and profiles, who owns the container image, what a report records, the budgets and failure
+- **Status:** Proposed (issue #176). Non-binding: nothing below is decided or implemented, and #176 stays open. It
+  becomes Accepted only when the maintainer says so, in a change that also removes the options the maintainer did not pick.
+- **Question:** which reasoners and profiles, who owns the container image, what a report records, the budgets and failure
   classes, the separation of profile and consistency checks, and what COMP016, COMP017 and ALIGN010 may expect.
-- **Does not decide:** the wording, severity or category of SEM002 to SEM007 (each gets its own specification when it is
+- **Not in scope:** the wording, severity or category of SEM002 to SEM007 (each gets its own specification when it is
   implemented), or any other decision gate (#33 and the rest stay closed to work, as #35 says).
+- **How to read this document:** the Context section (observations, with their limits) is evidence. Everything under
+  "Proposed options" is an option or an author recommendation, marked as such; no sentence in it fixes a default, a scope or
+  a gating rule. The acceptance table is non-normative.
 
 ## Context
 
@@ -42,7 +46,7 @@ The commands are `docker run --rm --network none -v DIR:/w:ro ontolint-robot:1.9
 and `validate-profile --profile DL --input /w/F.ttl`. The input files are not committed yet; #177 commits them as fixtures,
 and until then this table is an observation, not evidence the acceptance table can cite.
 
-Consequences that shape the decision:
+Consequences that shape the options:
 
 1. **Exit status cannot tell the outcomes apart.** Unsatisfiable, inconsistent and unreadable input all exit 1, and a crash
    or a missing image exits non-zero too. Only the text distinguishes them. This is the trap SEM001 fell into.
@@ -55,21 +59,34 @@ Consequences that shape the decision:
    run accepted the input.
 4. ROBOT's messages are its own wording and may change between releases. A parser of them is tied to the pinned version.
 
-## Decision
+## Proposed options
 
-### 1. Reasoners and profiles
+Each subsection lists options and, where the author has a view, a recommendation. A recommendation is advice to the
+maintainer, not a decision, and nothing here is binding until the Status line says Accepted.
 
-- **HermiT** is the reasoner for SEM002 and SEM003 on OWL 2 DL input. **ELK** is allowed only on an input that
-  `robot validate-profile --profile EL` accepts (SEM001's machinery); on any other input ELK is not run and the rule is
-  `unsupported`, never "consistent" and never "no finding". A reasoner is chosen by the user (`--reasoner`, default
-  HermiT); there is no automatic fallback from one to the other, because the two give different completeness.
-- Input outside OWL 2 DL (a `Full` ontology) is `unsupported` for every reasoner. The adapter must establish this itself,
-  by running `robot validate-profile --profile DL` (or `EL` for ELK) first: the reasoners do not report it (measured
-  above). The profile check is therefore a precondition of every pass, and costs a second container run.
-- Whelk, JFact, EMR and Structural, which ROBOT ships, are not supported until someone needs them and a fixture says what
-  they return.
+### 1. Reasoners and profiles (open: question 1)
 
-### 2. Who owns the image
+Options for the reasoner of SEM002 and SEM003:
+
+- **Option H:** HermiT on OWL 2 DL input. Most complete; may time out or run out of memory on large ontologies.
+- **Option E:** ELK only, on input that `robot validate-profile --profile EL` accepts. Faster; rejects valid DL ontologies,
+  and its silence about what it ignored (observation 2) means "no finding" proves nothing on a non-EL input.
+- **Option U:** the user chooses with `--reasoner`, with one of the above as the default (the default is the open choice).
+
+Whatever is chosen, the author recommends: no automatic fallback from one reasoner to the other, because the two give
+different completeness and a fallback can silently change the guarantee; and ELK never reports "consistent" or "no
+finding" on input outside EL. Whelk, JFact, EMR and Structural, which ROBOT ships, stay out until someone needs them and a
+fixture says what they return.
+
+**Profile precondition (author recommendation, supported by measurement):** HermiT and ELK exit 0 and print nothing on an
+OWL Full file, so a pass is only meaningful if `robot validate-profile --profile DL` (or `EL` for ELK) accepted the input
+first. Without that run, input outside OWL 2 DL can only be reported as a pass. The cost is a second container run per
+file, not yet measured on a corpus. The alternative, running no profile check and documenting that a pass is not valid for
+Full input, is cheaper and unsafe. This is a recommendation, not a decision.
+
+### 2. Who owns the image (open: question 2)
+
+Proposed, author recommendation unless stated:
 
 - ontolint owns `docker/robot/Dockerfile`; the supported image is the one it builds, `ontolint-robot:<ROBOT version>`.
   It publishes no image, so a user or a CI job builds it (as `corpus.yml` and `validation.yml` do).
@@ -78,7 +95,7 @@ Consequences that shape the decision:
 - A local Java is not supported. It would drop the isolation of the container (no network, bounded memory, no
   capabilities), and a second way to run the reasoner is a second set of results to keep equal.
 
-### 3. Reproducibility
+### 3. Reproducibility (proposed)
 
 - Every SEM verdict records, in the report, the reasoner name, the ROBOT version and the image reference, so that two
   reports can be compared. The baseline identity of a finding stays the rule and its subject (the class IRI, or none for
@@ -87,38 +104,52 @@ Consequences that shape the decision:
 - A reasoner result that depends on time or on a random seed is a failure of this requirement and is reported as `failed`.
   (Neither HermiT nor ELK is known to be nondeterministic; the fixtures below must show it, over repeated runs.)
 
-### 4. Budgets and failure classes
+### 4. Budgets and failure classes (proposed; open: question 3)
 
-- The existing bounds apply unchanged: `--robot-timeout` (default 120 s), 2 GB of memory, 256 processes, 2 CPUs.
+- Proposed: the existing bounds apply unchanged: `--robot-timeout` (default 120 s), 2 GB of memory, 256 processes, 2 CPUs.
   Reasoning may need more than conversion does; raising a default is a separate decision and needs a measurement on the
   corpus (`docs/validation/`), not a guess.
-- Exactly four outcomes, and each is computed from a parsed report:
+- Proposed: exactly four outcomes, each computed from a parsed report:
   - **verdict:** ROBOT printed one of the two known problem messages (SEM002 or SEM003), or exited 0 with a reasoner
     that is complete for the input (HermiT on DL; ELK on EL). A verdict is a finding or a pass.
   - **`unsupported`:** the input is outside the reasoner's profile, the reasoner is not available, or Docker is absent.
-    Reported, not a pass; whether it gates the exit status is open question 3.
+    Reported, not a pass. Whether it gates the exit status is open question 3: options are to fail the run (as
+    `--owl-profile` does, which cannot hide a missing check) or to report it and let the run pass (which can hide that
+    nothing was checked).
   - **`failed`:** malformed input, a crashed Java process, an unrecognised message with a non-zero exit, or a missing
     image. TOOL001, exit 2.
   - **`failed` (timeout):** the budget was exceeded.
-- A zero exit with empty output is a pass only after the profile precondition of section 1 held; ROBOT prints nothing on
+- Proposed: a zero exit with empty output is a pass only if the profile precondition of section 1 is adopted and held; ROBOT prints nothing on
   success, so the adapter must not read silence as success on its own.
-- Anything not matching a known message is `failed`. A new ROBOT wording therefore fails loudly instead of passing.
+- Proposed: anything not matching a known message is `failed`. A new ROBOT wording therefore fails loudly instead of passing.
 
-### 5. Profile compliance and consistency stay apart
+### 5. Profile compliance and consistency stay apart (proposed)
 
 SEM001 says whether the file is inside a profile. SEM002 and SEM003 say what a reasoner concludes. They are separate rules
-with separate switches (`--owl-profile`, `--reasoner`); one never implies the other. The README must say it in one sentence:
+with separate switches (`--owl-profile`, `--reasoner`); the proposal is that one never implies the other. If adopted, the
+README must say it in one sentence:
 a file can be inside OWL 2 DL and inconsistent, and consistent and outside DL.
 
-### 6. What COMP016, COMP017 and ALIGN010 may expect
+### 6. Scope of reasoning, and what COMP016, COMP017 and ALIGN010 may expect (open: question 4)
 
-They may expect the adapter contract of section 4 and a classified (inferred) hierarchy as ROBOT writes it, and nothing
-else: no explanation output, no import-closure reasoning (the adapter reasons over the file it is given, as SEM001
-does), no incremental reasoning. Each of them states its own need when its gate is opened.
+Options for the ontology reasoned over:
 
-## Acceptance table
+- **Option F:** the single file given, as SEM001 does. Bounded cost and provenance; misses axioms from imports, so
+  unsatisfiability caused by an import is not seen and a "pass" holds for the file alone.
+- **Option C:** the import closure. More complete; cost and provenance grow with the closure, and a missing or changed
+  import changes the verdict.
+- Automatic fallback between the two is not proposed: it would change the guarantee silently.
 
-Each row becomes a fixture in #177; "expected" is the outcome the adapter must produce.
+The author leans to Option F for a first implementation because its cost can be bounded, but this is not a decision.
+Dependent rules (COMP016, COMP017, ALIGN010) may expect only what the adopted contract provides: a classified (inferred)
+hierarchy as ROBOT writes it, and no explanation output and no incremental reasoning. Each states its own need when its
+gate is opened.
+
+## Acceptance table (non-normative)
+
+This table is a draft, not a contract and not evidence. It is non-normative until fixtures exist (#177) and a parser
+contract for ROBOT's messages is written and accepted. Rows that depend on an open option say so. Each row is intended to
+become a fixture; "expected" is the outcome the adapter would produce if the options above were adopted.
 
 | Case | Reasoner | Expected rule | Expected status |
 |---|---|---|---|
@@ -126,17 +157,16 @@ Each row becomes a fixture in #177; "expected" is the outcome the adapter must p
 | inconsistent ontology | HermiT; ELK on an EL file | SEM002, one finding | verdict (read from the message, not the exit code) |
 | consistent and coherent, in the profile | HermiT; ELK on an EL file | none | verdict (pass) |
 | input outside the reasoner's profile (ELK with `owl:unionOf`) | ELK | none | `unsupported` |
-| input outside OWL 2 DL (reasoner exits 0, silent; measured) | any | none | `unsupported`, from the profile precondition |
+| input outside OWL 2 DL (reasoner exits 0, silent; measured) | any | none | `unsupported`, if the profile precondition is adopted |
 | malformed input | any | none | `failed` |
 | Java process crashed (killed, non-zero, no message) | any | none | `failed` |
 | timeout | any | none | `failed` |
 | unknown ROBOT message with a non-zero exit | any | none | `failed` |
 
-## Consequences
+## Consequences if the proposal is adopted
 
 - No reasoning is run by default; SEM rules are opt-in, as SEM001 is.
-- Reasoning needs Docker. Without it the rule is `unsupported`, and a run that asked for it cannot pass (the existing
-  rule for `--owl-profile`).
+- Reasoning needs Docker. Without it the rule is `unsupported`; whether a run that asked for it can pass is question 3.
 - ROBOT is pinned by checksum, so an upgrade is one reviewed change to the Dockerfile together with the parser and its
   fixtures.
 - The cost is a second adapter next to the first, with the same isolation, so the container arguments should be shared
@@ -147,15 +177,16 @@ Each row becomes a fixture in #177; "expected" is the outcome the adapter must p
 - The messages are parsed from ROBOT's log. A reworded message makes the rule `failed`, not wrong; the weekly validation
   job (which builds the image) is where that shows first.
 - The observations above were measured on seven small files, not on a corpus. How long reasoning takes on EMMO or CCO is
-  unknown and is the first measurement of #177, before any default is chosen.
+  unknown and is the first measurement of #177, before any default is chosen, and the cost of the profile precondition is unmeasured as well.
 - HermiT cannot reason over some very large ontologies in 2 GB. The outcome is then a timeout or an out-of-memory exit,
   both `failed`.
 
 ## Open questions for the maintainer
 
-1. Is HermiT the right default, or should the first supported reasoner be ELK only (cheaper, EL ontologies such as many
-   OBO ones, and the profile check already exists)?
-2. Should ontolint publish a digest-pinned image, or keep building it in each CI job?
-3. Is `unsupported` allowed to pass a run, or must a run that asked for a reasoner fail on it (as `--owl-profile` does)?
-4. May the ontology reasoned over be the import closure, with the cost that implies, or the single file only (this
-   ADR's choice)?
+Each is open; the options are in the sections cited.
+
+1. Default reasoner: HermiT, or ELK only first (section 1)?
+2. Image distribution: publish a digest-pinned image, or keep building it in each CI job (section 2)?
+3. Is `unsupported` allowed to pass a run, or must a run that asked for a reasoner fail on it (section 4)?
+4. Scope: single file or import closure (section 6)?
+5. Is the profile precondition adopted, given its extra container run (section 1)?
