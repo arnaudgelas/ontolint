@@ -89,17 +89,21 @@ The table reads, per experiment:
 
 ## What `--sarif-fingerprints` writes since issue #289
 
+**Status: experimental.** That GitHub uses the caller-provided `primaryLocationLineHash` to match alerts is a hypothesis, not an
+observation. The flag stays opt-in; the first observation after a release that carries it (a clean baseline, isolated
+categories, the sibling, move and two-on-one-line experiments) gates any change of the default.
+
 The second row of "Read it" was the reading of run 46123087281, so the flag now also writes `primaryLocationLineHash`. The
 decisions, and why:
 
 | Decision | Choice | Why |
 | --- | --- | --- |
-| The value | `<first 16 hex digits of the version 2 identity>:<n>`, `n` the 1-based rank among the findings of the file that share the identity | the shape code scanning writes its own (`<hash>:<occurrence>`); the identity holds no message and no line, so a moved line or a re-serialized file keeps it; the rank keeps results that share an identity apart |
+| The value | `<first 16 hex digits of the version 2 identity>:<n>`, `n` the 1-based rank among the findings of the file that share the identity | the shape code scanning writes its own (`<hash>:<occurrence>`); the identity holds no message and no line, so a moved line or a re-serialized file keeps the value (whether GitHub then keeps the alert is the unobserved hypothesis); the rank keeps results that share an identity apart |
 | The order of the rank | the path-free version 1 fingerprint (the message), then report order | never the line or the place in the report, which a re-serialization changes; findings equal in every compared field cannot be told apart; the rank is by design unstable when a sibling that shares the identity is inserted or removed, or its message changes (the alerts after it in message order shift by one): that is the price of keeping results of one identity apart without the line |
 | The switch | the existing `--sarif-fingerprints` and the Action's `sarif-fingerprints` | a second switch would leave the first one doing nothing useful; a user who already enabled the flag pays one more re-opening of their alerts, which the flag has always declared |
 | `ontolintIdentity/v2` and `ontolintFingerprint/v1` | both stay | code scanning ignores them (observed), but removing a documented key is a break, and the full identity is useful to a consumer of the report; revisit after the second observation |
 | A result without a region | it gets the key too, and becomes an alert at line 1 | observed on the three results of the kitchen sink (alerts 31, 109 and 138); they describe the ontology as a whole and are hidden from code scanning without the flag; the README and the upgrade note say so |
-| The width | 16 hex digits (64 bits) of the identity | the width code scanning writes its own with; with n distinct identities in one file the chance of any two sharing a prefix is about n^2 / 2^65 (n = 10,000: 3e-12), and the rank counts per prefix so such a pair still gets two values; a collision across files is harmless, as the value is the same for the same finding in two files anyway and code scanning also considers the artifact location (**not yet observed**) |
+| The width | 16 hex digits (64 bits) of the identity | the width code scanning writes its own with; with n distinct identities in one file the chance of any two sharing a prefix is about n^2 / 2^65 (n = 10,000: 3e-12), and the rank counts per prefix so such a pair still gets two values; a collision across files is harmless, as the value is the same for the same finding in two files anyway and the design assumes code scanning also considers the artifact location (**not yet observed**) |
 | The default | unchanged: off | no run has shown alerts that stay with this key; the default changes only after one does (#191) |
 
 The default SARIF report, and the goldens `sarif_default`, `sarif_shapes` and `multi_file_sarif`, did not change; the two goldens
