@@ -9,7 +9,9 @@ so the ``OBO`` family is *opt-in*: see :data:`ontolint.profiles.OPT_IN_FAMILIES`
   ``PREFIX:local`` cross-reference (OBO015's grammar, and not a URL, which is OBO016's) whose ``PREFIX``, compared
   without regard to case, is none of the ~3,700 names of the embedded list ``data/xref_prefixes.txt`` (every prefix,
   synonym and preferred prefix of the Bioregistry entries at the commit its header names; no network is used).  One
-  finding per value.  Info and opt-in with the family: the list says which databases a registry knows, not which
+  finding per value, with no cap or aggregation: the report grows with the number of values (61,067 findings, a
+  29.5-MB JSON report and 207 s on the 161-MB ``go.owl``), and ``--profile obo`` selects it.  Info and opt-in with the
+  family: the list says which databases a registry knows, not which
   are correct.  An ontology's own prefixes and non-database sources (``GOC`` for a curator, ``PATOC``,
   ``WordNet``) are reported, because nothing in the graph tells them from a misspelling.  Measured on six OBO
   ontologies in ``docs/validation/xref-prefixes.md``.
