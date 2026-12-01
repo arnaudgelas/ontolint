@@ -6,11 +6,17 @@ and why the list behind it is Bioregistry's and not the Gene Ontology's.
 
 ## Method
 
-`scripts/xref_prefix_survey.py` streams each OBO ontology's RDF/XML (the `-base.owl` files run to 240 MB, too large to
-parse into a graph for a count), reads every `hasDbXref` value and counts it under the first rule that applies:
+`scripts/xref_prefix_survey.py` reads each OBO ontology's RDF/XML incrementally with a namespace-aware pull parser
+(`xml.etree.ElementTree.iterparse`, finished elements cleared; the `-base.owl` files run to 240 MB, too large to
+parse into a graph for a count), reads every `oboInOwl:hasDbXref` value and counts it under the first rule that applies:
 a URL (OBO016), not a `PREFIX:local` CURIE (OBO015), a prefix the embedded list lacks, compared without regard to case
 (OBO017). Everything else is a known prefix. The ontologies are the current releases fetched from `purl.obolibrary.org`
-on 2026-11-29; the version column is the release. Numbers move with each release; the script reproduces them.
+on 2026-11-29; the version column is the release. Numbers move with each release. A file that is not well-formed or not UTF-8 stops the script with an error.
+
+**Provenance of the figures below.** They were produced on 2026-11-29 by an earlier version of the script that read
+each file whole and matched `hasDbXref` elements with a regular expression, replacing undecodable bytes. They were not
+regenerated with the parser version (the corpus is not kept in the repository). The two methods should agree on
+well-formed OBO files, but that was not re-checked on these six files; treat the counts as rough until it is.
 
 ```sh
 uv run python scripts/xref_prefix_survey.py cl-base.owl envo-base.owl go-base.owl hp-base.owl mondo-base.owl pato-base.owl
@@ -87,7 +93,7 @@ findings is open. The 115,276 above is therefore an upper bound on a different f
 | | |
 |---|---|
 | Registry | Bioregistry (above). |
-| Prefix not in the list | `info`, opt-in with the family, one finding per value, confidence `heuristic`. |
+| Prefix not in the list | `info`, opt-in with the family, one finding per value, confidence `heuristic`. **There is no cap and no aggregation: OBO017 is unbounded per value, and on GO-scale input it is expensive (61,067 findings, 29.5 MB JSON, 207 s on `go.owl`). `--profile obo` selects it.** |
 | Currency | The list is committed with its commit and date in its header. A new one is `scripts/xref_prefixes.py` run on a fresh `bioregistry.json`; no check runs it. **Open:** a scheduled job that opens an issue when Bioregistry is newer than the list, as for the other pinned data. |
 | Volume | **Open:** whether OBO017 should report once per prefix and ontology (115,276 findings on GO become 22) rather than once per value. One finding per value is OBO015's and OBO016's shape, and the baseline identity is per value; per prefix would need the ontology as focus. |
 | Local prefixes | **Open:** a policy key for an ontology's own prefixes (`GOC`, `PATOC`) so that they are not reported. Not added: no policy key exists for it, and adding one is a design of its own. |
