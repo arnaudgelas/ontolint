@@ -1,7 +1,9 @@
 """Count how many ``oboInOwl:hasDbXref`` prefixes of OBO files the embedded list (OBO017) does not know.
 
-Streams each RDF/XML file (OBO ontologies in ``-base.owl`` form run to hundreds of MB, too large to parse into a graph
-for a count) and applies OBO015's grammar, OBO016's URL shape and OBO017's list as the rules do.  Usage::
+Reads each RDF/XML file incrementally with a namespace-aware pull parser (OBO ontologies in ``-base.owl`` form run to
+hundreds of MB, too large to parse into a graph for a count), keeping only the element being read in memory, and applies
+OBO015's grammar, OBO016's URL shape and OBO017's list as the rules do.  A file that is not well-formed XML or not valid
+UTF-8 stops the survey with an error; nothing is replaced or skipped.  Usage::
 
     uv run python scripts/xref_prefix_survey.py cl-base.owl go-base.owl ...
 """
@@ -11,15 +13,17 @@ from __future__ import annotations
 import argparse
 import re
 import sys
+import xml.etree.ElementTree as ET  # noqa: S405 -- local, trusted OBO files; expat bounds entity expansion itself.
 from collections import Counter
 from dataclasses import dataclass, field
 from importlib import resources
 from pathlib import Path
 
-XREF = re.compile(r"<(?:\w+:)?hasDbXref[^>]*>([^<]*)</(?:\w+:)?hasDbXref>")
+XREF = "{http://www.geneontology.org/formats/oboInOwl#}hasDbXref"
+VERSION_IRI = "{http://www.w3.org/2002/07/owl#}versionIRI"
+RESOURCE = "{http://www.w3.org/1999/02/22-rdf-syntax-ns#}resource"
 CURIE = re.compile(r"[A-Za-z_][A-Za-z0-9_.-]*[A-Za-z0-9_]:\S+")  # OBO015's grammar
 URL = re.compile(r"[A-Za-z][A-Za-z0-9+.-]*://\S", re.IGNORECASE)  # OBO016's shape
-VERSION = re.compile(r'owl:versionIRI rdf:resource="([^"]+)"')
 
 
 @dataclass
@@ -44,18 +48,30 @@ def known_prefixes() -> frozenset[str]:
 
 
 def survey(path: Path, known: frozenset[str]) -> Survey:
-    text = path.read_text(encoding="utf-8", errors="replace")
-    found = VERSION.search(text)
-    result = Survey(path.name, found[1] if found else "")
-    for raw in XREF.findall(text):
-        value = raw.strip()
-        result.values += 1
-        if URL.match(value):
-            result.urls += 1
-        elif not CURIE.fullmatch(value):
-            result.malformed += 1
-        elif value.partition(":")[0].casefold() not in known:
-            result.unknown[value.partition(":")[0]] += 1
+    """Count the file's cross-references; memory is bounded by the largest top-level element, not the file."""
+    result = Survey(path.name)
+    depth = 0
+    root: ET.Element | None = None
+    for event, element in ET.iterparse(path, events=("start", "end")):  # noqa: S314 -- local OBO files
+        if event == "start":
+            depth += 1
+            if root is None:
+                root = element
+            continue
+        depth -= 1
+        if element.tag == VERSION_IRI and not result.version:
+            result.version = element.get(RESOURCE, "")
+        elif element.tag == XREF:
+            value = (element.text or "").strip()
+            result.values += 1
+            if URL.match(value):
+                result.urls += 1
+            elif not CURIE.fullmatch(value):
+                result.malformed += 1
+            elif value.partition(":")[0].casefold() not in known:
+                result.unknown[value.partition(":")[0]] += 1
+        if depth == 1 and root is not None:
+            root.clear()  # a finished top-level element and everything under it
     return result
 
 

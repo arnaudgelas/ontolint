@@ -6,6 +6,7 @@ import importlib.util
 import json
 import re
 import sys
+import xml.etree.ElementTree as ET  # noqa: S405 -- test only
 from importlib import resources
 from pathlib import Path
 from types import ModuleType
@@ -91,7 +92,9 @@ def test_the_survey_counts_each_xref_under_the_one_rule_that_would_speak_about_i
 ) -> None:
     owl = tmp_path / "x.owl"
     owl.write_text(
-        '<rdf:RDF xmlns:rdf="r" xmlns:oboInOwl="o"><owl:Ontology><owl:versionIRI rdf:resource="http://purl.obolibrary.org/obo/x/releases/2026-01-02/x.owl"/></owl:Ontology>'
+        '<rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#" xmlns:owl="http://www.w3.org/2002/07/owl#"'
+        ' xmlns:oboInOwl="http://www.geneontology.org/formats/oboInOwl#">'
+        '<owl:Ontology><owl:versionIRI rdf:resource="http://purl.obolibrary.org/obo/x/releases/2026-01-02/x.owl"/></owl:Ontology>'
         "<oboInOwl:hasDbXref>PMID:1</oboInOwl:hasDbXref>"
         "<oboInOwl:hasDbXref>pmid:2</oboInOwl:hasDbXref>"
         "<oboInOwl:hasDbXref>NOSUCHDB:3</oboInOwl:hasDbXref>"
@@ -106,3 +109,29 @@ def test_the_survey_counts_each_xref_under_the_one_rule_that_would_speak_about_i
     assert (result.values, result.urls, result.malformed) == (6, 1, 1)
     assert dict(result.unknown) == {"NOSUCHDB": 2}
     assert result.version.endswith("/x/releases/2026-01-02/x.owl")
+
+
+def test_the_survey_is_namespace_aware_and_fails_on_input_it_cannot_read(
+    survey_module: ModuleType, tmp_path: Path
+) -> None:
+    head = (
+        '<rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#" xmlns:a="http://www.geneontology.org/formats/oboInOwl#"'
+        ' xmlns:other="http://example.org/ns#">'
+    )
+    known = survey_module.known_prefixes()
+    owl = tmp_path / "ns.owl"
+    owl.write_text(
+        head + "<other:hasDbXref>NOSUCHDB:1</other:hasDbXref><a:hasDbXref>NOSUCHDB:2</a:hasDbXref></rdf:RDF>",
+        encoding="utf-8",
+    )
+
+    assert dict(survey_module.survey(owl, known).unknown) == {"NOSUCHDB": 1}  # another namespace's element, any prefix
+
+    broken = tmp_path / "broken.owl"
+    broken.write_bytes(head.encode() + b"<a:hasDbXref>\xff\xfe:1</a:hasDbXref></rdf:RDF>")
+    with pytest.raises(ET.ParseError):
+        survey_module.survey(broken, known)
+    truncated = tmp_path / "truncated.owl"
+    truncated.write_text(head + "<a:hasDbXref>PMID:1</a:hasDbXref>", encoding="utf-8")
+    with pytest.raises(ET.ParseError):
+        survey_module.survey(truncated, known)
