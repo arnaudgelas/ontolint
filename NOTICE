@@ -2,3 +2,7 @@ ontolint
 Copyright 2026 Arnaud Gelas
 
 This product is licensed under the Apache License, Version 2.0; see LICENSE.
+
+src/ontolint/data/xref_prefixes.txt lists database prefixes taken from Bioregistry
+(https://github.com/biopragmatics/bioregistry), MIT licence, Copyright (c) the Bioregistry
+contributors; the commit is named in the file header.

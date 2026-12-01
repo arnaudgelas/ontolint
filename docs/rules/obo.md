@@ -26,11 +26,11 @@ specifications share. Each rule's own specification is shown under the rule.
 
 Source: `src/ontolint/rules/obo.py`.
 
-OBO Foundry convention rules: OBO001-OBO016.
+OBO Foundry convention rules: OBO001-OBO017.
 
 These rules encode conventions of the OBO Foundry (identifiers, textual definitions, obsolescence, scoped synonyms, PURLs, naming).  They only make sense for ontologies that follow those conventions, so the ``OBO`` family is *opt-in*: see `ontolint.profiles.OPT_IN_FAMILIES`.  It runs with ``--select OBO`` / ``--select OBO0xx`` or ``--profile obo`` and never as part of the default selection.
 
-*Specified under each rule: OBO016, OBO015.*
+*Specified under each rule: OBO017, OBO016, OBO015.*
 
 Every rule is an asserted-graph check: nothing is entailed, no import is followed and no network is used.  Rules that would need outside data (a registry lookup, the full RO term list, a reasoner) are not implemented; ``OBO005`` is deliberately narrowed to a small embedded table of well-known RO and BFO relations.  Annotation properties are the IAO and oboInOwl ones used by OBO ontologies.
 
@@ -2120,6 +2120,166 @@ ex:x oio:hasDbXref "http://example.org/x" .
 @prefix obo: <http://purl.obolibrary.org/obo/> .
 @prefix oio: <http://www.geneontology.org/formats/oboInOwl#> .
 ex:i a owl:NamedIndividual ; oio:hasDbXref "http://example.org/x" .
+```
+
+#### OBO017: Database cross-reference with a prefix no known registry lists
+
+- **Severity:** info
+- **Scope:** term
+- **Category:** context-dependent
+- **Module:** [`obo`](#module-obo)
+- **Fix:** Check the prefix against Bioregistry (bioregistry.io): a misspelt one cannot be resolved.
+
+**Specification.** An ``oboInOwl:hasDbXref`` literal on the same terms and axiom annotations as OBO015 that is a ``PREFIX:local`` cross-reference (OBO015's grammar, and not a URL, which is OBO016's) whose ``PREFIX``, compared without regard to case, is none of the ~3,700 names of the embedded list ``data/xref_prefixes.txt`` (every prefix, synonym and preferred prefix of the Bioregistry entries at the commit its header names; no network is used).  One finding per value, with no cap or aggregation: the report grows with the number of values (61,067 findings, a 29.5-MB JSON report and 207 s on the 161-MB ``go.owl``), and ``--profile obo`` selects it.  Info and opt-in with the family: the list says which databases a registry knows, not which are correct.  An ontology's own prefixes and non-database sources (``GOC`` for a curator, ``PATOC``, ``WordNet``) are reported, because nothing in the graph tells them from a misspelling.  Measured on six OBO ontologies in ``docs/validation/xref-prefixes.md``.
+
+*Flagged:* `unknown prefix`
+
+```turtle
+@prefix obo: <http://purl.obolibrary.org/obo/> .
+@prefix oio: <http://www.geneontology.org/formats/oboInOwl#> .
+ex:A a owl:Class ; oio:hasDbXref "NOSUCHDB:123" .
+```
+
+Reported: `Database cross-reference 'NOSUCHDB:123' (oboInOwl:hasDbXref) has the prefix 'NOSUCHDB', which the embedded Bioregistry list does not contain.`
+
+*Flagged:* `misspelt prefix`
+
+```turtle
+@prefix obo: <http://purl.obolibrary.org/obo/> .
+@prefix oio: <http://www.geneontology.org/formats/oboInOwl#> .
+ex:A a owl:Class ; oio:hasDbXref "PMDI:12345" .
+```
+
+Reported: `Database cross-reference 'PMDI:12345' (oboInOwl:hasDbXref) has the prefix 'PMDI', which the embedded Bioregistry list does not contain.`
+
+*Flagged:* `on a property`
+
+```turtle
+@prefix obo: <http://purl.obolibrary.org/obo/> .
+@prefix oio: <http://www.geneontology.org/formats/oboInOwl#> .
+ex:p a owl:ObjectProperty ; oio:hasDbXref "NOSUCHDB:1" .
+```
+
+Reported: `Database cross-reference 'NOSUCHDB:1' (oboInOwl:hasDbXref) has the prefix 'NOSUCHDB', which the embedded Bioregistry list does not contain.`
+
+*Flagged:* `language-tagged`
+
+```turtle
+@prefix obo: <http://purl.obolibrary.org/obo/> .
+@prefix oio: <http://www.geneontology.org/formats/oboInOwl#> .
+ex:A a owl:Class ; oio:hasDbXref "NOSUCHDB:1"@en .
+```
+
+Reported: `Database cross-reference 'NOSUCHDB:1' (oboInOwl:hasDbXref) has the prefix 'NOSUCHDB', which the embedded Bioregistry list does not contain.`
+
+*Flagged:* `one good and one unknown`
+
+```turtle
+@prefix obo: <http://purl.obolibrary.org/obo/> .
+@prefix oio: <http://www.geneontology.org/formats/oboInOwl#> .
+ex:A a owl:Class ; oio:hasDbXref "PMID:1", "NOSUCHDB:2" .
+```
+
+Reported: `Database cross-reference 'NOSUCHDB:2' (oboInOwl:hasDbXref) has the prefix 'NOSUCHDB', which the embedded Bioregistry list does not contain.`
+
+*Flagged:* `axiom annotation`
+
+```turtle
+@prefix obo: <http://purl.obolibrary.org/obo/> .
+@prefix oio: <http://www.geneontology.org/formats/oboInOwl#> .
+ex:A a owl:Class . [] a owl:Axiom ; owl:annotatedSource ex:A ; owl:annotatedProperty obo:IAO_0000115 ; owl:annotatedTarget "A thing." ; oio:hasDbXref "NOSUCHDB:1" .
+```
+
+Reported: `Database cross-reference 'NOSUCHDB:1' (oboInOwl:hasDbXref) has the prefix 'NOSUCHDB', which the embedded Bioregistry list does not contain.`
+
+*Flagged:* `axiom with several sources`
+
+```turtle
+@prefix obo: <http://purl.obolibrary.org/obo/> .
+@prefix oio: <http://www.geneontology.org/formats/oboInOwl#> .
+ex:A a owl:Class . ex:B a owl:Class . [] a owl:Axiom ; owl:annotatedSource ex:A, ex:B ; owl:annotatedProperty obo:IAO_0000115 ; owl:annotatedTarget "A thing." ; oio:hasDbXref "NOSUCHDB:1" .
+```
+
+Reported: `Database cross-reference 'NOSUCHDB:1' (oboInOwl:hasDbXref) has the prefix 'NOSUCHDB', which the embedded Bioregistry list does not contain.`
+
+*Clean:* `pubmed`
+
+```turtle
+@prefix obo: <http://purl.obolibrary.org/obo/> .
+@prefix oio: <http://www.geneontology.org/formats/oboInOwl#> .
+ex:A a owl:Class ; oio:hasDbXref "PMID:12345" .
+```
+
+*Clean:* `doi`
+
+```turtle
+@prefix obo: <http://purl.obolibrary.org/obo/> .
+@prefix oio: <http://www.geneontology.org/formats/oboInOwl#> .
+ex:A a owl:Class ; oio:hasDbXref "DOI:10.1000/182" .
+```
+
+*Clean:* `case is not compared`
+
+```turtle
+@prefix obo: <http://purl.obolibrary.org/obo/> .
+@prefix oio: <http://www.geneontology.org/formats/oboInOwl#> .
+ex:A a owl:Class ; oio:hasDbXref "pmid:12345", "Doi:10.1/x" .
+```
+
+*Clean:* `a synonym of the registry`
+
+```turtle
+@prefix obo: <http://purl.obolibrary.org/obo/> .
+@prefix oio: <http://www.geneontology.org/formats/oboInOwl#> .
+ex:A a owl:Class ; oio:hasDbXref "MESH:D000001" .
+```
+
+*Clean:* `a url is OBO016's`
+
+```turtle
+@prefix obo: <http://purl.obolibrary.org/obo/> .
+@prefix oio: <http://www.geneontology.org/formats/oboInOwl#> .
+ex:A a owl:Class ; oio:hasDbXref "http://example.org/x" .
+```
+
+*Clean:* `not a curie is OBO015's`
+
+```turtle
+@prefix obo: <http://purl.obolibrary.org/obo/> .
+@prefix oio: <http://www.geneontology.org/formats/oboInOwl#> .
+ex:A a owl:Class ; oio:hasDbXref "no colon here" .
+```
+
+*Clean:* `an iri value is not read`
+
+```turtle
+@prefix obo: <http://purl.obolibrary.org/obo/> .
+@prefix oio: <http://www.geneontology.org/formats/oboInOwl#> .
+ex:A a owl:Class ; oio:hasDbXref <http://example.org/x> .
+```
+
+*Clean:* `ontology header is not a term`
+
+```turtle
+@prefix obo: <http://purl.obolibrary.org/obo/> .
+@prefix oio: <http://www.geneontology.org/formats/oboInOwl#> .
+ex:onto a owl:Ontology ; oio:hasDbXref "NOSUCHDB:1" .
+```
+
+*Clean:* `untyped resource is not a term`
+
+```turtle
+@prefix obo: <http://purl.obolibrary.org/obo/> .
+@prefix oio: <http://www.geneontology.org/formats/oboInOwl#> .
+ex:x oio:hasDbXref "NOSUCHDB:1" .
+```
+
+*Clean:* `individual is not a term`
+
+```turtle
+@prefix obo: <http://purl.obolibrary.org/obo/> .
+@prefix oio: <http://www.geneontology.org/formats/oboInOwl#> .
+ex:i a owl:NamedIndividual ; oio:hasDbXref "NOSUCHDB:1" .
 ```
 
 #### OBO014: More than one textual definition in the same language
