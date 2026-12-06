@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import time
+
 import pytest
 import timing_support
 from timing_support import assert_linear
@@ -60,6 +62,13 @@ def test_the_message_names_what_was_timed(monkeypatch: pytest.MonkeyPatch) -> No
     monkeypatch.setattr(timing_support, "measure", lambda _small, _large: (0.01, 0.04))
     with pytest.raises(AssertionError, match=r"^has_userinfo: twice the input took 0\.040s against 0\.010s: 4\.0x"):
         assert_linear(lambda: None, lambda: None, "has_userinfo")
+
+
+def test_the_clock_counts_this_thread_s_work_and_not_its_waiting() -> None:
+    # Waiting stands in for a machine busy with other processes: it takes wall time, not this thread's CPU time.
+    slept = 0.05
+    assert timing_support._seconds(lambda: time.sleep(slept), 1) < slept / 5  # noqa: SLF001
+    assert timing_support._seconds(lambda: _linear(200_000), 1) > 0  # noqa: SLF001
 
 
 def test_the_two_sizes_alternate(monkeypatch: pytest.MonkeyPatch) -> None:
