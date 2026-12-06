@@ -10,11 +10,11 @@ from __future__ import annotations
 import ast
 import io
 import sys
-import time
+from collections.abc import Callable
 from pathlib import Path
 
 import pytest
-from timing_support import LINEAR_SCAN_SECONDS
+from timing_support import assert_linear
 
 from ontolint.redaction import (
     REDACTED_USERINFO,
@@ -318,25 +318,25 @@ def test_clip_masks_before_it_cuts() -> None:
 
 
 @pytest.mark.parametrize(
-    "text",
+    "build",
     [
-        "a" * 200_000 + "://" + "b" * 200_000 + " @",
-        "a" * 400_000 + "@",
-        "a:" * 200_000 + "@",
-        "a://" * 100_000 + " @",
-        "https:" * 100_000 + "@",
-        "a:" + "\n" * 400_000 + "@",
-        "a" * 400_000 + "&#64;",
-        "https://h " + "http:a " * 50_000 + "@",
-        "https://h " + "a://b " * 50_000 + "@",
-        "1" * 400_000 + "@",
-        "-.+1" * 100_000 + "://@",
-        "1a://" * 100_000 + " @",
-        "1a:" + "\n" * 400_000 + "@",
-        "https://h " + "1http:a " * 50_000 + "@",
-        "_a:/" * 100_000 + "@",
-        "/".join(["1a:/b"] * 100_000) + "@",
-        "_" * 400_000 + ":/@",
+        lambda s: "a" * 100_000 * s + "://" + "b" * 100_000 * s + " @",
+        lambda s: "a" * 200_000 * s + "@",
+        lambda s: "a:" * 100_000 * s + "@",
+        lambda s: "a://" * 50_000 * s + " @",
+        lambda s: "https:" * 50_000 * s + "@",
+        lambda s: "a:" + "\n" * 200_000 * s + "@",
+        lambda s: "a" * 200_000 * s + "&#64;",
+        lambda s: "https://h " + "http:a " * 25_000 * s + "@",
+        lambda s: "https://h " + "a://b " * 25_000 * s + "@",
+        lambda s: "1" * 200_000 * s + "@",
+        lambda s: "-.+1" * 50_000 * s + "://@",
+        lambda s: "1a://" * 50_000 * s + " @",
+        lambda s: "1a:" + "\n" * 200_000 * s + "@",
+        lambda s: "https://h " + "1http:a " * 25_000 * s + "@",
+        lambda s: "_a:/" * 50_000 * s + "@",
+        lambda s: "/".join(["1a:/b"] * 50_000 * s) + "@",
+        lambda s: "_" * 200_000 * s + ":/@",
     ],
     ids=[
         "scheme-then-authority",
@@ -358,16 +358,18 @@ def test_clip_masks_before_it_cuts() -> None:
         "relative-run",
     ],
 )
-def test_the_scan_is_linear(text: str) -> None:
+def test_the_scan_is_linear(build: Callable[[int], str]) -> None:
     # CodeQL py/polynomial-redos: an unanchored scheme restarted at every letter of a run (7.8 s at 80 k), or
     # one read after the digits and signs that start a run, restarted at each of them.
-    started = time.perf_counter()
-    redact_userinfo(text)
-    redact_rendered(text)
-    has_userinfo(text)
-    userinfo_password(text)
-    userinfo_without_password(text)
-    assert time.perf_counter() - started < LINEAR_SCAN_SECONDS
+    def scan(subject: str) -> None:
+        redact_userinfo(subject)
+        redact_rendered(subject)
+        has_userinfo(subject)
+        userinfo_password(subject)
+        userinfo_without_password(subject)
+
+    small, large = build(1), build(2)  # the same input at half the size and at the full size
+    assert_linear(lambda: scan(small), lambda: scan(large))
 
 
 def test_the_stream_masks_a_userinfo_split_over_writes() -> None:
@@ -433,33 +435,43 @@ def test_the_stream_writes_a_line_as_soon_as_no_authority_is_open() -> None:
 
 
 def test_the_stream_holds_lines_behind_an_open_authority_in_linear_time() -> None:
-    target = io.StringIO()
-    stream = RedactingStream(target)
-    started = time.perf_counter()
-    stream.write("see https://example.test\n")
-    for _ in range(100_000):
-        stream.write("a note without an end of authority\n")
-    assert target.getvalue() == ""
-    stream.write("/x\n")  # the authority ends: everything held is written
-    assert time.perf_counter() - started < LINEAR_SCAN_SECONDS
+    def held(lines: int) -> io.StringIO:
+        target = io.StringIO()
+        stream = RedactingStream(target)
+        stream.write("see https://example.test\n")
+        for _ in range(lines):
+            stream.write("a note without an end of authority\n")
+        assert target.getvalue() == ""
+        stream.write("/x\n")  # the authority ends: everything held is written
+        return target
+
+    assert_linear(lambda: held(50_000), lambda: held(100_000))
+    target = held(100_000)
     assert target.getvalue().startswith("see https://example.test\na note") and target.getvalue().endswith("/x\n")
 
 
 @pytest.mark.parametrize(
-    "text",
-    ["a" * 400_000 + "@", "1" * 400_000 + "@", "-.+1" * 100_000 + "a:"],
+    "build",
+    [
+        lambda s: "a" * 200_000 * s + "@",
+        lambda s: "1" * 200_000 * s + "@",
+        lambda s: "-.+1" * 50_000 * s + "a:",
+    ],
     ids=["scheme-run", "digit-run", "sign-tail"],
 )
-def test_the_stream_scan_is_linear(text: str) -> None:
+def test_the_stream_scan_is_linear(build: Callable[[int], str]) -> None:
     # The stream looks for a scheme at the end of what it holds: anchored like an authority, it never restarts
     # inside a run of scheme characters.
-    target = io.StringIO()
-    stream = RedactingStream(target)
-    started = time.perf_counter()
-    stream.write(text)
-    stream.drain()
-    assert time.perf_counter() - started < LINEAR_SCAN_SECONDS
-    assert target.getvalue() == text
+    def written(subject: str) -> str:
+        target = io.StringIO()
+        stream = RedactingStream(target)
+        stream.write(subject)
+        stream.drain()
+        return target.getvalue()
+
+    small, large = build(1), build(2)  # the same input at half the size and at the full size
+    assert_linear(lambda: written(small), lambda: written(large))
+    assert written(large) == large
 
 
 def test_the_stream_still_answers_what_the_wrapped_stream_answers() -> None:

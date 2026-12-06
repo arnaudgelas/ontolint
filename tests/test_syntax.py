@@ -2,11 +2,10 @@
 
 from __future__ import annotations
 
-import time
 from pathlib import Path
 
 import pytest
-from timing_support import LINEAR_SCAN_SECONDS
+from timing_support import assert_linear
 
 from ontolint.cli import main
 from ontolint.syntax import choose, html_start, sniff
@@ -63,10 +62,9 @@ def test_sniff_recognises_each_syntax(data: bytes, expected: str | None) -> None
 def test_sniff_is_linear_on_a_run_of_hashes_after_a_brace() -> None:
     # CodeQL py/redos: a ``{`` followed by many ``#`` and no newline backtracked exponentially in the graph-block
     # pattern (about 40 ms at 20 ``#``, four times longer for every two more).
-    data = b"{" + b"#" * 5000
-    started = time.perf_counter()
-    assert sniff(data) is None
-    assert time.perf_counter() - started < LINEAR_SCAN_SECONDS
+    small, large = b"{" + b"#" * 2500, b"{" + b"#" * 5000
+    assert sniff(large) is None
+    assert_linear(lambda: sniff(small), lambda: sniff(large))
 
 
 def test_choose_keeps_the_extension_within_the_text_family() -> None:
