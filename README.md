@@ -812,7 +812,8 @@ the Action's `sarif-fingerprints: true`) writes `partialFingerprints` on every r
 * `primaryLocationLineHash`: the one key code scanning documents (experimental, see below). Its value is `<16 hex digits>:<n>`, the
   shape code scanning writes itself: the first sixteen digits of the [baseline](#policy-and-baselines) version 2 identity of
   the finding (rule, focus and subject, never the message), and the finding's rank `n` among the findings of the same file
-  that share that identity (1 for nearly every finding; the rank follows the message, never the line);
+  that share that identity (1 for nearly every finding; the rank follows the message, never the line, so a finding of the
+  same identity that comes or goes can take over another one's value);
 * `ontolintIdentity/v2`: the full version 2 identity, the same value in a one-file and a multi-file run;
 * `ontolintFingerprint/v1`: the version 1 baseline hash, without the path, only on a result whose identity another
   result of the same file shares, so those results stay apart.
@@ -831,7 +832,7 @@ that started from alerts a previous run had left open. They describe the ontolog
 
 What has been observed (issue #149, run 46123087281): code scanning did not use `ontolintIdentity/v2` or
 `ontolintFingerprint/v1` to match alerts (135 of 138 alerts were new after a re-serialization). Whether alerts follow
-`primaryLocationLineHash` is **not yet observed** (issue #289); until a run shows alerts that stay, the flag stays opt-in in 0.17.0 and later
+`primaryLocationLineHash` is **not yet observed** (issue #289); until one run meets every condition of "Promotion to the default" there, the flag stays opt-in in 0.17.0 and later
 (issue #191), see [docs/sarif-fingerprints-observation.md](https://github.com/arnaudgelas/ontolint/blob/main/docs/sarif-fingerprints-observation.md);
 `TODO.md` (GITHUB-ACTION) says what is and is not verified.
 
