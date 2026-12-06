@@ -11,6 +11,12 @@ import time
 from pathlib import Path
 from typing import Any
 
+import pytest
+
+pytestmark = pytest.mark.skipif(
+    sys.platform == "win32", reason="the supervisor imports fcntl, and the mutation job runs on Linux"
+)
+
 REPO = Path(__file__).parent.parent
 SCRIPTS = REPO / ".github" / "scripts"
 
@@ -23,7 +29,7 @@ def _load() -> Any:
     return module
 
 
-watchdog = _load()
+watchdog = None if sys.platform == "win32" else _load()  # not at collection on Windows, where fcntl does not exist
 
 STATUS = 3
 BUDGET = 8
