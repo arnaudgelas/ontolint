@@ -54,6 +54,11 @@ inconsistency, with the imported file reachable through a catalogue on the read-
 ELK report `The ontology is inconsistent` for it. The same root with the `owl:imports` declaration removed prints nothing
 and exits 0. The verdict therefore depends on which graph is loaded, and a "pass" holds for that graph only.
 
+Measured on 2026-12-06, same image, `--network none`: a root that keeps an `owl:imports` declaration ROBOT cannot resolve
+(a remote IRI, or a `file:` IRI naming a file absent from the mount) is not reasoned over as a single file. `reason` and
+`validate-profile --profile DL` both exit 1 with `org.semanticweb.owlapi.model.UnloadableImportException`. ROBOT has no
+switch, in the commands used here, that ignores a missing import, so a declared import is either loaded or the run fails.
+
 Measured on 2026-12-06, same image, `--network none`, to find a positive record of success (the exit 0 above is silent):
 
 | Input | Command | Exit | Output |
@@ -197,10 +202,19 @@ Options for the ontology reasoned over:
 - Automatic fallback between the two is not proposed: it would change the guarantee silently.
 
 Whichever option is adopted, the profile run and the reasoner run must load the same explicitly constructed graph: the
-same file under Option F, the same closure under Option C. A mount and `--network none` do not make a run single-file
-(the import measurement above), so Option F must say what a declared but unloaded import means: the proposal is that it
-is reported as a limit of the verdict (the pass holds for the file alone), not ignored, and that under Option C an import
-that cannot be loaded is `failed`.
+same file under Option F, the same closure under Option C. A mount and `--network none` do not make a run single-file: a
+resolvable import is loaded, and an unresolvable one fails the run (both measured above). So:
+
+- **Option F needs a materialisation step.** ontolint writes a copy of the input with its `owl:imports` declarations
+  removed to the output mount, and runs both `validate-profile` and `reason` on that copy, never on the original. A pass
+  then holds for the file alone and says so, naming the declarations it dropped. Running on the original is not Option F:
+  it reasons over whatever the catalogue resolves, or fails.
+- **Option C** loads the closure through a catalogue that ontolint writes, as `robot_convert` does today; an import that
+  cannot be loaded is `failed` (row 4 of the table in section 4).
+- **What the report records**, for each SEM verdict: the input path and the SHA-256 of its bytes, and the graph that was
+  reasoned over: under Option F the SHA-256 of the materialised copy and the dropped import IRIs; under Option C the IRI
+  and SHA-256 of every document loaded. The profile report names "Ontology and imports closure", so it covers the same
+  graph when both runs read the same file; the fixtures of #177 must show it for each option.
 
 The author leans to Option F for a first implementation because its cost can be bounded, but this is not a decision.
 Dependent rules (COMP016, COMP017, ALIGN010) may expect only what the adopted contract provides: a classified (inferred)
@@ -224,7 +238,8 @@ become a fixture; "expected" is the outcome the adapter would produce if the opt
 | input outside the reasoner's profile (ELK with `owl:unionOf`) | ELK | none | `unsupported` |
 | input outside OWL 2 DL (reasoner exits 0, silent; measured) | any | none | `unsupported`, if the profile precondition is adopted |
 | a declared import that holds an inconsistency, loaded (measured) | any | SEM002, one finding | verdict; the import graph is part of the input |
-| a declared import not loaded, so the file alone is reasoned over (measured: silent exit 0) | any | none | pass for the file alone, noted as such (Option F) |
+| a declared import that ROBOT cannot resolve, run on the original file (measured: `UnloadableImportException`, exit 1, `reason` and `validate-profile`) | any | none | `failed` |
+| the same root, materialised without its import declaration (measured: silent exit 0) | any | none | pass for the file alone, naming the dropped import (Option F) |
 | Docker absent | any | none | `unsupported` (environment) |
 | image missing | any | none | `failed` |
 | malformed input | any | none | `failed` |
