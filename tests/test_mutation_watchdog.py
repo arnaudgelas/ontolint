@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import importlib.util
 import os
-import signal
 import subprocess
 import sys
 import textwrap
@@ -26,6 +25,8 @@ def _load() -> Any:
 
 watchdog = _load()
 
+STATUS = 3
+BUDGET = 8
 FAST = {"poll": 0.2, "dump_wait": 1.0, "grace": 1.0, "drain": 2.0}
 
 
@@ -72,7 +73,7 @@ def test_the_hook_does_nothing_without_a_dump_directory() -> None:
 def test_a_command_that_ends_is_passed_through_with_its_status(tmp_path: Path) -> None:
     log = tmp_path / "mutation.log"
     status = watchdog.supervise(log, [sys.executable, "-c", "print('Progress 1/1'); raise SystemExit(3)"], 60, **FAST)
-    assert status == 3
+    assert status == STATUS
     assert "Progress 1/1" in log.read_text(encoding="utf-8")
 
 
@@ -89,7 +90,7 @@ def test_a_writer_left_behind_by_a_finished_command_does_not_hold_the_step(tmp_p
     started = time.monotonic()
     status = watchdog.supervise(tmp_path / "mutation.log", [sys.executable, "-c", code], 60, **FAST)
     assert status == 0
-    assert time.monotonic() - started < 8
+    assert time.monotonic() - started < BUDGET
     assert _gone(int(pidfile.read_text()))
 
 
@@ -121,7 +122,10 @@ def test_a_process_outside_the_group_is_not_signalled(tmp_path: Path) -> None:
     bystander = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(600)"], start_new_session=True)  # noqa: S603
     try:
         code = "import time; print('x', flush=True); time.sleep(600)"
-        assert watchdog.supervise(tmp_path / "m.log", [sys.executable, "-c", code], idle_seconds=1, **FAST) == 124
+        assert (
+            watchdog.supervise(tmp_path / "m.log", [sys.executable, "-c", code], idle_seconds=1, **FAST)
+            == watchdog.TIMED_OUT
+        )
         assert _alive(bystander.pid)
     finally:
         bystander.kill()
