@@ -12,6 +12,11 @@ from pathlib import Path
 from types import ModuleType
 
 import pytest
+from rdflib import Graph
+
+from ontolint import engine
+from ontolint.policy import Policy
+from ontolint.rules import obo
 
 SCRIPTS = Path(__file__).resolve().parent.parent / "scripts"
 
@@ -159,8 +164,6 @@ def test_the_survey_is_namespace_aware_and_fails_on_input_it_cannot_read(
 
 
 def _graph_with_unknown_xref():  # noqa: ANN202 -- a test helper
-    from rdflib import Graph
-
     return Graph().parse(
         data=(
             "@prefix ex: <http://example.org/> . @prefix owl: <http://www.w3.org/2002/07/owl#> . "
@@ -173,9 +176,6 @@ def _graph_with_unknown_xref():  # noqa: ANN202 -- a test helper
 
 def test_obo017_collects_only_when_it_is_selected(monkeypatch: pytest.MonkeyPatch) -> None:
     """An OBO015-only run, or one that ignores OBO017, neither loads the list nor builds an OBO017 finding."""
-    from ontolint import engine
-    from ontolint.policy import Policy
-    from ontolint.rules import obo
 
     loaded: list[str] = []
     real = obo._known_prefixes
