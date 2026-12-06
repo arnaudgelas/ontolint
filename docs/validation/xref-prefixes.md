@@ -7,7 +7,9 @@ and why the list behind it is Bioregistry's and not the Gene Ontology's.
 ## Inputs
 
 Five OBO releases, fetched on 2026-12-06 and identified by their version IRI and SHA-256. They are not kept in the
-repository; the commands below fetch them again (`-base.owl` files move with each release, so check the digest).
+repository; the commands below fetch the same files again from versioned HTTPS URLs and check their digests (the
+unversioned PURLs, such as `obo/cl/cl-base.owl`, move with each release). GO's archive has no directory for the
+2026-07-26 version: the `2026-08-05` release directory serves the `go.owl` whose version IRI is 2026-07-26.
 
 | file | version IRI release | bytes | SHA-256 |
 |---|---|---:|---|
@@ -18,10 +20,23 @@ repository; the commands below fetch them again (`-base.owl` files move with eac
 | `pato-base.owl` | 2026-10-01 | 3,178,797 | `bff51a75e9be788a955a0a88c1b9a6930f23dfb3c71bbf68193d3fb69ae8535e` |
 
 ```sh
-for o in cl envo hp pato; do curl -fsSL -o $o-base.owl http://purl.obolibrary.org/obo/$o/$o-base.owl; done
-curl -fsSL -o go.owl http://purl.obolibrary.org/obo/go.owl
-shasum -a 256 *.owl
+curl -fsSL -o cl-base.owl https://purl.obolibrary.org/obo/cl/releases/2026-11-13/cl-base.owl
+curl -fsSL -o envo-base.owl https://purl.obolibrary.org/obo/envo/releases/2026-10-23/envo-base.owl
+curl -fsSL -o hp-base.owl https://purl.obolibrary.org/obo/hp/releases/2026-09-01/hp-base.owl
+curl -fsSL -o pato-base.owl https://purl.obolibrary.org/obo/pato/releases/2026-10-01/pato-base.owl
+curl -fsSL -o go.owl https://release.geneontology.org/2026-08-05/ontology/go.owl
+cat > SHA256SUMS <<'SUMS'
+bd8254a7c1728141844eb4265b1b335f257d33676e0392086f43c1ef0015fccc  cl-base.owl
+9c9e73faf92eea1dcf545aac2ad5461378553598d01f78a9093f2e375a00ecb1  envo-base.owl
+653ce47cd7b02304e67eb67c54d3be02ec5b0ba5e00eb7384dfa0da00f9682ec  go.owl
+42c7e775d590837d838701d264740c79c8f343fd67ef0f5a68d6569965445558  hp-base.owl
+bff51a75e9be788a955a0a88c1b9a6930f23dfb3c71bbf68193d3fb69ae8535e  pato-base.owl
+SUMS
+shasum -a 256 -c SHA256SUMS  # fails, and the files must not be used, if any digest differs
 ```
+
+The versioned URLs redirect to the projects' release assets (GitHub release files or tagged sources, GO's release
+archive); the digest, not the URL, is what identifies the input.
 
 MONDO and OBI, in the earlier survey, were not re-run: MONDO had no unknown prefix and OBI no xref.
 
@@ -98,7 +113,11 @@ terms in its message.
 14 of the 124 prefixes, always with the rule lower: GO's `GOC` 57,150 against 111,344, ENVO's `USGS` 186 against 543
 and `ADL` 191 against 382. The survey counts each XML occurrence, and the same value written on several axioms of one
 term, or on a term the ontology does not own, is one pair or none in the graph; which of the two explains each
-difference was not broken down. The survey's figure is an upper bound on the rule's, not an estimate of it.
+difference was not broken down. **On these five files** the survey's figure is above the rule's; it is not an
+upper bound in general. A value on an `owl:Axiom` with two `owl:annotatedSource` terms is one XML occurrence and two
+(term, value) pairs for the rule (as for OBO015 and OBO016): on a three-class RDF/XML file holding one such axiom, the
+survey counts 1 unknown value and OBO017 reports "2 database cross-references on 2 terms". OWL 2 maps an annotated
+axiom to one source, so the case is malformed, but the rule reads it as written.
 
 ## What this says
 
@@ -134,11 +153,33 @@ the engine's time to the rule (`rules_ms`); the load time includes parsing. Each
 - **The rule's own time is seconds** (3 to 17 s here, per prefix or per value alike), against 24 to 143 s of loading.
   The spread between two identical runs (39 s and 211 s wall for OBO016) is larger than any difference between the
   rules, so this table bounds the rule's time; it does not rank the two variants.
-- **Peak memory is the parse's.** It moved by up to 0.9 GB between two identical runs, more than between the variants,
-  so no peak of the rule's own is measurable this way. The earlier 5.1 GB against 3.4 GB was one run each and did not
-  show one either.
+- **Peak memory is not attributed.** It moved by up to 0.9 GB between two identical runs, more than between the
+  variants, so these runs neither attribute the peak to parsing nor to a rule: the attribution is inconclusive. The
+  earlier 5.1 GB against 3.4 GB was one run each and did not show one either.
 - **Markdown is capped**, at about 7 to 12 KB here whatever the number of findings; the earlier claim that it was at
   least as large as JSON was wrong.
+
+## A malformed axiom with many sources (synthetic, not the corpus)
+
+Separate from the measurements above, and from another process: one `owl:Axiom` with *n* `owl:annotatedSource`
+classes and *n* unknown-prefix values (3*n* + 2 triples) is *n*² (term, value) pairs. Before this was bounded, OBO017
+stored each pair and sorted them all for three examples: at *n* = 1,200 (3,602 triples, 1.44 million pairs) the
+rule took 2.2 s of thread CPU and the process peaked at 371 MB RSS (the reviewer measured 2.62 s and 392 MB). It now
+keeps each holder's terms and each value's holders, both bounded by the triples, and counts the pairs: the same graph
+takes 0.02 s and peaks at 51 MB; *n* = 5,000 (25 million pairs) 0.11 s and 75 MB. `tests/test_xref_prefixes.py` pins
+the count and examples at *n* = 1,000 and a traced peak under 20 MB. OBO015 and OBO016 still emit one finding per
+pair on such an axiom (90,000 OBO015 findings from 902 triples at *n* = 300); that is their contract, older than
+OBO017 (issue draft `obo-xref-multi-source-axiom-fan-out`).
+
+## Report volume: what is bounded and what is not
+
+One finding per prefix bounds OBO017 by the distinct unknown prefixes as written, not by the values: 2 to 64 on the
+five files. Nothing caps that number. A one-term file with 25,001 values under one unknown prefix gives one OBO017
+result; with 25,001 distinct unknown prefixes it gives 25,001 results and exits 0, over GitHub's 25,000 per SARIF run
+even with OBO017 alone. `--profile obo` and `--select OBO` select OBO017, so users of those selections get it with this
+release; `--ignore OBO017` (or `ignored_rules` in the `--config` policy) removes it and skips its collection. A run-wide result budget is not OBO017's to
+set: the default selection alone already crosses the limit on large inputs (issue draft
+`sarif-run-over-github-result-limit`).
 
 ## Decisions taken and open
 
