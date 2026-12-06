@@ -244,7 +244,11 @@ def execute(
     by_module: dict[str, list[str]] = {}
     for s in graph_specs:
         by_module.setdefault(s.module, []).append(s.rule_id)
-    failures = _run_modules(ctx, set(by_module), timer, by_module)
+    ctx.selected = frozenset(s.rule_id for s in graph_specs)
+    try:
+        failures = _run_modules(ctx, set(by_module), timer, by_module)
+    finally:
+        ctx.selected = None
     accepted = {s.rule_id for s in graph_specs if s.module not in failures}
     for spec in graph_specs:
         failure = failures.get(spec.module)

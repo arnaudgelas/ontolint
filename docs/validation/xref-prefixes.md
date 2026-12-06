@@ -13,6 +13,8 @@ a URL (OBO016), not a `PREFIX:local` CURIE (OBO015), a prefix the embedded list 
 (OBO017). Everything else is a known prefix. The ontologies are the current releases fetched from `purl.obolibrary.org`
 on 2026-11-29; the version column is the release. Numbers move with each release. A file that is not well-formed or not UTF-8 stops the script with an error.
 
+**The survey approximates the rules.** It counts XML occurrences of `hasDbXref`; the rules count terms and axiom annotations per value after RDF graph de-duplication and ownership. An `rdf:resource` xref counts as a URL and a literal is read with its whitespace, as the rules do (an earlier version of the script stripped it and skipped `rdf:resource`, so it disagreed with OBO015 and OBO016 on such values). Agreement of the rule with the survey on the six corpus files was not measured; the rule's own boundaries are tested in `tests/rule_cases/obo.py`.
+
 **Provenance of the figures below.** They were produced on 2026-11-29 by an earlier version of the script that read
 each file whole and matched `hasDbXref` elements with a regular expression, replacing undecodable bytes. They were not
 regenerated with the parser version (the corpus is not kept in the repository). The two methods should agree on
@@ -24,9 +26,11 @@ uv run python scripts/xref_prefix_survey.py cl-base.owl envo-base.owl go-base.ow
 
 ## The two candidate registries
 
+The list reads only keys, `synonyms` and `preferred_prefix` (also under `obofoundry`) of the curated `bioregistry.json`; the pinned README (commit `c4b5e94b9d08…`) releases the manually curated data under CC0 1.0 and says aggregated data keep their original terms. Regenerating from that commit reproduces the committed list byte for byte apart from the header. Not verified: whether the `obofoundry` block of an entry was copied from the OBO Foundry registry (names only, a bare identifier).
+
 | | prefixes | licence | pinned |
 |---|---:|---|---|
-| Bioregistry `bioregistry.json` | 3,749 names (prefixes, synonyms, preferred prefixes) | MIT | commit `c4b5e94b9d08…`, 2026-11-28 |
+| Bioregistry `bioregistry.json` | 3,749 names (prefixes, synonyms, preferred prefixes) | CC0 1.0 for the manually curated data; MIT is its code | commit `c4b5e94b9d08…`, 2026-11-28 |
 | Gene Ontology `db-xrefs.yaml` | 250 databases | BSD-3-Clause | commit `4672076c7a53…`, 2026-11-11 |
 
 Unknown CURIE prefixes (values, case-insensitive) against each, same files:

@@ -190,6 +190,13 @@ class RuleContext:
         # The run's measurements compared with its quality baseline (``--quality-baseline``), set by the command line
         # before the rules run when the policy has a ``delta`` budget; ``None`` otherwise (METRIC014).
         self.quality_comparison: Comparison | None = None
+        # The graph rules this run was asked for (``engine.execute``, after ``--select``, ``--ignore`` and profiles);
+        # ``None`` when every rule of the module runs.  A costly rule asks :meth:`wants` before it collects.
+        self.selected: frozenset[str] | None = None
+
+    def wants(self, rule_id: str) -> bool:
+        """Whether ``rule_id`` is among the rules this run reports, so a rule costly to collect can be skipped."""
+        return self.selected is None or rule_id in self.selected
 
     def main_label_predicates(self, term: Node) -> tuple[URIRef, ...]:
         """The predicates of ``term``'s main labels, which the rules comparing labels read.
