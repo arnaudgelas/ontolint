@@ -11,9 +11,14 @@ so the ``OBO`` family is *opt-in*: see :data:`ontolint.profiles.OPT_IN_FAMILIES`
   synonym and preferred prefix of the Bioregistry entries at the commit its header names; no network is used).  One
   finding per prefix as written, not per value: its focus is the lexically first ontology IRI of the graph (else
   ``urn:ontolint:graph``), its subject the prefix, and its message counts the values (distinct term and value
-  pairs) and the terms and quotes the first three by term IRI, which are also its related terms.  The report grows
-  with the number of distinct unknown prefixes, not values (one finding per value gave 61,067 on a ``go.owl``), so
-  OBO017 adds tens of results, not tens of thousands, to the 25,000 GitHub accepts in a SARIF run.  A baseline
+  pairs) and the terms and quotes the first three by term IRI, which are also its related terms.  A value on an axiom
+  annotation counts once per ``owl:annotatedSource``, as OBO015 and OBO016 report it once per source, so a malformed
+  axiom with many sources and many values counts their product; the pairs are counted, not stored, and the memory
+  is bounded by the graph.  The report grows with the number of distinct unknown prefixes, not values (one finding
+  per value gave 61,067 on a ``go.owl``; per prefix, 2 to 64 on the five releases measured), but it has no cap: a
+  graph with 25,001 distinct unknown prefixes gets 25,001 results, over the 25,000 GitHub accepts in a SARIF run,
+  and ``--ignore OBO017`` (or ``ignored_rules`` in the ``--config`` policy) is then the switch.  ``--profile obo`` and
+  ``--select OBO`` select it, so existing OBO runs report it from this release on.  A baseline
   entry is the prefix: a new value with a prefix already reported changes the counts, not the identity, and is not
   reported apart; a new prefix is a new finding.  Info and opt-in with the family: the list says which databases a
   registry knows, not which are correct.  An ontology's own prefixes and non-database sources (``GOC`` for a
@@ -67,6 +72,7 @@ Specifications:
 
 from __future__ import annotations
 
+import heapq
 import re
 from collections import defaultdict
 from collections.abc import Iterable
@@ -611,10 +617,16 @@ def _unknown_prefix(ctx: RuleContext, terms: list[URIRef]) -> None:
 
     The finding's identity is the rule, the ontology and the prefix as written: a new value with a prefix already
     reported, or another term carrying it, changes the counts and examples of the message, not the baseline entry.
+
+    The counts are those of the distinct (term, value) pairs, a value on an axiom annotation counting once per
+    ``owl:annotatedSource`` as in OBO015 and OBO016, but the pairs are not stored: what is kept is each holder's
+    terms and each value's holders, both bounded by the graph's triples.  A malformed ``owl:Axiom`` with many sources
+    and many values (the product is quadratic in its triples) is counted, not expanded, and quoted by its first terms.
     """
     in_scope = frozenset(terms)
     known = _known_prefixes()
-    uses: dict[str, set[tuple[str, str]]] = defaultdict(set)  # prefix as written -> {(term, value)}
+    foci: dict[Node, tuple[str, ...]] = {}  # holder -> its in-scope terms, sorted; computed once per holder
+    holders: dict[str, dict[str, set[Node]]] = defaultdict(lambda: defaultdict(set))  # prefix -> value -> holders
     for holder, value in ctx.g.subject_objects(OIO_DB_XREF):
         text = str(value)
         if not isinstance(value, Literal) or not XREF_PATTERN.fullmatch(text) or URL_SHAPED.match(text):
@@ -622,27 +634,55 @@ def _unknown_prefix(ctx: RuleContext, terms: list[URIRef]) -> None:
         prefix = text.partition(":")[0]
         if prefix.casefold() in known:
             continue
-        for focus in _xref_foci(holder, in_scope, ctx):
-            uses[prefix].add((str(focus), text))
-    if not uses:
+        if holder not in foci:
+            foci[holder] = tuple(str(term) for term in _xref_foci(holder, in_scope, ctx))
+        if foci[holder]:
+            holders[prefix][text].add(holder)
+    if not holders:
         return
     ontology = min(ctx.ontologies, key=str) if ctx.ontologies else XREF_FOCUS_FALLBACK
-    for prefix, pairs in sorted(uses.items()):
-        ordered = sorted(pairs)
-        on_terms = len({term for term, _ in ordered})
-        examples = ordered[:XREF_EXAMPLES]  # (term, value) pairs, not a value: clip quotes each value
+    for prefix, by_value in sorted(holders.items()):
+        pairs, examples = _xref_pairs(by_value, foci)
+        on_terms = len({term for holder in set().union(*by_value.values()) for term in foci[holder]})
         shown = ", ".join(f"{_quote(text)} on <{term}>" for term, text in examples)
-        more = f" and {len(ordered) - XREF_EXAMPLES:,} more" if len(ordered) > XREF_EXAMPLES else ""
+        more = f" and {pairs - len(examples):,} more" if pairs > len(examples) else ""
         ctx.add(
             "OBO017",
             ontology,
             f"The prefix {_quote(prefix)}, which the embedded Bioregistry list does not contain, is used by "
-            f"{_count(len(ordered), 'database cross-reference')} (oboInOwl:hasDbXref) on {_count(on_terms, 'term')}: "
+            f"{_count(pairs, 'database cross-reference')} (oboInOwl:hasDbXref) on {_count(on_terms, 'term')}: "
             f"{shown}{more}.",
             confidence="heuristic",
             related=[URIRef(term) for term, _ in examples],
             subject=(OIO_DB_XREF, prefix),
         )
+
+
+def _xref_pairs(
+    by_value: dict[str, set[Node]],
+    foci: dict[Node, tuple[str, ...]],
+) -> tuple[int, list[tuple[str, str]]]:
+    """The number of distinct (term, value) pairs and the first ``XREF_EXAMPLES`` of them, without listing them all.
+
+    A value on one holder has that holder's terms, already distinct; a value on several (a term and an axiom
+    annotation of it) has their union, computed once per set of holders and kept as a count and its first terms.
+    """
+    seen: dict[frozenset[Node], tuple[int, tuple[str, ...]]] = {}
+    pairs = 0
+    candidates: list[tuple[str, str]] = []
+    for text, on in by_value.items():
+        if len(on) == 1:
+            sources = foci[next(iter(on))]  # a sorted tuple of term IRIs: the slice keeps items, not characters
+            count, first = len(sources), sources[:XREF_EXAMPLES]
+        else:
+            key = frozenset(on)
+            if key not in seen:
+                union = {term for holder in on for term in foci[holder]}
+                seen[key] = (len(union), tuple(heapq.nsmallest(XREF_EXAMPLES, union)))
+            count, first = seen[key]
+        pairs += count
+        candidates.extend((term, text) for term in first)
+    return pairs, heapq.nsmallest(XREF_EXAMPLES, candidates)
 
 
 def _count(number: int, noun: str) -> str:
