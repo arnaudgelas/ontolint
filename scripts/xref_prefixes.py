@@ -1,7 +1,7 @@
 """Write ``src/ontolint/data/xref_prefixes.txt``, the database prefixes OBO017 knows, from a Bioregistry export.
 
 The list is the lower-cased union of every prefix, synonym and preferred prefix (the OBO Foundry's too) of the
-entries in Bioregistry's ``bioregistry.json`` (MIT licence), one per line, sorted, under a header that names the
+entries in Bioregistry's ``bioregistry.json`` (the manually curated file, CC0 1.0 per the README; its code is MIT), one per line, sorted, under a header that names the
 source commit.  A name with whitespace or a colon (a database's title filed as a synonym) can never be the prefix of
 a cross-reference and is left out.  The list is committed, so a run needs no network; this script renews it::
 
@@ -19,7 +19,7 @@ from pathlib import Path
 
 TARGET = Path(__file__).resolve().parent.parent / "src" / "ontolint" / "data" / "xref_prefixes.txt"
 USABLE = re.compile(r"[^\s:]+")  # a prefix has neither whitespace nor a colon
-SOURCE = "https://github.com/biopragmatics/bioregistry (src/bioregistry/data/bioregistry.json, MIT)"
+SOURCE = "https://github.com/biopragmatics/bioregistry (src/bioregistry/data/bioregistry.json, curated data: CC0 1.0)"
 
 
 def prefixes(registry: dict[str, dict[str, object]]) -> list[str]:

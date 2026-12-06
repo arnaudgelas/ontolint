@@ -2,7 +2,10 @@
 
 Reads each RDF/XML file incrementally with a namespace-aware pull parser (OBO ontologies in ``-base.owl`` form run to
 hundreds of MB, too large to parse into a graph for a count), keeping only the element being read in memory, and applies
-OBO015's grammar, OBO016's URL shape and OBO017's list as the rules do.  A file that is not well-formed XML or not valid
+OBO015's grammar, OBO016's URL shape and OBO017's list to each value.  It is an approximation of the rules, not their
+output: it counts XML occurrences, where the rules apply graph ownership, the mapping of axiom annotations to their
+sources and RDF graph de-duplication.  A literal is read as written (lexical whitespace kept), and an
+``rdf:resource`` cross-reference is a URL (OBO016), as in the graph.  A file that is not well-formed XML or not valid
 UTF-8 stops the survey with an error; nothing is replaced or skipped.  Usage::
 
     uv run python scripts/xref_prefix_survey.py cl-base.owl go-base.owl ...
@@ -62,9 +65,9 @@ def survey(path: Path, known: frozenset[str]) -> Survey:
         if element.tag == VERSION_IRI and not result.version:
             result.version = element.get(RESOURCE, "")
         elif element.tag == XREF:
-            value = (element.text or "").strip()
+            value = element.text or ""
             result.values += 1
-            if URL.match(value):
+            if element.get(RESOURCE) is not None or URL.match(value):
                 result.urls += 1
             elif not CURIE.fullmatch(value):
                 result.malformed += 1

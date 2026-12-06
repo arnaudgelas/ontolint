@@ -3,6 +3,8 @@ Copyright 2026 Arnaud Gelas
 
 This product is licensed under the Apache License, Version 2.0; see LICENSE.
 
-src/ontolint/data/xref_prefixes.txt lists database prefixes taken from Bioregistry
-(https://github.com/biopragmatics/bioregistry), MIT licence, Copyright (c) the Bioregistry
-contributors; the commit is named in the file header.
+src/ontolint/data/xref_prefixes.txt lists database prefixes (bare names) read from the manually curated
+src/bioregistry/data/bioregistry.json of Bioregistry (https://github.com/biopragmatics/bioregistry), which its README
+releases under CC0 1.0 Universal; the commit is named in the file header.  Data Bioregistry aggregates from
+other registries keeps its original terms and is not read.  Bioregistry's MIT licence covers its code, which is not
+copied here.

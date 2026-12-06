@@ -1,5 +1,5 @@
 # Database prefixes of OBO017: the names in Bioregistry, lower-cased, one per line.
-# Source: https://github.com/biopragmatics/bioregistry (src/bioregistry/data/bioregistry.json, MIT)
+# Source: https://github.com/biopragmatics/bioregistry (src/bioregistry/data/bioregistry.json, curated data: CC0 1.0)
 # Commit: c4b5e94b9d081495b785a3ee6793461b4085579f (2026-11-28)
 # Entries: 3749
 # Written by scripts/xref_prefixes.py; do not edit by hand.

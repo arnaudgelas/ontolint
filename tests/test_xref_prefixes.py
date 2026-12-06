@@ -35,7 +35,7 @@ def test_the_list_names_its_source_and_is_sorted_lower_case_and_unique() -> None
     names = [line for line in lines if not line.startswith("#")]
 
     assert re.search(r"^# Commit: [0-9a-f]{40} \(\d{4}-\d{2}-\d{2}\)$", "\n".join(header), re.MULTILINE)
-    assert "biopragmatics/bioregistry" in "\n".join(header) and "MIT" in "\n".join(header)
+    assert "biopragmatics/bioregistry" in "\n".join(header) and "CC0" in "\n".join(header) and "MIT" not in "\n".join(header)
     assert f"# Entries: {len(names)}" in header
     assert names == sorted(set(names))
     assert all(name == name.lower() and name.strip() == name and ":" not in name and name for name in names)
@@ -111,6 +111,23 @@ def test_the_survey_counts_each_xref_under_the_one_rule_that_would_speak_about_i
     assert result.version.endswith("/x/releases/2026-01-02/x.owl")
 
 
+def test_the_survey_reads_a_resource_xref_as_a_url_and_keeps_lexical_whitespace(
+    survey_module: ModuleType, tmp_path: Path
+) -> None:
+    owl = tmp_path / "ws.owl"
+    owl.write_text(
+        '<rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"'
+        ' xmlns:oboInOwl="http://www.geneontology.org/formats/oboInOwl#">'
+        '<oboInOwl:hasDbXref rdf:resource="https://example.org/1"/>'
+        "<oboInOwl:hasDbXref> NOSUCHDB:2 </oboInOwl:hasDbXref></rdf:RDF>",
+        encoding="utf-8",
+    )
+
+    result = survey_module.survey(owl, survey_module.known_prefixes())
+
+    assert (result.values, result.urls, result.malformed, result.unknown_total) == (2, 1, 1, 0)  # OBO016, OBO015
+
+
 def test_the_survey_is_namespace_aware_and_fails_on_input_it_cannot_read(
     survey_module: ModuleType, tmp_path: Path
 ) -> None:
@@ -135,3 +152,45 @@ def test_the_survey_is_namespace_aware_and_fails_on_input_it_cannot_read(
     truncated.write_text(head + "<a:hasDbXref>PMID:1</a:hasDbXref>", encoding="utf-8")
     with pytest.raises(ET.ParseError):
         survey_module.survey(truncated, known)
+
+
+def _graph_with_unknown_xref():  # noqa: ANN202 -- a test helper
+    from rdflib import Graph
+
+    return Graph().parse(
+        data=(
+            "@prefix ex: <http://example.org/> . @prefix owl: <http://www.w3.org/2002/07/owl#> . "
+            "@prefix oio: <http://www.geneontology.org/formats/oboInOwl#> . "
+            'ex:A a owl:Class ; oio:hasDbXref "NOSUCHDB:1" .'
+        ),
+        format="turtle",
+    )
+
+
+def test_obo017_collects_only_when_it_is_selected(monkeypatch: pytest.MonkeyPatch) -> None:
+    """An OBO015-only run, or one that ignores OBO017, neither loads the list nor builds an OBO017 finding."""
+    from ontolint import engine
+    from ontolint.policy import Policy
+    from ontolint.rules import obo
+
+    loaded: list[str] = []
+    real = obo._known_prefixes
+    monkeypatch.setattr(obo, "_known_prefixes", lambda: loaded.append("loaded") or real())
+    monkeypatch.setitem(engine.FAMILY_RUNNERS, "obo", obo.run)
+
+    def lint(selectors: list[str]) -> tuple[list[str], list[str]]:
+        graph = _graph_with_unknown_xref()
+        ctx = engine.build_context(graph, None, Policy())
+        result = engine.execute(ctx, selectors)
+        return [f.rule for f in result.findings], [f.rule for f in ctx.findings if f.rule == "OBO017"]
+
+    rules, built = lint(["OBO015"])
+    assert (rules, built, loaded) == ([], [], [])  # nothing for OBO017 was collected, let alone reported
+
+    rules, built = lint(["OBO017"])
+    assert rules == ["OBO017"] and len(built) == 1 and loaded == ["loaded"]
+
+    obo_ids = [s.rule_id for s in obo.SPECS if s.rule_id != "OBO017"]
+    loaded.clear()
+    rules, built = lint(obo_ids)  # the OBO family with OBO017 ignored
+    assert "OBO017" not in rules and built == [] and loaded == []

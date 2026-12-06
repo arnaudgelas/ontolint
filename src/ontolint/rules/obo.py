@@ -641,4 +641,5 @@ def run(ctx: RuleContext) -> None:
     _multiple_definitions(ctx, terms)
     _xref_syntax(ctx, terms)
     _url_xref(ctx, terms)
-    _unknown_prefix(ctx, terms)
+    if ctx.wants("OBO017"):  # loads the registry list and sorts every xref: only when the rule is selected
+        _unknown_prefix(ctx, terms)
