@@ -14,6 +14,14 @@ A registered process is one that loaded ``hang_dump/sitecustomize.py`` with this
 lock on ``<pid>.dump`` for as long as it lives (the lock is not inherited by a fork and is dropped by an exec), so the
 supervisor can tell it from an unrelated process that later got the same pid.  This reaches the test commands that
 pytest-gremlins starts in sessions of their own, which a process-group filter misses, and nothing else is signalled.
+Only a lock held by another process counts as a registration; any other error of the probe counts as none.
+
+The check and the signal are two steps.  On Linux the supervisor opens a pidfd before the check and signals through
+it, so a registered process that exits after the check is not replaced by its pid's next owner: the signal then fails.
+What remains: a registered process that execs another program between the check and the signal gets the signal (it is
+still a process the command started), and a group led by a registered process is signalled by its number, which the
+kernel does not hand out again while any member lives; a group seen empty is dropped at once.  On macOS, where there is
+no pidfd, the window between the check and ``kill`` stays open; the job runs on Linux.
 
 The log comes first: the console gets the output through a bounded queue on a thread of its own, so a console that
 stops reading or closes can drop console output but can neither stall the log, nor the timer, nor the teardown.  When
@@ -28,6 +36,7 @@ Usage: ``mutation_watchdog.py LOG IDLE_SECONDS -- COMMAND...`` (``0`` for the de
 from __future__ import annotations
 
 import contextlib
+import errno
 import fcntl
 import os
 import queue
@@ -41,7 +50,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, BinaryIO
 
 if TYPE_CHECKING:
-    from collections.abc import Callable
+    from collections.abc import Callable, Iterator
 
 IDLE_SECONDS = 25 * 60
 POLL_SECONDS = 30
@@ -65,8 +74,8 @@ def holds_registration(path: Path) -> bool:
         return False
     try:
         fcntl.lockf(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
-    except OSError:
-        return True  # held by the registered process
+    except OSError as error:
+        return error.errno in {errno.EACCES, errno.EAGAIN}  # held by the registered process; anything else is not proof
     else:
         fcntl.lockf(fd, fcntl.LOCK_UN)
         return False
@@ -74,16 +83,54 @@ def holds_registration(path: Path) -> bool:
         os.close(fd)
 
 
+def _dump_files(dump_dir: Path) -> list[Path]:
+    return [path for path in sorted(dump_dir.glob("*.dump")) if path.stem.isdigit()]
+
+
 def registered(dump_dir: Path) -> list[int]:
     """The live processes that registered a dump file: the only ones that SIGUSR1 does not kill."""
-    return [
-        int(path.stem) for path in sorted(dump_dir.glob("*.dump")) if path.stem.isdigit() and holds_registration(path)
-    ]
+    return [int(path.stem) for path in _dump_files(dump_dir) if holds_registration(path)]
 
 
-def _owned_groups(dump_dir: Path, group: int) -> set[int]:
-    """The command's group and the groups led by a registered process, such as a gremlins test command."""
-    groups = {group}
+def signal_registered(dump_dir: Path, sig: int) -> list[int]:
+    """Send ``sig`` to each registered process; return the pids it was sent to."""
+    sent = []
+    for path in _dump_files(dump_dir):
+        pid = int(path.stem)
+        with contextlib.suppress(OSError), _pidfd(pid) as pidfd:
+            if not holds_registration(path):
+                continue
+            if sys.platform == "linux" and pidfd is not None:
+                # the process that held the pid when the pidfd was opened, and no later owner of the pid
+                signal.pidfd_send_signal(pidfd, sig)
+            else:
+                os.kill(pid, sig)
+            sent.append(pid)
+    return sent
+
+
+@contextlib.contextmanager
+def _pidfd(pid: int) -> Iterator[int | None]:
+    """A pidfd for ``pid`` where the platform has one (Linux), else ``None``."""
+    if sys.platform != "linux":
+        yield None
+        return
+    try:
+        fd = os.pidfd_open(pid)
+    except OSError as error:
+        if error.errno != errno.ENOSYS:  # gone: nothing to signal
+            raise
+        yield None  # a kernel older than 5.3
+        return
+    try:
+        yield fd
+    finally:
+        os.close(fd)
+
+
+def _led_groups(dump_dir: Path) -> set[int]:
+    """The groups led by a registered process, such as a gremlins test command."""
+    groups = set()
     for pid in registered(dump_dir):
         with contextlib.suppress(OSError):
             if os.getpgid(pid) == pid:
@@ -101,19 +148,18 @@ def _group_alive(group: int) -> bool:
 
 def end_owned(dump_dir: Path, group: int, grace: float, reap: Callable[[], object] = lambda: None) -> None:
     """SIGTERM what the command owns, then SIGKILL whatever is left after ``grace`` seconds."""
-    groups = _owned_groups(dump_dir, group)
+    groups = {group}  # dropped once seen empty, never added again: its number may then belong to someone else
     for sig in (signal.SIGTERM, signal.SIGKILL):
-        groups |= _owned_groups(dump_dir, group)
+        groups |= _led_groups(dump_dir)
         for target in groups:
             with contextlib.suppress(OSError):
                 os.killpg(target, sig)
-        for pid in registered(dump_dir):
-            with contextlib.suppress(OSError):
-                os.kill(pid, sig)
+        signal_registered(dump_dir, sig)
         deadline = time.monotonic() + (grace if sig == signal.SIGTERM else 2)
         while time.monotonic() < deadline:
             reap()  # the leader stays a zombie, and so a member of the group, until it is waited for
-            if not any(_group_alive(g) for g in groups) and not registered(dump_dir):
+            groups = {g for g in groups if _group_alive(g)}
+            if not groups and not registered(dump_dir):
                 return
             time.sleep(0.05)
 
@@ -201,9 +247,7 @@ class _Copier(threading.Thread):
 def _dump_stacks(output: _Output, dump_dir: Path, idle_seconds: float, dump_wait: float) -> None:
     pids = registered(dump_dir)
     output.write(f"::error::no output for {idle_seconds / 60:g} minutes; dumping {len(pids)} processes\n".encode())
-    for pid in pids:
-        with contextlib.suppress(OSError):
-            os.kill(pid, signal.SIGUSR1)
+    signal_registered(dump_dir, signal.SIGUSR1)
     time.sleep(dump_wait)
     for path in sorted(dump_dir.glob("*.dump")):
         text = path.read_text(encoding="utf-8", errors="replace")
