@@ -124,7 +124,7 @@ def _dump_stacks(copier: _Copier, dump_dir: Path, group: int, idle_seconds: floa
             copier.emit(f"--- stacks of process {path.stem} ---\n{text}".encode())
 
 
-def supervise(
+def supervise(  # noqa: PLR0913
     log: Path,
     command: list[str],
     idle_seconds: float,
