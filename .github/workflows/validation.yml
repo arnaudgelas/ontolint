@@ -147,8 +147,8 @@ jobs:
             targets=(--gremlin-targets="$MUTATION_PATHS")
           fi
           # Four runs hung after their last mutant (#357).  The supervisor copies the output to mutation.log, and
-          # after 25 silent minutes dumps the stacks of the processes that loaded hang_dump, ends the command's whole
-          # process group and exits with 124, which the policy step reports whatever the mode.
+          # after 25 silent minutes dumps the stacks of the processes that loaded hang_dump (gremlins' test commands
+          # included), ends what the command owns and exits with 124, which the policy step reports whatever the mode.
           python3 .github/scripts/mutation_watchdog.py mutation.log 0 -- \
             uv run pytest -p no:randomly -m 'not slow' --gremlins --no-cov \
             --gremlin-parallel --gremlin-cache --gremlin-report=console,json,html --gremlin-max-pardons-pct=5 \

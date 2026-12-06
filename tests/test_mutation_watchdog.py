@@ -1,4 +1,4 @@
-"""The supervisor that dumps and ends a hung mutation job signals its own process group and no other (#357)."""
+"""The supervisor that dumps and ends a hung mutation job signals what the command owns and nothing else (#357)."""
 
 from __future__ import annotations
 
@@ -132,9 +132,104 @@ def test_a_process_outside_the_group_is_not_signalled(tmp_path: Path) -> None:
         bystander.wait()
 
 
-def test_registered_ignores_files_of_processes_outside_the_group(tmp_path: Path) -> None:
-    (tmp_path / f"{os.getpid()}.dump").write_text("", encoding="utf-8")
-    (tmp_path / "notapid.dump").write_text("", encoding="utf-8")
-    (tmp_path / "99999999.dump").write_text("", encoding="utf-8")
-    assert watchdog.registered(tmp_path, os.getpgid(0)) == [os.getpid()]
-    assert watchdog.registered(tmp_path, os.getpgid(0) + 1) == []
+def test_only_a_live_process_that_holds_its_lock_is_registered(tmp_path: Path) -> None:
+    env = {**os.environ, "PYTHONPATH": str(SCRIPTS / "hang_dump"), "HANG_DUMP_DIR": str(tmp_path)}
+    live = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(600)"], env=env)  # noqa: S603
+    try:
+        deadline = time.monotonic() + BUDGET
+        while live.pid not in watchdog.registered(tmp_path) and time.monotonic() < deadline:
+            time.sleep(0.05)
+        (tmp_path / f"{os.getpid()}.dump").write_text("", encoding="utf-8")  # alive, but never took the lock
+        (tmp_path / "notapid.dump").write_text("", encoding="utf-8")
+        assert watchdog.registered(tmp_path) == [live.pid]
+    finally:
+        live.kill()
+        live.wait()
+    assert watchdog.registered(tmp_path) == []  # the lock went with the process; its pid may be reused
+
+
+def test_a_process_that_execs_into_another_program_is_no_longer_registered(tmp_path: Path) -> None:
+    env = {**os.environ, "PYTHONPATH": str(SCRIPTS / "hang_dump"), "HANG_DUMP_DIR": str(tmp_path)}
+    code = "import os, time; time.sleep(0.5); os.execv('/bin/sleep', ['sleep', '600'])"
+    proc = subprocess.Popen([sys.executable, "-c", code], env=env)  # noqa: S603
+    try:
+        time.sleep(0.2)
+        deadline = time.monotonic() + BUDGET
+        while watchdog.registered(tmp_path) and time.monotonic() < deadline:
+            time.sleep(0.05)
+        assert watchdog.registered(tmp_path) == []  # SIGUSR1 would kill sleep, so it must not be sent
+        assert proc.poll() is None
+    finally:
+        proc.kill()
+        proc.wait()
+
+
+def test_a_hung_worker_started_by_gremlins_in_its_own_session_is_dumped_and_ended(tmp_path: Path) -> None:
+    """The real launcher of pytest-gremlins: its test commands run in sessions of their own (review of #360)."""
+    log, pidfile = tmp_path / "mutation.log", tmp_path / "worker.pid"
+    worker = textwrap.dedent(
+        f"""\
+        import os, threading
+        def stuck_in_the_gremlins_worker():
+            threading.Event().wait()
+        open({str(pidfile)!r}, "w").write(f"{{os.getpid()}} {{os.getsid(0)}}")
+        stuck_in_the_gremlins_worker()
+        """
+    )
+    code = textwrap.dedent(
+        f"""\
+        import os, sys
+        from pytest_gremlins.process_tree import run_bounded, sigterm_cleanup
+        print("Progress 1/1", flush=True)
+        with sigterm_cleanup():
+            run_bounded([sys.executable, "-c", {worker!r}], cwd=os.getcwd(), env=os.environ, timeout=600)
+        """
+    )
+    status = watchdog.supervise(log, [sys.executable, "-c", code], idle_seconds=2, **FAST)
+    assert status == watchdog.TIMED_OUT
+    worker_pid, worker_session = map(int, pidfile.read_text().split())
+    assert worker_session == worker_pid  # outside the supervised group, as gremlins starts its commands
+    text = log.read_text(encoding="utf-8")
+    assert f"--- stacks of process {worker_pid} ---" in text
+    assert "stuck_in_the_gremlins_worker" in text
+    assert _gone(worker_pid)
+
+
+def _supervise_with_console(tmp_path: Path, console_fd: int, code: str) -> tuple[int, float]:
+    started = time.monotonic()
+    status = watchdog.supervise(
+        tmp_path / "mutation.log", [sys.executable, "-c", code], idle_seconds=0.6, console_fd=console_fd, **FAST
+    )
+    return status, time.monotonic() - started
+
+
+LOUD = 262144
+LOUD_THEN_SILENT = f"import sys, time; sys.stdout.write('x' * {LOUD}); sys.stdout.flush(); time.sleep(600)"
+
+
+def test_a_console_that_stops_reading_neither_stalls_the_log_nor_the_teardown(tmp_path: Path) -> None:
+    read_end, write_end = os.pipe()  # nobody reads it: the console is stuck
+    try:
+        status, took = _supervise_with_console(tmp_path, write_end, LOUD_THEN_SILENT)
+    finally:
+        os.close(read_end)  # unblocks the console thread
+        os.close(write_end)
+    assert status == watchdog.TIMED_OUT
+    assert took < BUDGET
+    text = (tmp_path / "mutation.log").read_text(encoding="utf-8")
+    assert text.count("x") >= LOUD
+    assert "the command was ended after" in text
+
+
+def test_a_closed_console_does_not_stop_the_supervisor(tmp_path: Path) -> None:
+    read_end, write_end = os.pipe()
+    os.close(read_end)  # every write fails with EPIPE
+    try:
+        status, took = _supervise_with_console(tmp_path, write_end, LOUD_THEN_SILENT)
+    finally:
+        os.close(write_end)
+    assert status == watchdog.TIMED_OUT
+    assert took < BUDGET
+    text = (tmp_path / "mutation.log").read_text(encoding="utf-8")
+    assert text.count("x") >= LOUD
+    assert "the console missed" in text

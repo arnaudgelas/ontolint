@@ -26,11 +26,15 @@ there was no `gremlins.json`. The count of mutants only grows: raise the timeout
 cut again.
 
 Four runs printed their last `Progress N/N` and then hung until that limit (#357). `.github/scripts/mutation_watchdog.py`
-supervises pytest in a process group of its own and copies its output to `mutation.log`. After 25 minutes without any
-output (time since the last byte, so a quiet healthy phase shorter than that is safe) it sends SIGUSR1 to the processes
-that registered a dump file (`.github/scripts/hang_dump/sitecustomize.py`, put on `PYTHONPATH` for the command), appends
-their stacks to the log, ends the whole group (SIGTERM, then SIGKILL) and exits with 124. The policy step fails on 124
-in every mode, since an incomplete run is not a run below its advisory threshold; the reports are still uploaded. The
+supervises pytest in a process group of its own and copies its output to `mutation.log`, then to the console. After 25
+minutes without any output (time since the last byte, so a quiet healthy phase shorter than that is safe, and a hung
+worker whose siblings keep printing is not caught) it sends SIGUSR1 to the processes that registered a dump file
+(`.github/scripts/hang_dump/sitecustomize.py`, put on `PYTHONPATH` for the command, holds a lock on it for as long as the
+process lives), including the test commands that pytest-gremlins starts in sessions of their own. It appends their
+stacks to the log, ends the command's group, the registered processes and the groups they lead (SIGTERM, then SIGKILL)
+and exits with 124. A console that stops reading loses console output, never the log or the teardown. The policy step
+fails on 124 in every mode, since an incomplete run is not a run below its advisory threshold; the reports are still
+uploaded. The 180 minute budget stays as the outer bound. The
 cause is not fixed by this: read the stacks of the next hang.
 
 To measure a few modules, dispatch with `paths` (for example
