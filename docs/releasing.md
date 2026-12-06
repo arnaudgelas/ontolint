@@ -102,3 +102,12 @@ uv export --frozen --only-group release --no-emit-project --format requirements-
 The Action cannot pin the wheel it installs by hash: the hash does not exist when the tag's commit is made.
 It checks the wheel's PyPI attestation instead (see the README, "GitHub Action"), so the **Action** job above is
 also the first proof that the attestation of the release just published verifies from a fresh runner.
+
+## A change that makes the Action need a newer ontolint
+
+The Action installs the release named by `pyproject.toml`, and `uses: ./` in this repository's own workflows
+installs that same release from PyPI. A change to `action/entrypoint.py` that needs an option the published
+release lacks (the one-run Action needs `--also-write`, #190) fails every `uses: ./` run from its merge until
+the next release is on PyPI (#342). Merge such a change in the release flow, not before it: rebase it onto
+`main` after the release commit is prepared, and push it together with that commit, the release commit as the
+head of the push. After **Action** has passed at the new tag, close the issue with that run as the evidence.
