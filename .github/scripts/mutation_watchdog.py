@@ -2,25 +2,35 @@
 
 Four scheduled and dispatched runs printed ``Progress N/N`` and then nothing until the 180 minute limit cut them.  The
 reports were never written and the cause is not known.  This supervisor starts the command in a session of its own,
-copies its output to the console and to ``LOG`` (what ``tee`` did), and when the command has written nothing for
+copies its output to ``LOG`` and to the console (what ``tee`` did), and when the command has written nothing for
 ``IDLE_SECONDS`` it
 
-1. sends SIGUSR1 to the processes that registered a dump file (``hang_dump/sitecustomize.py``) and are still in the
-   command's process group, and appends the dumps to the log;
-2. sends SIGTERM to the whole group, then SIGKILL to what is left after ``GRACE_SECONDS``;
+1. sends SIGUSR1 to the registered processes and appends their dumps to the log;
+2. sends SIGTERM to the command's process group, to the registered processes and to the groups they lead, then
+   SIGKILL to what is left after ``GRACE_SECONDS``;
 3. exits with status 124 (what ``timeout`` uses), so the step can tell an incomplete run from a finished one.
 
-When the command exits by itself the group is cleaned the same way, and the output is drained for a bounded time, so
-a surviving writer can neither keep the step waiting nor hold the log open.  Only the command's own group is ever
-signalled.  ``IDLE_SECONDS`` is longer than any silence a healthy run showed: the coverage pre-scan prints nothing for
-up to 15 minutes.  The unit is time since the last byte of output, not log size.
+A registered process is one that loaded ``hang_dump/sitecustomize.py`` with this run's ``HANG_DUMP_DIR``: it holds a
+lock on ``<pid>.dump`` for as long as it lives (the lock is not inherited by a fork and is dropped by an exec), so the
+supervisor can tell it from an unrelated process that later got the same pid.  This reaches the test commands that
+pytest-gremlins starts in sessions of their own, which a process-group filter misses, and nothing else is signalled.
+
+The log comes first: the console gets the output through a bounded queue on a thread of its own, so a console that
+stops reading or closes can drop console output but can neither stall the log, nor the timer, nor the teardown.  When
+the command exits by itself the same teardown runs, and every wait (drain of the output, exit of the leader, console)
+is bounded, so a surviving writer cannot keep the step waiting.  ``IDLE_SECONDS`` is longer than any silence a healthy
+run showed: the coverage pre-scan prints nothing for up to 15 minutes.  The unit is time since the last byte of
+output, not log size.
 
 Usage: ``mutation_watchdog.py LOG IDLE_SECONDS -- COMMAND...`` (``0`` for the default idle time).
 """
 
 from __future__ import annotations
 
+import contextlib
+import fcntl
 import os
+import queue
 import signal
 import subprocess
 import sys
@@ -38,6 +48,7 @@ POLL_SECONDS = 30
 DUMP_WAIT_SECONDS = 15
 GRACE_SECONDS = 20
 DRAIN_SECONDS = 10
+CONSOLE_BACKLOG_BYTES = 8 * 1024 * 1024
 TIMED_OUT = 124
 HOOK_DIR = Path(__file__).parent / "hang_dump"
 
@@ -46,19 +57,38 @@ def is_idle(last_output: float, now: float, idle_seconds: float) -> bool:
     return now - last_output >= idle_seconds
 
 
-def registered(dump_dir: Path, group: int) -> list[int]:
-    """The live processes that wrote a dump file and are in ``group``: the only ones safe to send SIGUSR1."""
-    pids: list[int] = []
-    for path in sorted(dump_dir.glob("*.dump")):
-        if not path.stem.isdigit():
-            continue
-        pid = int(path.stem)
-        try:
-            if os.getpgid(pid) == group:
-                pids.append(pid)
-        except OSError:  # gone since it registered
-            continue
-    return pids
+def holds_registration(path: Path) -> bool:
+    """Whether the process that wrote ``path`` still holds its lock, so is alive and still runs the hook."""
+    try:
+        fd = os.open(path, os.O_RDWR)
+    except OSError:
+        return False
+    try:
+        fcntl.lockf(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except OSError:
+        return True  # held by the registered process
+    else:
+        fcntl.lockf(fd, fcntl.LOCK_UN)
+        return False
+    finally:
+        os.close(fd)
+
+
+def registered(dump_dir: Path) -> list[int]:
+    """The live processes that registered a dump file: the only ones that SIGUSR1 does not kill."""
+    return [
+        int(path.stem) for path in sorted(dump_dir.glob("*.dump")) if path.stem.isdigit() and holds_registration(path)
+    ]
+
+
+def _owned_groups(dump_dir: Path, group: int) -> set[int]:
+    """The command's group and the groups led by a registered process, such as a gremlins test command."""
+    groups = {group}
+    for pid in registered(dump_dir):
+        with contextlib.suppress(OSError):
+            if os.getpgid(pid) == pid:
+                groups.add(pid)
+    return groups
 
 
 def _group_alive(group: int) -> bool:
@@ -69,33 +99,92 @@ def _group_alive(group: int) -> bool:
     return True
 
 
-def end_group(group: int, grace: float, reap: Callable[[], object] = lambda: None) -> None:
-    """SIGTERM the group, then SIGKILL whatever is left after ``grace`` seconds."""
+def end_owned(dump_dir: Path, group: int, grace: float, reap: Callable[[], object] = lambda: None) -> None:
+    """SIGTERM what the command owns, then SIGKILL whatever is left after ``grace`` seconds."""
+    groups = _owned_groups(dump_dir, group)
     for sig in (signal.SIGTERM, signal.SIGKILL):
-        try:
-            os.killpg(group, sig)
-        except OSError:
-            return
+        groups |= _owned_groups(dump_dir, group)
+        for target in groups:
+            with contextlib.suppress(OSError):
+                os.killpg(target, sig)
+        for pid in registered(dump_dir):
+            with contextlib.suppress(OSError):
+                os.kill(pid, sig)
         deadline = time.monotonic() + (grace if sig == signal.SIGTERM else 2)
         while time.monotonic() < deadline:
             reap()  # the leader stays a zombie, and so a member of the group, until it is waited for
-            if not _group_alive(group):
+            if not any(_group_alive(g) for g in groups) and not registered(dump_dir):
                 return
             time.sleep(0.05)
 
 
-class _Copier(threading.Thread):
-    def __init__(self, source: int, sinks: list[BinaryIO]) -> None:
+class _Console(threading.Thread):
+    """Writes to the console from a queue of bounded size; drops what does not fit, and stops on an error."""
+
+    def __init__(self, fd: int, backlog: int) -> None:
         super().__init__(daemon=True)
-        self.source, self.sinks = source, sinks
-        self.last_output = time.monotonic()
+        self.fd, self.backlog = os.dup(fd), backlog  # its own: a stuck write can never land in a reused descriptor
+        self.queue: queue.SimpleQueue[bytes | None] = queue.SimpleQueue()
+        self.queued = self.dropped = 0
+        self.failed = False
         self.lock = threading.Lock()
 
-    def emit(self, data: bytes) -> None:
+    def offer(self, data: bytes) -> None:
         with self.lock:
-            for sink in self.sinks:
-                sink.write(data)
-                sink.flush()
+            if self.failed or self.queued + len(data) > self.backlog:
+                self.dropped += len(data)
+                return
+            self.queued += len(data)
+        self.queue.put(data)
+
+    def close(self, timeout: float) -> None:
+        self.queue.put(None)
+        self.join(timeout)
+
+    def run(self) -> None:
+        try:
+            self._write_all()
+        finally:
+            os.close(self.fd)
+
+    def _write_all(self) -> None:
+        while (data := self.queue.get()) is not None:
+            with self.lock:
+                self.queued -= len(data)
+            if self.failed:
+                continue
+            try:
+                view = memoryview(data)
+                while view:
+                    view = view[os.write(self.fd, view) :]
+            except OSError:
+                self.failed = True
+
+
+class _Output:
+    """The log, written at once, and the console, written when it can be."""
+
+    def __init__(self, log: BinaryIO, console: _Console) -> None:
+        self.log, self.console = log, console
+        self.lock = threading.Lock()
+        self.log_failed = False
+
+    def write(self, data: bytes) -> None:
+        with self.lock:
+            if not self.log_failed:
+                try:
+                    self.log.write(data)
+                    self.log.flush()
+                except (OSError, ValueError):  # a full disk, or a log closed under a writer that outlived the drain
+                    self.log_failed = True
+        self.console.offer(data)
+
+
+class _Copier(threading.Thread):
+    def __init__(self, source: int, output: _Output) -> None:
+        super().__init__(daemon=True)
+        self.source, self.output = source, output
+        self.last_output = time.monotonic()
 
     def run(self) -> None:
         while True:
@@ -106,22 +195,20 @@ class _Copier(threading.Thread):
             if not data:
                 return
             self.last_output = time.monotonic()
-            self.emit(data)
+            self.output.write(data)
 
 
-def _dump_stacks(copier: _Copier, dump_dir: Path, group: int, idle_seconds: float, dump_wait: float) -> None:
-    pids = registered(dump_dir, group)
-    copier.emit(f"::error::no output for {idle_seconds / 60:g} minutes; dumping {len(pids)} processes\n".encode())
+def _dump_stacks(output: _Output, dump_dir: Path, idle_seconds: float, dump_wait: float) -> None:
+    pids = registered(dump_dir)
+    output.write(f"::error::no output for {idle_seconds / 60:g} minutes; dumping {len(pids)} processes\n".encode())
     for pid in pids:
-        try:
+        with contextlib.suppress(OSError):
             os.kill(pid, signal.SIGUSR1)
-        except OSError:
-            continue
     time.sleep(dump_wait)
     for path in sorted(dump_dir.glob("*.dump")):
         text = path.read_text(encoding="utf-8", errors="replace")
         if text:
-            copier.emit(f"--- stacks of process {path.stem} ---\n{text}".encode())
+            output.write(f"--- stacks of process {path.stem} ---\n{text}".encode())
 
 
 def supervise(  # noqa: PLR0913
@@ -133,8 +220,12 @@ def supervise(  # noqa: PLR0913
     dump_wait: float = DUMP_WAIT_SECONDS,
     grace: float = GRACE_SECONDS,
     drain: float = DRAIN_SECONDS,
+    console_fd: int | None = None,
 ) -> int:
+    console = _Console(sys.stdout.fileno() if console_fd is None else console_fd, CONSOLE_BACKLOG_BYTES)
+    console.start()
     with tempfile.TemporaryDirectory(prefix="hang-dump-") as tmp, log.open("wb") as out:
+        output = _Output(out, console)
         dump_dir = Path(tmp)
         env = {**os.environ, "HANG_DUMP_DIR": str(dump_dir)}
         env["PYTHONPATH"] = os.pathsep.join(p for p in (str(HOOK_DIR), env.get("PYTHONPATH", "")) if p)
@@ -143,7 +234,7 @@ def supervise(  # noqa: PLR0913
         )
         assert proc.stdout is not None  # noqa: S101
         group = proc.pid  # a session leader: its group id is its pid
-        copier = _Copier(proc.stdout.fileno(), [sys.stdout.buffer, out])
+        copier = _Copier(proc.stdout.fileno(), output)
         copier.start()
         timed_out = False
         while True:
@@ -154,20 +245,30 @@ def supervise(  # noqa: PLR0913
                 if is_idle(copier.last_output, time.monotonic(), idle_seconds):
                     timed_out = True
                     break
-        if timed_out:
-            _dump_stacks(copier, dump_dir, group, idle_seconds, dump_wait)
-        end_group(group, grace, proc.poll)
-        proc.wait()
+        try:
+            if timed_out:
+                _dump_stacks(output, dump_dir, idle_seconds, dump_wait)
+        finally:  # no failure of the diagnosis may skip the teardown
+            end_owned(dump_dir, group, grace, proc.poll)
+        with contextlib.suppress(subprocess.TimeoutExpired):
+            proc.wait(timeout=grace)
         copier.join(drain)
-        if copier.is_alive():  # a writer outside the group still holds the pipe
-            copier.emit(b"::warning::output was not closed after the command ended\n")
+        if copier.is_alive():  # a writer outside what the command owns still holds the pipe
+            output.write(b"::warning::output was not closed after the command ended\n")
         else:
             proc.stdout.close()
+        if console.dropped or console.failed:
+            output.write(f"::warning::the console missed {console.dropped} bytes; the log has them\n".encode())
         status = proc.returncode
         if timed_out:
-            copier.emit(f"::error::the command was ended after {idle_seconds / 60:g} silent minutes\n".encode())
-            return TIMED_OUT
-        return status if status >= 0 else 128 - status
+            output.write(f"::error::the command was ended after {idle_seconds / 60:g} silent minutes\n".encode())
+            status = TIMED_OUT
+        elif status is None:  # still not reaped after SIGKILL and a grace period
+            status = 1
+        elif status < 0:
+            status = 128 - status
+    console.close(drain)
+    return status
 
 
 def main(argv: list[str]) -> int:
