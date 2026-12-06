@@ -477,7 +477,7 @@ _LIST_OR_KEY_SLICES = {
     "sorted(map(str, iris))[:5]",
     "imports[:MAX_LISTED]",
     "items[:MAX_LISTED]",
-    "ordered[:XREF_EXAMPLES]",
+    "sources[:XREF_EXAMPLES]",
     "found[:MAX_LISTED]",
     "rule_id[:3]",
     "sorted(opaque[namespace])[:EXAMPLE_LIMIT]",

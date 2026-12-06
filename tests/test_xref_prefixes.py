@@ -6,6 +6,7 @@ import importlib.util
 import json
 import re
 import sys
+import tracemalloc
 import xml.etree.ElementTree as ET  # noqa: S405 -- test only
 from importlib import resources
 from pathlib import Path
@@ -19,6 +20,7 @@ from ontolint.models import Finding
 from ontolint.policy import Policy
 from ontolint.rules import obo
 
+PAIR_FREE_PEAK = 20_000_000  # bytes traced while OBO017 runs on a 3,002-triple graph
 SCRIPTS = Path(__file__).resolve().parent.parent / "scripts"
 
 
@@ -241,3 +243,46 @@ def test_obo017_identity_is_the_prefix_not_its_values() -> None:
 def test_obo017_without_an_ontology_header_reports_on_the_graph() -> None:
     findings = _obo017('ex:A a owl:Class ; oio:hasDbXref "NOSUCHDB:1" .')
     assert [f.focus for f in findings] == ["urn:ontolint:graph"]
+
+
+def _fan_out(sources: int) -> Graph:
+    """One malformed ``owl:Axiom`` with ``sources`` sources and as many unknown-prefix values."""
+    term = 'ex:C{0} a owl:Class . _:ax owl:annotatedSource ex:C{0} ; oio:hasDbXref "ZZZNOPE:{0}" .'
+    triples = " ".join(term.format(i) for i in range(sources))
+    return Graph().parse(
+        data="@prefix ex: <http://example.org/> . @prefix owl: <http://www.w3.org/2002/07/owl#> . "
+        "@prefix oio: <http://www.geneontology.org/formats/oboInOwl#> . "
+        f"ex:onto a owl:Ontology . _:ax a owl:Axiom . {triples}",
+        format="turtle",
+    )
+
+
+def test_obo017_counts_a_many_source_axiom_without_storing_its_pairs() -> None:
+    """Each source counts, as in OBO015, but the source-by-value product is counted, not held in memory."""
+    graph = _fan_out(1000)  # 3,002 triples, 1,000,000 (term, value) pairs
+    ctx = engine.build_context(graph, None, Policy())
+    tracemalloc.start()
+    try:
+        findings = engine.execute(ctx, ["OBO017"]).findings
+        _, peak = tracemalloc.get_traced_memory()
+    finally:
+        tracemalloc.stop()
+
+    assert len(findings) == 1
+    assert "1,000,000 database cross-references (oboInOwl:hasDbXref) on 1,000 terms" in findings[0].message
+    assert "'ZZZNOPE:0' on <http://example.org/C0>, 'ZZZNOPE:1' on <http://example.org/C0>" in findings[0].message
+    assert findings[0].message.endswith("and 999,997 more.")
+    assert peak < PAIR_FREE_PEAK  # storing the pairs took over 100 MB here
+
+
+def test_obo017_counts_a_value_on_a_term_and_on_its_axiom_annotation_once() -> None:
+    findings = _obo017(
+        'ex:onto a owl:Ontology . ex:A a owl:Class ; oio:hasDbXref "GOC:a" . ex:B a owl:Class . '
+        '[] a owl:Axiom ; owl:annotatedSource ex:A, ex:B ; oio:hasDbXref "GOC:a" . '
+        '[] a owl:Axiom ; owl:annotatedSource ex:B ; oio:hasDbXref "GOC:a", "GOC:b" .'
+    )
+
+    assert len(findings) == 1
+    assert "3 database cross-references (oboInOwl:hasDbXref) on 2 terms" in findings[0].message
+    on_b = "'GOC:a' on <http://example.org/B>, 'GOC:b' on <http://example.org/B>."
+    assert f"'GOC:a' on <http://example.org/A>, {on_b}" in findings[0].message
