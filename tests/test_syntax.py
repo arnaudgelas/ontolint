@@ -5,7 +5,7 @@ from __future__ import annotations
 from pathlib import Path
 
 import pytest
-from timing_support import assert_linear
+from timing_support import SIZE_FACTOR, assert_linear
 
 from ontolint.cli import main
 from ontolint.syntax import SNIFF_BYTES, choose, html_start, sniff
@@ -62,9 +62,9 @@ def test_sniff_recognises_each_syntax(data: bytes, expected: str | None) -> None
 def test_sniff_is_linear_on_a_run_of_hashes_after_a_brace() -> None:
     # CodeQL py/redos: a ``{`` followed by many ``#`` and no newline backtracked exponentially in the graph-block
     # pattern (about 40 ms at 20 ``#``, four times longer for every two more).
-    # sniff reads at most SNIFF_BYTES: two sizes below the bound (2 048 and 4 096 bytes) are a real 2x. A call takes
+    # sniff reads at most SNIFF_BYTES: two sizes within the bound (1 024 and 4 096 bytes) are a real 4x. A call takes
     # microseconds; assert_linear repeats it until each timed run is long enough to measure.
-    small, large = b"{" + b"#" * (SNIFF_BYTES // 2 - 1), b"{" + b"#" * (SNIFF_BYTES - 1)
+    small, large = b"{" + b"#" * (SNIFF_BYTES // SIZE_FACTOR - 1), b"{" + b"#" * (SNIFF_BYTES - 1)
     assert sniff(large) is None
     assert_linear(lambda: sniff(small), lambda: sniff(large))
 

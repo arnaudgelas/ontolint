@@ -16,7 +16,7 @@ from jena_support import run_jena
 from rdflib import Graph, URIRef
 from rdflib.compare import isomorphic
 from rdflib.term import Node
-from timing_support import assert_linear
+from timing_support import SIZE_FACTOR, assert_linear
 
 from ontolint import source_locations
 from ontolint.cli import main
@@ -266,7 +266,7 @@ def test_the_scan_is_linear_on_a_long_word_outside_strings(tmp_path: Path, suffi
         return lambda: source_locations.build_source_index(data, fmt, uri, graph)
 
     text = source(200_000)
-    assert_linear(index(f"small.{suffix}", source(100_000)), index(f"a.{suffix}", text))
+    assert_linear(index(f"small.{suffix}", source(200_000 // SIZE_FACTOR)), index(f"a.{suffix}", text))
     locations = _document(tmp_path, f"a.{suffix}", text).source_index.locations
     column = text.split("\n")[1].index("ex:B") + 1
     assert locations[URIRef("https://example.test/B")] == Location(2, column, 2, column + 4)
@@ -734,7 +734,7 @@ def test_the_scan_is_linear_on_long_runs_of_dots(build: Callable[[int], str]) ->
     # A name pattern that backtracked over the run for each of its dots would be quadratic on these inputs: minutes
     # at this size, against milliseconds when linear.
     nodes: set[Node] = {URIRef(EX + "a")}
-    small, large = build(100_000), build(200_000)
+    small, large = build(200_000 // SIZE_FACTOR), build(200_000)
     assert_linear(
         lambda: source_locations._scan(small, "turtle", "", nodes, {"ex": EX}),  # noqa: SLF001
         lambda: source_locations._scan(large, "turtle", "", nodes, {"ex": EX}),  # noqa: SLF001
