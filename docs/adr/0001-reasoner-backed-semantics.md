@@ -157,22 +157,38 @@ Proposed, author recommendation unless stated:
   or an inconsistent ontology. That is a deliberate change of #177's wording, not an exception to it: #177 should be
   amended to "a verdict only from parsed ROBOT output (a report, the written ontology or a complete log message, as ADR
   0001 section 4 defines)" before it is implemented.
-- Proposed: the outcomes are applied in this order, the first match wins:
+- Proposed: two things are reported, and kept apart. The **execution status** is the existing `ExecutionStatus`
+  (`executed`, `unsupported`, `failed`; `skipped` when not requested), unchanged. The **semantic outcome** exists only when
+  the status is `executed`: `pass`, or one or more findings of SEM002 or SEM003.
+- Proposed: a **complete adverse verdict** is a reasoner run that exits 1 and whose whole output (stdout and stderr,
+  after dropping the timestamp and logger prefix) is exactly one of:
+  - SEM002: the single line `The ontology is inconsistent.` followed by ROBOT's fixed `TIP:` text, and nothing else;
+  - SEM003: one line `There are N unsatisfiable classes in the ontology.` followed by exactly N lines
+    `unsatisfiable: IRI`, each IRI distinct and absolute, and nothing else.
 
-  | Order | Condition | Outcome |
-  |---|---|---|
-  | 1 | Docker or the requested reasoner is not available | `unsupported` (environment) |
-  | 2 | image missing, container or Java crash, no message with a non-zero exit | `failed` |
-  | 3 | budget exceeded (see below) | `failed` (timeout) |
-  | 4 | malformed input (`INVALID ONTOLOGY FILE`) | `failed` |
-  | 5 | profile run rejects the input (`NOT in profile`) | `unsupported` (input) |
-  | 6 | a known problem message: SEM002 or SEM003 | verdict: finding |
-  | 7 | any other message, or non-zero exit with an unknown message | `failed` |
-  | 8 | exit 0, empty output, profile accepted, inside budget | verdict: pass |
+  Measured: both messages go to stdout at ERROR level from `org.obolibrary.robot.ReasonerHelper`, with nothing on stderr
+  and no stack trace. No routine output is allowed today, because none was observed: a line that is not part of the
+  message is grounds for `failed`. A line seen in the #177 fixtures may be added to an allow-list that lives with the
+  parser and its pinned ROBOT version, each entry with the fixture that shows it.
+- Proposed: the outcomes are applied in this order, the first match wins. Any evidence of an incomplete run outranks a
+  semantic message, so a recognised message never rescues a crashed or truncated run:
 
-  Row 5 runs before the reasoner and so before row 6; a finding from a reasoner run on input the profile run rejected is
-  not reported. (An inconsistency ELK finds in the EL part of a non-EL file is real, observation 2, but it is dropped here
-  to keep one rule: a verdict is only about input inside the profile. Reporting it is an alternative.)
+  | Order | Condition | Status | Outcome |
+  |---|---|---|---|
+  | 1 | Docker or the requested reasoner is not available | `unsupported` (environment) | none |
+  | 2 | budget exceeded (see below) | `failed` (timeout) | none |
+  | 3 | evidence of an abnormal end: image missing, an exit other than 0 or 1, a Java exception, a stack trace or `OutOfMemoryError` on either stream, even next to a known message | `failed` | none |
+  | 4 | the input cannot be loaded: `INVALID ONTOLOGY FILE`, `UnloadableImportException` | `failed` | none |
+  | 5 | profile run exits 1 with `NOT in profile` and a violation list | `unsupported` (input) | none |
+  | 6 | profile run gives anything but exit 0 with the accepting report (`[Ontology and imports closure in profile]`) | `failed` | none |
+  | 7 | reasoner run is a complete adverse verdict (above) | `executed` | SEM002 or SEM003 findings |
+  | 8 | reasoner run exits 0, prints nothing, and the ontology it wrote is read back and parsed | `executed` | `pass` |
+  | 9 | anything else: an unknown message, an incomplete or miscounted class list, a known message with extra lines, exit 0 with output or without the written ontology | `failed` | none |
+
+  Rows 5 and 6 decide on the profile run, which runs before the reasoner; a finding from a reasoner run on input the
+  profile run rejected is not reported. (An inconsistency ELK finds in the EL part of a non-EL file is real, observation
+  2, but it is dropped here to keep one rule: a verdict is only about input inside the profile. Reporting it is an
+  alternative.)
 - Proposed: two kinds of `unsupported` are kept apart in the report, because they differ in what the user can do: the
   environment cannot run the check (row 1, fix the environment) and the input is outside the reasoner's profile (row 5,
   change the input or the reasoner). Whether either may pass a run that asked for a reasoner is question 3; whatever is
@@ -218,11 +234,14 @@ resolvable import is loaded, and an unresolvable one fails the run (both measure
 
 The author leans to Option F for a first implementation because its cost can be bounded, but this is not a decision.
 Dependent rules (COMP016, COMP017, ALIGN010) may expect only what the adopted contract provides: a classified (inferred)
-hierarchy as ROBOT writes it, and no explanation output and no incremental reasoning. They consume it only after a verdict
-that is a pass; when the outcome is `unsupported` (either kind), `failed`, a finding of SEM002 (an inconsistent ontology
-has no usable classification) or the check was not requested, they receive no classification and report themselves
-`unsupported`, never an empty hierarchy. Each states its own need when its
-gate is opened.
+hierarchy, the ontology `reason --output` writes, and no explanation output and no incremental reasoning. They consume it
+only when the status is `executed` and the outcome is `pass`, which means the ontology is consistent and has no
+unsatisfiable class. Every other case gives them no classification, and they report themselves `unsupported`, never an
+empty hierarchy: status `unsupported` (either kind) or `failed`, the check not requested, a SEM002 finding (an
+inconsistent ontology has no usable classification), and a SEM003 finding. For SEM003 this is measured, not chosen:
+ROBOT exits 1 and writes no output ontology when a class is unsatisfiable, so a consistent ontology with an unsatisfiable
+class yields no classification for any rule. Getting one anyway (for instance by removing the unsatisfiable classes
+first) would be a new option, with its own fixture. Each dependent rule states its own need when its gate is opened.
 
 ## Acceptance table (non-normative)
 
@@ -230,25 +249,28 @@ This table is a draft, not a contract and not evidence. It is non-normative unti
 contract for ROBOT's messages is written and accepted. Rows that depend on an open option say so. Each row is intended to
 become a fixture; "expected" is the outcome the adapter would produce if the options above were adopted.
 
-| Case | Reasoner | Expected rule | Expected status |
+The status column is the execution status of section 4; the outcome column is filled only when the status is `executed`.
+
+| Case | Reasoner | Expected status | Expected outcome |
 |---|---|---|---|
-| unsatisfiable class in a consistent ontology | HermiT; ELK on an EL file | SEM003, one finding per class | verdict |
-| inconsistent ontology | HermiT; ELK on an EL file | SEM002, one finding | verdict (read from the message, not the exit code) |
-| consistent and coherent, in the profile | HermiT; ELK on an EL file | none | verdict (pass) |
-| input outside the reasoner's profile (ELK with `owl:unionOf`) | ELK | none | `unsupported` |
-| input outside OWL 2 DL (reasoner exits 0, silent; measured) | any | none | `unsupported`, if the profile precondition is adopted |
-| a declared import that holds an inconsistency, loaded (measured) | any | SEM002, one finding | verdict; the import graph is part of the input |
-| a declared import that ROBOT cannot resolve, run on the original file (measured: `UnloadableImportException`, exit 1, `reason` and `validate-profile`) | any | none | `failed` |
-| the same root, materialised without its import declaration (measured: silent exit 0) | any | none | pass for the file alone, naming the dropped import (Option F) |
-| Docker absent | any | none | `unsupported` (environment) |
-| image missing | any | none | `failed` |
-| malformed input | any | none | `failed` |
-| Java process crashed (killed, non-zero, no message) | any | none | `failed` |
-| timeout | any | none | `failed` |
-| unknown ROBOT message with a non-zero exit | any | none | `failed` |
+| unsatisfiable class in a consistent ontology | HermiT; ELK on an EL file | `executed` | SEM003, one finding per class; no classification |
+| inconsistent ontology | HermiT; ELK on an EL file | `executed` | SEM002, one finding (read from the message, not the exit code) |
+| consistent and coherent, in the profile | HermiT; ELK on an EL file | `executed` | `pass`; classification available |
+| input outside the reasoner's profile (ELK with `owl:unionOf`) | ELK | `unsupported` (input) | none |
+| input outside OWL 2 DL (reasoner exits 0, silent; measured) | any | `unsupported` (input), or no pass at all if the profile run is not paid for (question 5) | none |
+| a known SEM002 or SEM003 message with a stack trace, an extra line or a miscounted class list | any | `failed` | none |
+| a declared import that holds an inconsistency, loaded (measured) | any | `executed` | SEM002, one finding; the import graph is part of the input |
+| a declared import that ROBOT cannot resolve, run on the original file (measured: `UnloadableImportException`, exit 1, `reason` and `validate-profile`) | any | `failed` | none |
+| the same root, materialised without its import declaration (measured: silent exit 0) | any | `executed` | `pass` for the file alone, naming the dropped import (Option F) |
+| Docker absent | any | `unsupported` (environment) | none |
+| image missing | any | `failed` | none |
+| malformed input | any | `failed` | none |
+| Java process crashed (killed, non-zero, no message) | any | `failed` | none |
+| timeout | any | `failed` | none |
+| unknown ROBOT message with a non-zero exit | any | `failed` | none |
 
 When #177 turns these rows into fixtures, each is tested at three levels: the adapter result, the execution record
-(`status` and reason in the JSON report) and the command line (exit code and text). The raw ROBOT logs for semantic
+(`status`, reason and outcome in the JSON report) and the command line (exit code and text). The raw ROBOT logs for semantic
 failures contain timestamps, so the fixtures compare parsed verdicts, not log bytes.
 
 ## Consequences if the proposal is adopted
@@ -264,7 +286,7 @@ failures contain timestamps, so the fixtures compare parsed verdicts, not log by
 
 - The messages are parsed from ROBOT's log. A reworded message makes the rule `failed`, not wrong; the weekly validation
   job (which builds the image) is where that shows first.
-- The observations above were measured on nine small files, not on a corpus. How long reasoning takes on EMMO or CCO is
+- The observations above were measured on a dozen small files, not on a corpus. How long reasoning takes on EMMO or CCO is
   unknown and is the first measurement of #177, before any default is chosen, and the cost of the profile precondition is unmeasured as well.
 - HermiT cannot reason over some very large ontologies in 2 GB. The outcome is then a timeout or an out-of-memory exit,
   both `failed`.
