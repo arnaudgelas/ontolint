@@ -45,8 +45,10 @@ def test_the_reports_are_uploaded_whatever_the_outcome() -> None:
     assert re.match(r"- name: Upload mutation reports\n\s+if: always\(\)", upload)
 
 
-def test_the_watchdog_runs_beside_pytest_and_the_dump_hook_is_on_its_path() -> None:
+def test_the_supervisor_runs_pytest_and_its_timeout_status_is_reported_first() -> None:
     step = JOB[JOB.index("- name: Run mutation tests") : JOB.index("- name: Enforce mutation policy")]
-    assert "python3 .github/scripts/mutation_watchdog.py mutation.log &" in step
-    assert 'PYTHONPATH="$PWD/.github/scripts/hang_dump" uv run pytest' in step
-    assert 'kill "$watchdog"' in step
+    assert "python3 .github/scripts/mutation_watchdog.py mutation.log 0 -- \\\n" in step
+    assert "uv run pytest" in step
+    assert "tee" not in step
+    policy = JOB[JOB.index("- name: Enforce mutation policy") : JOB.index("- name: Upload mutation reports")]
+    assert policy.index('"$PYTEST_STATUS" = 124') < policy.index("mutation_gate.py")

@@ -146,19 +146,21 @@ jobs:
           if [ -n "$MUTATION_PATHS" ]; then
             targets=(--gremlin-targets="$MUTATION_PATHS")
           fi
-          # Four runs hung after their last mutant (#357).  The watchdog dumps the stacks of the step's Python
-          # processes into mutation.log, through the sitecustomize of hang_dump, and ends pytest after a long silence.
-          : > mutation.log
-          python3 .github/scripts/mutation_watchdog.py mutation.log &
-          watchdog=$!
-          PYTHONPATH="$PWD/.github/scripts/hang_dump" uv run pytest -p no:randomly -m 'not slow' --gremlins --no-cov \
+          # Four runs hung after their last mutant (#357).  The supervisor copies the output to mutation.log, and
+          # after 25 silent minutes dumps the stacks of the processes that loaded hang_dump, ends the command's whole
+          # process group and exits with 124, which the policy step reports whatever the mode.
+          python3 .github/scripts/mutation_watchdog.py mutation.log 0 -- \
+            uv run pytest -p no:randomly -m 'not slow' --gremlins --no-cov \
             --gremlin-parallel --gremlin-cache --gremlin-report=console,json,html --gremlin-max-pardons-pct=5 \
-            --gremlin-audit-pardons "${targets[@]}" 2>&1 | tee mutation.log
-          echo "PYTEST_STATUS=${PIPESTATUS[0]}" >> "$GITHUB_ENV"
-          kill "$watchdog" 2>/dev/null || true
+            --gremlin-audit-pardons "${targets[@]}"
+          echo "PYTEST_STATUS=$?" >> "$GITHUB_ENV"
 
       - name: Enforce mutation policy
         run: |
+          if [ "$PYTEST_STATUS" = 124 ]; then
+            echo "::error::the mutation run was ended after a long silence: its stacks are in mutation.log"
+            exit 1
+          fi
           uv run python .github/scripts/mutation_gate.py \
             coverage/gremlins/gremlins.json --mode "$MUTATION_GATE_MODE"
           if [ "$MUTATION_GATE_MODE" = blocking ] && [ "$PYTEST_STATUS" != 0 ]; then
