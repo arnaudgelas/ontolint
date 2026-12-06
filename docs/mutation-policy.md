@@ -25,6 +25,12 @@ pre-scan and 95 on the mutants, and the former 120 minute limit cut it before th
 there was no `gremlins.json`. The count of mutants only grows: raise the timeout before a run is
 cut again.
 
+Four runs printed their last `Progress N/N` and then hung until that limit (#357). `.github/scripts/mutation_watchdog.py`
+runs beside pytest: after 25 minutes without a new line in `mutation.log` it makes every Python process of the step print
+its threads' stacks into the log (`.github/scripts/hang_dump/sitecustomize.py` on `PYTHONPATH`) and ends pytest, so the
+reports are uploaded and the stacks name where the run sits. The cause is not fixed by this: read the stacks of the next
+hang.
+
 To measure a few modules, dispatch with `paths` (for example
 `src/ontolint/imports.py,src/ontolint/worker.py`). `.github/scripts/mutation_targets.py` checks it after the
 checkout and before anything is installed, and names the bad item: at most 20 items and 500 characters, each
