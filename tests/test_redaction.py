@@ -11,6 +11,7 @@ import ast
 import io
 import sys
 from collections.abc import Callable
+from functools import partial
 from pathlib import Path
 
 import pytest
@@ -361,15 +362,10 @@ def test_clip_masks_before_it_cuts() -> None:
 def test_the_scan_is_linear(build: Callable[[int], str]) -> None:
     # CodeQL py/polynomial-redos: an unanchored scheme restarted at every letter of a run (7.8 s at 80 k), or
     # one read after the digits and signs that start a run, restarted at each of them.
-    def scan(subject: str) -> None:
-        redact_userinfo(subject)
-        redact_rendered(subject)
-        has_userinfo(subject)
-        userinfo_password(subject)
-        userinfo_without_password(subject)
-
+    # Each entry point is timed alone: in one timer, the linear cost of the others would dilute a quadratic one.
     small, large = build(1), build(2)  # the same input at half the size and at the full size
-    assert_linear(lambda: scan(small), lambda: scan(large))
+    for scan in (redact_userinfo, redact_rendered, has_userinfo, userinfo_password, userinfo_without_password):
+        assert_linear(partial(scan, small), partial(scan, large), scan.__name__)
 
 
 def test_the_stream_masks_a_userinfo_split_over_writes() -> None:
