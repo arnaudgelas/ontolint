@@ -122,7 +122,9 @@ def supervise(  # noqa: PLR0913
         dump_dir = Path(tmp)
         env = {**os.environ, "HANG_DUMP_DIR": str(dump_dir)}
         env["PYTHONPATH"] = os.pathsep.join(p for p in (str(HOOK_DIR), env.get("PYTHONPATH", "")) if p)
-        proc = subprocess.Popen(command, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, start_new_session=True)  # noqa: S603
+        proc = subprocess.Popen(
+            command, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, start_new_session=True
+        )  # noqa: S603
         assert proc.stdout is not None  # noqa: S101
         group = proc.pid  # a session leader: its group id is its pid
         copier = _Copier(proc.stdout.fileno(), [sys.stdout.buffer, out])
