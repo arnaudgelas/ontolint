@@ -22,6 +22,7 @@ from collections.abc import Callable
 from pathlib import Path
 
 import pytest
+import yaml
 
 from ontolint import main
 from ontolint.reporting import MARKDOWN_MAX_BYTES
@@ -538,6 +539,35 @@ def test_a_quality_baseline_without_a_delta_budget_fails_as_before_but_leaves_no
     assert not (workspace / "step_summary").exists()
     assert _outputs(workspace)["summary-file"] == ""
 
+
+def test_the_release_runs_the_action_with_its_summary_so_the_tag_proves_the_one_run() -> None:
+    """The **Action** job of the release is the hosted run of the Action against the wheel just published
+    (docs/releasing.md).  With the summary on, the one run passes ``--also-write``, the option an older wheel lacks
+    (#342), and the job checks both files; ``summary: false`` would leave that option untried.
+
+    Read as YAML, not as text: the job runs after the attestation check and unconditionally, the step that runs the
+    Action asks for the summary, and the step after it, also unconditional, reads that step's two files and its
+    exit code.  A later step cannot read the step's own job summary, so ``summary-file``, the bytes the Action
+    appended, is what it checks."""
+    job = yaml.safe_load((WORKFLOWS / "release.yml").read_text())["jobs"]["action"]
+    assert job["needs"] == "verify" and "if" not in job and "continue-on-error" not in job
+    steps = job["steps"]
+    [index] = [i for i, step in enumerate(steps) if str(step.get("uses", "")).startswith("arnaudgelas/ontolint@v")]
+    action = steps[index]
+    assert action["with"]["summary"] == "true"
+    assert "if" not in action and "continue-on-error" not in action
+    [check] = steps[index + 1 :]
+    assert "if" not in check and "continue-on-error" not in check
+    outputs = f"steps.{action['id']}.outputs."
+    assert {name: value.strip("${} ") for name, value in check["env"].items()} == {
+        "SARIF": outputs + "sarif-file",
+        "SUMMARY": outputs + "summary-file",
+        "EXIT_CODE": outputs + "exit-code",
+    }
+    script = check["run"]
+    for name in ("SARIF", "SUMMARY", "EXIT_CODE"):
+        assert f'assert os.environ["{name}"]' in script or f'open(os.environ["{name}"])' in script, name
+    assert 'summary.startswith("## ontolint ")' in script and "assert results" in script
 
 
 def test_the_child_gets_no_secret_of_the_caller(tmp_path: Path) -> None:
