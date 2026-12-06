@@ -1,39 +1,58 @@
-# What OBO017 reports on six OBO ontologies (issue #123)
+# What OBO017 reports on five OBO ontologies (issue #123)
 
 OBO015 checks the *shape* of an `oboInOwl:hasDbXref` value, OBO016 the URL form, and OBO017 whether the prefix of a
 `PREFIX:local` value is a database a registry knows. This page records what that last check says about real ontologies
 and why the list behind it is Bioregistry's and not the Gene Ontology's.
 
-## Method
+## Inputs
 
-`scripts/xref_prefix_survey.py` reads each OBO ontology's RDF/XML incrementally with a namespace-aware pull parser
-(`xml.etree.ElementTree.iterparse`, finished elements cleared; the `-base.owl` files run to 240 MB, too large to
-parse into a graph for a count), reads every `oboInOwl:hasDbXref` value and counts it under the first rule that applies:
-a URL (OBO016), not a `PREFIX:local` CURIE (OBO015), a prefix the embedded list lacks, compared without regard to case
-(OBO017). Everything else is a known prefix. The ontologies are the current releases fetched from `purl.obolibrary.org`
-on 2026-11-29; the version column is the release. Numbers move with each release. A file that is not well-formed or not UTF-8 stops the script with an error.
+Five OBO releases, fetched on 2026-12-06 and identified by their version IRI and SHA-256. They are not kept in the
+repository; the commands below fetch them again (`-base.owl` files move with each release, so check the digest).
 
-**The survey approximates the rules.** It counts XML occurrences of `hasDbXref`; the rules count terms and axiom annotations per value after RDF graph de-duplication and ownership. An `rdf:resource` xref counts as a URL and a literal is read with its whitespace, as the rules do (an earlier version of the script stripped it and skipped `rdf:resource`, so it disagreed with OBO015 and OBO016 on such values). Agreement of the rule with the survey on the six corpus files was not measured; the rule's own boundaries are tested in `tests/rule_cases/obo.py`.
-
-**Provenance of the figures below.** They were produced on 2026-11-29 by an earlier version of the script that read
-each file whole and matched `hasDbXref` elements with a regular expression, replacing undecodable bytes. They were not
-regenerated with the parser version (the corpus is not kept in the repository). The two methods should agree on
-well-formed OBO files, but that was not re-checked on these six files; treat the counts as rough until it is.
+| file | version IRI release | bytes | SHA-256 |
+|---|---|---:|---|
+| `cl-base.owl` | 2026-11-13 | 15,896,997 | `bd8254a7c1728141844eb4265b1b335f257d33676e0392086f43c1ef0015fccc` |
+| `envo-base.owl` | 2026-10-23 | 7,582,775 | `9c9e73faf92eea1dcf545aac2ad5461378553598d01f78a9093f2e375a00ecb1` |
+| `go.owl` | 2026-07-26 | 129,926,009 | `653ce47cd7b02304e67eb67c54d3be02ec5b0ba5e00eb7384dfa0da00f9682ec` |
+| `hp-base.owl` | 2026-09-01 | 48,335,979 | `42c7e775d590837d838701d264740c79c8f343fd67ef0f5a68d6569965445558` |
+| `pato-base.owl` | 2026-10-01 | 3,178,797 | `bff51a75e9be788a955a0a88c1b9a6930f23dfb3c71bbf68193d3fb69ae8535e` |
 
 ```sh
-uv run python scripts/xref_prefix_survey.py cl-base.owl envo-base.owl go-base.owl hp-base.owl mondo-base.owl pato-base.owl
+for o in cl envo hp pato; do curl -fsSL -o $o-base.owl http://purl.obolibrary.org/obo/$o/$o-base.owl; done
+curl -fsSL -o go.owl http://purl.obolibrary.org/obo/go.owl
+shasum -a 256 *.owl
+```
+
+MONDO and OBI, in the earlier survey, were not re-run: MONDO had no unknown prefix and OBI no xref.
+
+## Method
+
+`scripts/xref_prefix_survey.py` reads each RDF/XML file incrementally with a namespace-aware pull parser
+(`xml.etree.ElementTree.iterparse`, finished elements cleared), reads every `oboInOwl:hasDbXref` value and counts it
+under the first rule that applies: a URL or an `rdf:resource` (OBO016), not a `PREFIX:local` CURIE (OBO015), a prefix
+the embedded list lacks, compared without regard to case (OBO017). A literal is read with its whitespace. A file that
+is not well-formed or not UTF-8 stops the script with an error.
+
+**The survey approximates the rules; it is not their output.** It counts XML occurrences of `hasDbXref`. The rules
+read the RDF graph, where one value written twice on a term is one triple, an xref on an axiom annotation belongs to
+the axiom's source terms, and only the linted ontology's own terms count. OBO017 is then compared with the survey
+below, on the same files.
+
+```sh
+uv run python scripts/xref_prefix_survey.py cl-base.owl envo-base.owl go.owl hp-base.owl pato-base.owl
+uv run ontolint --select OBO017 --max-input-bytes 1000000000 --max-triples 50000000 --format json --output x.json FILE
 ```
 
 ## The two candidate registries
 
-The list reads only keys, `synonyms` and `preferred_prefix` (also under `obofoundry`) of the curated `bioregistry.json`; the pinned README (commit `c4b5e94b9d08…`) releases the manually curated data under CC0 1.0 and says aggregated data keep their original terms. Regenerating from that commit reproduces the committed list byte for byte apart from the header. Not verified: whether the `obofoundry` block of an entry was copied from the OBO Foundry registry (names only, a bare identifier).
+The list reads only the keys, `synonyms` and `preferred_prefix` of the entries of the curated `bioregistry.json`; the pinned README (commit `c4b5e94b9d08…`) releases the manually curated data under CC0 1.0 and says aggregated data keep their original terms. The `obofoundry` block of an entry is metadata aligned from the OBO Foundry registry, whose terms were not verified, so it is not read: at that commit it gave only four names no other field gives (`apollo_sv`, `nif_cell`, `nif_dysfunction`, `nif_grossanatomy`), none used as an xref prefix in the five files below. Regenerating from that commit reproduces the committed list.
 
 | | prefixes | licence | pinned |
 |---|---:|---|---|
-| Bioregistry `bioregistry.json` | 3,749 names (prefixes, synonyms, preferred prefixes) | CC0 1.0 for the manually curated data; MIT is its code | commit `c4b5e94b9d08…`, 2026-11-28 |
+| Bioregistry `bioregistry.json` | 3,745 names (keys, synonyms, preferred prefixes) | CC0 1.0 for the manually curated data; MIT is its code | commit `c4b5e94b9d08…`, 2026-11-28 |
 | Gene Ontology `db-xrefs.yaml` | 250 databases | BSD-3-Clause | commit `4672076c7a53…`, 2026-11-11 |
 
-Unknown CURIE prefixes (values, case-insensitive) against each, same files:
+Unknown CURIE prefixes (values, case-insensitive) against each. **These figures, and only these, come from the earlier whole-file regex reader of 2026-11-29 (it stripped whitespace and skipped `rdf:resource` xrefs) and were not regenerated; the GO row is `go-base.owl`.** They size the difference between the two lists, 225,336 unknown values against 0 on MONDO; they are not rule output.
 
 | ontology | CURIE xrefs | not in the GO list | not in Bioregistry's list |
 |---|---:|---:|---:|
@@ -50,60 +69,90 @@ The Gene Ontology list is GO's own: it knows almost nothing of what disease and 
 `DOID`, `Orphanet`, `GARD` give MONDO 225,336 unknown values, 85 % of them). Bioregistry covers all of MONDO and
 leaves 622 of HP's 8,794. **Bioregistry is the list OBO017 embeds.**
 
-## What the embedded list reports
+## What the survey counts (parser version, pinned files)
 
-| ontology | xrefs | URL (OBO016) | not a CURIE (OBO015) | unknown prefix (OBO017) | distinct prefixes | most frequent |
+| ontology | xrefs | URL (OBO016) | not a CURIE (OBO015) | unknown prefix | distinct prefixes | most frequent |
 |---|---:|---:|---:|---:|---:|---|
-| CL | 13,441 | 1,383 | 52 | 2,862 | 15 | GOC 1980, CCN20251031 331, GO_REF 217, FBC 199 |
-| ENVO | 6,697 | 2,800 | 24 | 1,249 | 21 | USGS 543, ADL 382, Getty 131, NASA 54 |
-| GO | 198,867 | 184 | 0 | 115,276 | 22 | GOC 111,347, GO_REF 3,838, MITRE 29, PubChem_Compound 23 |
-| HP | 8,915 | 120 | 1 | 622 | 2 | HPO_CONTRIBUTOR 619, ICD-9 3 |
-| MONDO | 270,683 | 5,649 | 1 | 0 | 0 | |
+| CL | 13,481 | 1,423 | 53 | 2,862 | 15 | GOC 1,980, CCN20251031 331, GO_REF 217, FBC 199 |
+| ENVO | 7,645 | 3,748 | 24 | 1,249 | 21 | USGS 543, ADL 382, Getty 131, NASA 54 |
+| GO (`go.owl`) | 198,861 | 183 | 0 | 115,273 | 22 | GOC 111,344, GO_REF 3,838, MITRE 29, PubChem_Compound 23 |
+| HP | 25,387 | 16,592 | 1 | 622 | 2 | HPO_CONTRIBUTOR 619, ICD-9 3 |
 | PATO | 2,031 | 203 | 10 | 1,431 | 64 | PATOC 1,043, WordNet 86, thefreedictionary.com 34, url 32 |
+
+(HP's URL column grew from 120 in the earlier reader to 16,592: its `rdf:resource` xrefs were skipped then.)
+
+## What OBO017 reports on the same files
+
+OBO017 gives one finding per unknown prefix, with the number of values (distinct term and value pairs in the graph) and
+terms in its message.
+
+| ontology | findings | = survey's distinct prefixes | values in the findings | survey's occurrences | terms |
+|---|---:|---|---:|---:|---:|
+| CL | 15 | same 15 prefixes | 2,839 | 2,862 | 2,406 |
+| ENVO | 21 | same 21 | 630 | 1,249 | 623 |
+| GO (`go.owl`) | 22 | same 22 | 61,067 | 115,273 | 40,793 |
+| HP | 2 | same 2 | 622 | 622 | 621 |
+| PATO | 64 | same 64 | 1,421 | 1,431 | 1,417 |
+
+**The rule and the survey find the same unknown prefixes on all five files**, prefix for prefix. The values differ for
+14 of the 124 prefixes, always with the rule lower: GO's `GOC` 57,150 against 111,344, ENVO's `USGS` 186 against 543
+and `ADL` 191 against 382. The survey counts each XML occurrence, and the same value written on several axioms of one
+term, or on a term the ontology does not own, is one pair or none in the graph; which of the two explains each
+difference was not broken down. The survey's figure is an upper bound on the rule's, not an estimate of it.
 
 ## What this says
 
-- **The findings are many but the prefixes few.** 15, 21, 22, 2, 0 and 64 distinct unknown prefixes in 6 ontologies.
-  Nearly all the volume is one convention per ontology: `GOC` (curators' initials, GO and CL), `GO_REF`, `HPO_CONTRIBUTOR`,
-  `PATOC`, `CCN20251031`. These are not misspellings and not databases; the graph cannot tell them from one. **OBO017
-  sees 115,276 values on GO's base file**: an opt-in info rule with that volume is a choice, and the measure of it is below.
-- **Some are errors.** In PATO, `url`, `thefreedictionary.com`, `answers.com` and `merriam-webster` are web sites written
-  as prefixes, and in ENVO `USGS`, `ADL`, `Getty` and `NASA` are institutions that Bioregistry does not list as
-  prefixes; each is the kind of value a curator would want to see.
-- **Case is not compared** (`wikipedia` is `Wikipedia`; `doi` is `DOI`; the other lists spell `MeSH` and `MESH` both).
-  Whether the case itself should be flagged is a separate question, not decided here.
-- OBI is not in the table: the file the PURL served (93 KB) held no xref.
+- **The prefixes are few.** 15, 21, 22, 2 and 64 distinct unknown prefixes. Nearly all the values are one convention
+  per ontology: `GOC` (curators' initials, GO and CL), `GO_REF`, `HPO_CONTRIBUTOR`, `PATOC`, `CCN20251031`. These are
+  not misspellings and not databases; the graph cannot tell them from one.
+- **Some are errors, and per prefix they are visible.** On `go.owl`: `MetaCyx` and `MetyaCyc` (MetaCyc), `PIMD`
+  (PMID), `WIki`, `GGOC`, `GOCL`, `GOV`, one value each. In PATO, `url`, `thefreedictionary.com` and `answers.com` are
+  web sites written as prefixes; in ENVO `USGS`, `ADL`, `Getty` and `NASA` are institutions. One finding per value
+  put these among 61,067 findings on GO; one per prefix puts them among 22.
+- **Case is not compared** (`wikipedia` is `Wikipedia`). A prefix is reported as written, so `Wiki` and `WIki` are two
+  findings.
 
-## What running the rule on GO costs
+## What it costs on `go.owl`
 
-The survey counts values; the rule reports one finding per term (or axiom annotation) and value, so the two differ.
-`ontolint --select OBO017 --format json` on the 161 MB `go.owl` of 2026-11-29 (a different file from the `-base.owl`
-above, on a busy laptop, one run each) gave:
+Same file, same laptop, other jobs running (other sessions ran test suites at the same time). `--timing` attributes
+the engine's time to the rule (`rules_ms`); the load time includes parsing. Each report was written by the same run
+(`--format json --also-write sarif=… --also-write markdown=…`). Per value is the branch before this change (`4a147cc`).
 
-| | OBO016 alone | OBO017 alone |
-|---|---:|---:|
-| findings | 0 | 61,067 (57,150 `GOC`, 3,836 `GO_REF`, 81 others) |
-| wall time | 78 s | 207 s |
-| peak memory | 5.1 GB | 3.4 GB |
-| JSON report | 121 KB | 29.5 MB |
+| run | results | OBO017 rule time | load | wall | peak RSS | JSON | SARIF | Markdown |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| `--select OBO016` (1) | 181 | — (OBO016 18.3 s) | 143 s | 211 s | 1.63 GB | 134 KB | 218 KB | 11.5 KB |
+| `--select OBO016` (2) | 181 | — (OBO016 2.3 s) | 25 s | 39 s | 2.56 GB | 134 KB | 218 KB | 11.5 KB |
+| `--select OBO017` per prefix (1) | 22 | 16.8 s | 65 s | 149 s | 1.66 GB | 45 KB | 64 KB | 7.2 KB |
+| `--select OBO017` per prefix (2) | 22 | 3.1 s | 42 s | 59 s | 2.34 GB | 45 KB | 64 KB | 7.2 KB |
+| `--select OBO017` per value | 61,067 | 10.0 s | 29 s | 83 s | 2.24 GB | 33.7 MB | 58.8 MB | 10.7 KB |
+| `--profile obo` per prefix | **10,210** (1 error, 1,001 warnings) | 9.0 s | 24 s | 146 s | 2.67 GB | 5.3 MB | 9.6 MB | 7.7 KB |
+| `--profile obo` per value | **71,255** (same + 61,045) | 3.8 s | 69 s | 155 s | 2.42 GB | 39.0 MB | 68.4 MB | 7.7 KB |
 
-Parsing the file dominates the memory; the rule adds no peak of its own. The report is about 480 bytes per finding, so
-a SARIF or Markdown report of the same run is of the same order or larger. The time is the one measure that is not
-cheap and was not isolated: how much of the extra 130 s is the rule and how much is building and sorting 61,067
-findings is open. The 115,276 above is therefore an upper bound on a different file, not what the rule emits on `go.owl`.
+- **Report size is what one finding per value cost, and it is gone.** `--profile obo` on GO crossed GitHub's 25,000
+  results per SARIF run (71,255), so the upload of the whole run, its error and warnings included, would have been
+  refused. Per prefix it is 10,210, OBO017 adding 22.
+- **The rule's own time is seconds** (3 to 17 s here, per prefix or per value alike), against 24 to 143 s of loading.
+  The spread between two identical runs (39 s and 211 s wall for OBO016) is larger than any difference between the
+  rules, so this table bounds the rule's time; it does not rank the two variants.
+- **Peak memory is the parse's.** It moved by up to 0.9 GB between two identical runs, more than between the variants,
+  so no peak of the rule's own is measurable this way. The earlier 5.1 GB against 3.4 GB was one run each and did not
+  show one either.
+- **Markdown is capped**, at about 7 to 12 KB here whatever the number of findings; the earlier claim that it was at
+  least as large as JSON was wrong.
 
 ## Decisions taken and open
 
 | | |
 |---|---|
-| Registry | Bioregistry (above). |
-| Prefix not in the list | `info`, opt-in with the family, one finding per value, confidence `heuristic`. **There is no cap and no aggregation: OBO017 is unbounded per value, and on GO-scale input it is expensive (61,067 findings, 29.5 MB JSON, 207 s on `go.owl`). `--profile obo` selects it.** |
-| Currency | The list is committed with its commit and date in its header. A new one is `scripts/xref_prefixes.py` run on a fresh `bioregistry.json`; no check runs it. **Open:** a scheduled job that opens an issue when Bioregistry is newer than the list, as for the other pinned data. |
-| Volume | **Open:** whether OBO017 should report once per prefix and ontology (115,276 findings on GO become 22) rather than once per value. One finding per value is OBO015's and OBO016's shape, and the baseline identity is per value; per prefix would need the ontology as focus. |
-| Local prefixes | **Open:** a policy key for an ontology's own prefixes (`GOC`, `PATOC`) so that they are not reported. Not added: no policy key exists for it, and adding one is a design of its own. |
+| Registry | Bioregistry (above), keys, synonyms and preferred prefixes; not the `obofoundry` block. |
+| Reporting unit | **One finding per unknown prefix as written**, on the ontology (else `urn:ontolint:graph`), with counts and the first three values by term IRI. `info`, opt-in with the family, confidence `heuristic`. Proposed by the author in PR #352 after the reviewer named it a defensible option; the maintainer accepts it or asks for another by not merging. |
+| Baseline identity | The rule, the ontology and the prefix. A new value with a prefix already reported changes the message only; a new prefix is a new finding. Losing value identity is the price: a baseline cannot keep one bad `GOC:` value apart from the others. |
+| Local prefixes | A baseline entry, or `--ignore OBO017`, now does what a local allow-list would: one entry for `GOC` covers all 57,150 values. No policy key is added. |
+| Currency | The list is committed with its commit and date in its header. A new one is `scripts/xref_prefixes.py` run on a fresh `bioregistry.json`; no check runs it. A refresh can only add names in practice, so it removes findings (the baseline entry becomes stale) and adds one only when Bioregistry drops a name. **Open:** who refreshes it and when (issue draft `xref-prefix-list-freshness-signal`). |
 
 ## Limits
 
-- Six ontologies, one release each, not a sample of OBO. They are the ones that carry the most xrefs.
+- Five ontologies, one release each, not a sample of OBO. They are the ones that carry the most xrefs.
+- Timings and peaks come from a shared, busy laptop: they bound the costs, they do not rank them.
 - A prefix being in Bioregistry says a database of that name exists, not that the local part is a valid identifier of it.
 - The Bioregistry file is a snapshot of one commit; databases are added to it every week.
