@@ -23,7 +23,7 @@ from typing import Any
 import pyshacl
 import pytest
 from rdflib import Graph
-from timing_support import assert_linear
+from timing_support import SIZE_FACTOR, assert_linear
 
 from ontolint import Linter
 from ontolint.adapters import shacl
@@ -500,7 +500,7 @@ def test_the_cost_is_linear_in_the_number_of_results() -> None:
         return lambda: _raised(shapes)
 
     raised(5)()  # warm the SHACL-SHACL graph
-    assert_linear(raised(120), raised(240))
+    assert_linear(raised(240 // SIZE_FACTOR), raised(240))
 
 
 def test_the_execution_dict_has_a_results_key_only_when_there_are_results() -> None:

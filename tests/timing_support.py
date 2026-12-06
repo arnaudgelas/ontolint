@@ -2,8 +2,8 @@
 
 Each such test guards a fix for quadratic or exponential backtracking. An absolute limit measures the machine and
 the scan together: a busy laptop or a slow runner fails a correct change (#338). The helper instead times the same
-scan at one size and at twice that size, on the same machine in the same process, and compares the two. A linear
-scan doubles; a quadratic one quadruples; an exponential one grows far faster.
+scan at one size and at ``SIZE_FACTOR`` (four) times that size, on the same machine in the same process, and compares
+the two. A linear scan takes four times as long; a quadratic one sixteen times; an exponential one far longer.
 
 How the comparison is made:
 
@@ -15,15 +15,17 @@ How the comparison is made:
 - Each timed run repeats the callable enough times that the run at the small size lasts at least
   ``MIN_MEASURED_SECONDS``, and the run at the large size repeats it as many times. A scan of microseconds is
   therefore compared on milliseconds of work, where the timer and start-up costs no longer decide the ratio, and the
-  limit is a plain ratio at every size: there is no absolute allowance under which 4x growth passes.
+  limit is a plain ratio at every size: there is no absolute allowance under which quadratic growth passes.
 - The small and large runs alternate, and the best of ``REPEATS`` of each is kept: a spike that hits one run is left
   out, and load that changes during the test affects both sizes alike.
 
 What a ratio can see: a cost ``L + Q`` at the small size (linear part ``L``, quadratic part ``Q``) becomes
-``2L + 4Q`` at twice the size, which stays under 3x while ``Q < L``. The check catches a regression whose quadratic
-part is at least as large as the linear work at the tested size, which is what the backtracking regressions it
-guards cost (seconds against milliseconds at these sizes). It does not see a quadratic term still smaller than the
-linear work; only a larger size or an operation count would.
+``4L + 16Q`` at four times the size, which stays under the 6x limit while ``Q < L / 5``. At the large size, where the
+quadratic part has four times the share it has at the small one, the check fails a regression whose quadratic part
+is at least 0.8 of the linear work. Twice the size against a 3x limit needed 2: for the same large input and the
+same margin over a linear scan (4x against 6x, as 2x against 3x), four times the size sees a term 2.5 times smaller.
+The backtracking regressions these tests guard cost seconds against milliseconds at these sizes, far above either
+bound. A quadratic term smaller still is not seen; only a larger input or an operation count would see it.
 """
 
 from __future__ import annotations
@@ -31,8 +33,10 @@ from __future__ import annotations
 import time
 from collections.abc import Callable
 
-# A linear scan takes about 2 times as long at twice the size, a quadratic one about 4 times.
-LINEAR_RATIO_LIMIT = 3.0
+# The large input is SIZE_FACTOR times the small one. A linear scan then takes about 4 times as long, a quadratic one
+# about 16 times; the limit keeps the margin of 1.5 over the linear ratio.
+SIZE_FACTOR = 4
+LINEAR_RATIO_LIMIT = 1.5 * SIZE_FACTOR
 CLOCK = time.thread_time
 # The least work a timed run measures; below it, the clock's resolution (about 15 ms on Windows) and start-up costs
 # dominate.
@@ -66,12 +70,12 @@ def measure(small: Callable[[], object], large: Callable[[], object]) -> tuple[f
 
 
 def assert_linear(small: Callable[[], object], large: Callable[[], object], what: str = "") -> None:
-    """Fail when ``large`` (twice the work of ``small``) takes ``LINEAR_RATIO_LIMIT`` times as long or more.
+    """Fail when ``large`` (``SIZE_FACTOR`` times the work of ``small``) takes ``LINEAR_RATIO_LIMIT`` times as long.
 
     Build the inputs before calling: only the two callables are timed, and each runs several times.
     """
     small_seconds, large_seconds = measure(small, large)
     assert large_seconds < small_seconds * LINEAR_RATIO_LIMIT, (
-        f"{what + ': ' if what else ''}twice the input took {large_seconds:.3f}s against {small_seconds:.3f}s: "
-        f"{large_seconds / max(small_seconds, 1e-9):.1f}x, not about 2x"
+        f"{what + ': ' if what else ''}{SIZE_FACTOR} times the input took {large_seconds:.3f}s against "
+        f"{small_seconds:.3f}s: {large_seconds / max(small_seconds, 1e-9):.1f}x, not about {SIZE_FACTOR}x"
     )

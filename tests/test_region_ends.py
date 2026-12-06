@@ -17,7 +17,7 @@ from pathlib import Path
 import pytest
 from rdflib import RDF, BNode, Graph, URIRef
 from rdflib.term import Node
-from timing_support import assert_linear
+from timing_support import SIZE_FACTOR, assert_linear
 
 from ontolint import source_locations
 from ontolint.cli import main
@@ -463,7 +463,7 @@ def test_finding_the_ends_of_a_long_xml_line_is_linear() -> None:
         text, graph = document(n)
         return lambda: source_locations.build_source_index(text.encode(), "xml", "file:///a.rdf", graph).locations
 
-    assert_linear(index(count // 2), index(count))
+    assert_linear(index(count // SIZE_FACTOR), index(count))
     text, graph = document(count)
     found = source_locations.build_source_index(text.encode(), "xml", "file:///a.rdf", graph).locations
     last = URIRef(f"{EX}k{count - 1}")
@@ -479,7 +479,7 @@ def test_finding_the_ends_in_a_long_turtle_file_is_linear() -> None:
         nodes: set[Node] = {URIRef(f"{EX}{name}{i}") for i in range(n) for name in ("s", "o", "n")}
         return lambda: source_locations._scan(text, "turtle", "", nodes, {"ex": EX})  # noqa: SLF001
 
-    assert_linear(scan(15_000), scan(30_000))
+    assert_linear(scan(30_000 // SIZE_FACTOR), scan(30_000))
     found = scan(30_000)()
     assert found[URIRef(f"{EX}n29999")].end_column is not None
 
@@ -489,17 +489,17 @@ def test_finding_the_ends_in_a_long_jsonld_file_is_linear(tmp_path: Path) -> Non
     graph = Graph()  # built by hand: RDFLib's JSON-LD parser warns of a deprecated class
     for i in range(30_000):
         graph.add((URIRef(f"{EX}n{i}"), RDF.type, URIRef(f"{EX}K")))
-    half = json.dumps([{"@id": f"{EX}n{i}", "@type": f"{EX}K"} for i in range(15_000)])
-    half_graph = Graph()
-    for i in range(15_000):
-        half_graph.add((URIRef(f"{EX}n{i}"), RDF.type, URIRef(f"{EX}K")))
+    small = json.dumps([{"@id": f"{EX}n{i}", "@type": f"{EX}K"} for i in range(30_000 // SIZE_FACTOR)])
+    small_graph = Graph()
+    for i in range(30_000 // SIZE_FACTOR):
+        small_graph.add((URIRef(f"{EX}n{i}"), RDF.type, URIRef(f"{EX}K")))
 
     def index(data: str, built: Graph) -> Callable[[], Mapping[Node, Location]]:
         return lambda: (
             source_locations.build_source_index(data.encode(), "json-ld", "file:///a.jsonld", built).locations
         )
 
-    assert_linear(index(half, half_graph), index(text, graph))
+    assert_linear(index(small, small_graph), index(text, graph))
     found = index(text, graph)()
     assert found[URIRef(f"{EX}n29999")].end_column is not None
 

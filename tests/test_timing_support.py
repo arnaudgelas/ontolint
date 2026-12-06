@@ -6,7 +6,7 @@ import time
 
 import pytest
 import timing_support
-from timing_support import assert_linear
+from timing_support import SIZE_FACTOR, assert_linear
 
 
 def _linear(n: int) -> int:
@@ -18,18 +18,18 @@ def _quadratic(n: int) -> int:
 
 
 def test_a_linear_scan_passes() -> None:
-    assert_linear(lambda: _linear(2_000_000), lambda: _linear(4_000_000))
+    assert_linear(lambda: _linear(1_000_000), lambda: _linear(1_000_000 * SIZE_FACTOR))
 
 
 def test_a_quadratic_scan_fails() -> None:
-    with pytest.raises(AssertionError, match="twice the input"):
-        assert_linear(lambda: _quadratic(1_500), lambda: _quadratic(3_000))
+    with pytest.raises(AssertionError, match="times the input"):
+        assert_linear(lambda: _quadratic(750), lambda: _quadratic(750 * SIZE_FACTOR))
 
 
 def test_a_quadratic_scan_of_microseconds_fails() -> None:
     # Once each timed run repeats the call to reach the measured minimum, a cheap scan is compared on its ratio too.
-    with pytest.raises(AssertionError, match="twice the input"):
-        assert_linear(lambda: _quadratic(60), lambda: _quadratic(120))
+    with pytest.raises(AssertionError, match="times the input"):
+        assert_linear(lambda: _quadratic(30), lambda: _quadratic(30 * SIZE_FACTOR))
 
 
 def test_a_cheap_run_is_repeated_until_it_is_measurable() -> None:
@@ -41,12 +41,12 @@ def test_a_cheap_run_is_repeated_until_it_is_measurable() -> None:
 @pytest.mark.parametrize(
     ("small", "large", "passes"),
     [
-        (0.005, 0.0125, True),
-        (0.1, 0.25, True),
-        (0.005, 0.050, False),
-        (0.001, 0.004, False),  # 4x under what used to be the 20 ms allowance
-        (0.006, 0.024, False),
-        (0.1, 0.35, False),
+        (0.005, 0.025, True),  # 5x: linear with some fixed cost of its own
+        (0.1, 0.59, True),
+        (0.125, 0.75, False),  # the limit itself fails
+        (0.005, 0.080, False),  # 16x: quadratic
+        (0.001, 0.016, False),  # under what used to be the 20 ms allowance
+        (0.1, 0.7, False),
     ],
 )
 def test_the_limit_is_a_plain_ratio(monkeypatch: pytest.MonkeyPatch, small: float, large: float, passes: bool) -> None:
@@ -54,13 +54,13 @@ def test_the_limit_is_a_plain_ratio(monkeypatch: pytest.MonkeyPatch, small: floa
     if passes:
         assert_linear(lambda: None, lambda: None)
     else:
-        with pytest.raises(AssertionError, match="twice the input"):
+        with pytest.raises(AssertionError, match="times the input"):
             assert_linear(lambda: None, lambda: None)
 
 
 def test_the_message_names_what_was_timed(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(timing_support, "measure", lambda _small, _large: (0.01, 0.04))
-    with pytest.raises(AssertionError, match=r"^has_userinfo: twice the input took 0\.040s against 0\.010s: 4\.0x"):
+    monkeypatch.setattr(timing_support, "measure", lambda _small, _large: (0.01, 0.16))
+    with pytest.raises(AssertionError, match=r"^has_userinfo: 4 times the input took 0\.160s against 0\.010s: 16\.0x"):
         assert_linear(lambda: None, lambda: None, "has_userinfo")
 
 

@@ -15,7 +15,7 @@ from functools import partial
 from pathlib import Path
 
 import pytest
-from timing_support import assert_linear
+from timing_support import SIZE_FACTOR, assert_linear
 
 from ontolint.redaction import (
     REDACTED_USERINFO,
@@ -321,23 +321,23 @@ def test_clip_masks_before_it_cuts() -> None:
 @pytest.mark.parametrize(
     "build",
     [
-        lambda s: "a" * 100_000 * s + "://" + "b" * 100_000 * s + " @",
-        lambda s: "a" * 200_000 * s + "@",
-        lambda s: "a:" * 100_000 * s + "@",
-        lambda s: "a://" * 50_000 * s + " @",
-        lambda s: "https:" * 50_000 * s + "@",
-        lambda s: "a:" + "\n" * 200_000 * s + "@",
-        lambda s: "a" * 200_000 * s + "&#64;",
-        lambda s: "https://h " + "http:a " * 25_000 * s + "@",
-        lambda s: "https://h " + "a://b " * 25_000 * s + "@",
-        lambda s: "1" * 200_000 * s + "@",
-        lambda s: "-.+1" * 50_000 * s + "://@",
-        lambda s: "1a://" * 50_000 * s + " @",
-        lambda s: "1a:" + "\n" * 200_000 * s + "@",
-        lambda s: "https://h " + "1http:a " * 25_000 * s + "@",
-        lambda s: "_a:/" * 50_000 * s + "@",
-        lambda s: "/".join(["1a:/b"] * 50_000 * s) + "@",
-        lambda s: "_" * 200_000 * s + ":/@",
+        lambda s: "a" * 50_000 * s + "://" + "b" * 50_000 * s + " @",
+        lambda s: "a" * 100_000 * s + "@",
+        lambda s: "a:" * 50_000 * s + "@",
+        lambda s: "a://" * 25_000 * s + " @",
+        lambda s: "https:" * 25_000 * s + "@",
+        lambda s: "a:" + "\n" * 100_000 * s + "@",
+        lambda s: "a" * 100_000 * s + "&#64;",
+        lambda s: "https://h " + "http:a " * 12_500 * s + "@",
+        lambda s: "https://h " + "a://b " * 12_500 * s + "@",
+        lambda s: "1" * 100_000 * s + "@",
+        lambda s: "-.+1" * 25_000 * s + "://@",
+        lambda s: "1a://" * 25_000 * s + " @",
+        lambda s: "1a:" + "\n" * 100_000 * s + "@",
+        lambda s: "https://h " + "1http:a " * 12_500 * s + "@",
+        lambda s: "_a:/" * 25_000 * s + "@",
+        lambda s: "/".join(["1a:/b"] * 25_000 * s) + "@",
+        lambda s: "_" * 100_000 * s + ":/@",
     ],
     ids=[
         "scheme-then-authority",
@@ -363,7 +363,7 @@ def test_the_scan_is_linear(build: Callable[[int], str]) -> None:
     # CodeQL py/polynomial-redos: an unanchored scheme restarted at every letter of a run (7.8 s at 80 k), or
     # one read after the digits and signs that start a run, restarted at each of them.
     # Each entry point is timed alone: in one timer, the linear cost of the others would dilute a quadratic one.
-    small, large = build(1), build(2)  # the same input at half the size and at the full size
+    small, large = build(1), build(SIZE_FACTOR)  # the same input at a quarter of the size and at the full size
     for scan in (redact_userinfo, redact_rendered, has_userinfo, userinfo_password, userinfo_without_password):
         assert_linear(partial(scan, small), partial(scan, large), scan.__name__)
 
@@ -441,7 +441,7 @@ def test_the_stream_holds_lines_behind_an_open_authority_in_linear_time() -> Non
         stream.write("/x\n")  # the authority ends: everything held is written
         return target
 
-    assert_linear(lambda: held(50_000), lambda: held(100_000))
+    assert_linear(lambda: held(100_000 // SIZE_FACTOR), lambda: held(100_000))
     target = held(100_000)
     assert target.getvalue().startswith("see https://example.test\na note") and target.getvalue().endswith("/x\n")
 
@@ -449,9 +449,9 @@ def test_the_stream_holds_lines_behind_an_open_authority_in_linear_time() -> Non
 @pytest.mark.parametrize(
     "build",
     [
-        lambda s: "a" * 200_000 * s + "@",
-        lambda s: "1" * 200_000 * s + "@",
-        lambda s: "-.+1" * 50_000 * s + "a:",
+        lambda s: "a" * 100_000 * s + "@",
+        lambda s: "1" * 100_000 * s + "@",
+        lambda s: "-.+1" * 25_000 * s + "a:",
     ],
     ids=["scheme-run", "digit-run", "sign-tail"],
 )
@@ -465,7 +465,7 @@ def test_the_stream_scan_is_linear(build: Callable[[int], str]) -> None:
         stream.drain()
         return target.getvalue()
 
-    small, large = build(1), build(2)  # the same input at half the size and at the full size
+    small, large = build(1), build(SIZE_FACTOR)  # the same input at a quarter of the size and at the full size
     assert_linear(lambda: written(small), lambda: written(large))
     assert written(large) == large
 
