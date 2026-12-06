@@ -35,7 +35,9 @@ def assert_linear(small: Callable[[], object], large: Callable[[], object]) -> N
     """
     small_seconds = best_seconds(small)
     large_seconds = best_seconds(large)
-    limit = max(small_seconds, NOISE_FLOOR_SECONDS) * LINEAR_RATIO_LIMIT
+    # The noise floor is added to the small run, not substituted for it: a 5 ms scan that takes 50 ms at twice the
+    # size is a 10x growth and must fail, while a scan of microseconds still has the floor's room for timer noise.
+    limit = max(small_seconds * LINEAR_RATIO_LIMIT, small_seconds + NOISE_FLOOR_SECONDS)
     assert large_seconds < limit, (
         f"twice the input took {large_seconds:.3f}s against {small_seconds:.3f}s: "
         f"{large_seconds / max(small_seconds, 1e-9):.1f}x, not about 2x"

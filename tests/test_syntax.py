@@ -2,13 +2,14 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from pathlib import Path
 
 import pytest
 from timing_support import assert_linear
 
 from ontolint.cli import main
-from ontolint.syntax import choose, html_start, sniff
+from ontolint.syntax import SNIFF_BYTES, choose, html_start, sniff
 
 TURTLE = b"@prefix owl: <http://www.w3.org/2002/07/owl#> .\n<https://e.test/o> a owl:Ontology .\n"
 RDFXML = (
@@ -62,9 +63,19 @@ def test_sniff_recognises_each_syntax(data: bytes, expected: str | None) -> None
 def test_sniff_is_linear_on_a_run_of_hashes_after_a_brace() -> None:
     # CodeQL py/redos: a ``{`` followed by many ``#`` and no newline backtracked exponentially in the graph-block
     # pattern (about 40 ms at 20 ``#``, four times longer for every two more).
-    small, large = b"{" + b"#" * 2500, b"{" + b"#" * 5000
+    # sniff reads at most SNIFF_BYTES: two sizes below the bound (2 048 and 4 096 bytes) are a real 2x, and a
+    # single call is microseconds, so each timed run repeats the call to rise above the timer noise.
+    small, large = b"{" + b"#" * (SNIFF_BYTES // 2 - 1), b"{" + b"#" * (SNIFF_BYTES - 1)
     assert sniff(large) is None
-    assert_linear(lambda: sniff(small), lambda: sniff(large))
+
+    def many(data: bytes) -> Callable[[], None]:
+        def run() -> None:
+            for _ in range(5000):
+                sniff(data)
+
+        return run
+
+    assert_linear(many(small), many(large))
 
 
 def test_choose_keeps_the_extension_within_the_text_family() -> None:
