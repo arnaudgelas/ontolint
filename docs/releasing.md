@@ -105,9 +105,21 @@ also the first proof that the attestation of the release just published verifies
 
 ## A change that makes the Action need a newer ontolint
 
-The Action installs the release named by `pyproject.toml`, and `uses: ./` in this repository's own workflows
-installs that same release from PyPI. A change to `action/entrypoint.py` that needs an option the published
-release lacks (the one-run Action needs `--also-write`, #190) fails every `uses: ./` run from its merge until
-the next release is on PyPI (#342). Merge such a change in the release flow, not before it: rebase it onto
-`main` after the release commit is prepared, and push it together with that commit, the release commit as the
-head of the push. After **Action** has passed at the new tag, close the issue with that run as the evidence.
+The Action installs the release named by `pyproject.toml`, and `uses: ./` installs that same release from PyPI.
+A change to `action/entrypoint.py` that needs an option the published release lacks (the one-run Action needs
+`--also-write`, #190) makes every `uses: ./` run fail with exit 2 from the moment it is on `main` until the next
+release is on PyPI (#342). Do not merge it on its own. Land it in the release flow:
+
+1. Put the change on top of `main` locally (rebase the branch, or merge it without pushing), then run steps 1 to 4
+   above on top of it. The release commit is then the head, the tag points at it, and the changelog lists the
+   change among the commits since the previous tag. Push as in step 5: `main` and the tag together, nothing after
+   the release commit.
+2. Step 5 does not remove the window, it only keeps it as short as a release is. Every release has it: the pin
+   in `pyproject.toml` is on `main` before the wheel is on PyPI, so `uses: ./` fails from the push until **Verify**
+   has passed (tests, CodeQL, build, publish, then PyPI catching up). The only checkout-based consumer today is
+   `observe-sarif-fingerprints.yml`, a manual experiment started from a throwaway branch; the Action at a tag
+   (`uses: arnaudgelas/ontolint@vX.Y.Z`, what users run) is not affected. Do not start a checkout-based run in the
+   window. If the release fails and needs a new version, the window lasts until that version is published.
+3. **Action** runs the Action at the tag, which now contains the change, so a green **Action** is the hosted run of
+   the new Action against the released wheel. Close the issue with that run as the evidence, not with the version
+   bump.
