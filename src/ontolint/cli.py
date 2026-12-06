@@ -236,7 +236,7 @@ def build_parser() -> argparse.ArgumentParser:
         help="Add partialFingerprints to every SARIF result: primaryLocationLineHash (the baseline identity and an "
         "occurrence index; the one key code scanning documents, experimental and unobserved), ontolintIdentity/v2 "
         "and, for a result whose identity another result shares, ontolintFingerprint/v1; requires --format sarif. "
-        "Adopting it re-opens existing alerts once, and a result without a region becomes an alert at line 1",
+        "Adopting it may re-open existing alerts, and a result without a region may become an alert at line 1",
     )
     ap.add_argument(
         "--write-quality-snapshot",

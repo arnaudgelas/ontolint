@@ -242,8 +242,9 @@ def sarif_fingerprints(report: FileReport) -> list[dict[str, str]]:
 
     Every result gets ``primaryLocationLineHash``, the one key code scanning documents: the first sixteen digits of its
     :func:`identity` and the :func:`occurrence_indexes` rank, ``"<hash>:<n>"`` as code scanning writes its own.  The
-    identity holds no message, so a reworded message, a moved line or a re-serialized file keeps the value; the rank
-    keeps results that share an identity apart.  Run 46123087281 showed that code scanning ignored the two ontolint keys
+    identity holds no message, so a reworded message, a moved line or a re-serialized file keeps the 64-bit prefix
+    (shared by every result of that identity); the rank keeps results that share an identity apart and follows their
+    messages, so a sibling can take over a value.  Run 46123087281 showed that code scanning ignored the two ontolint keys
     below and matched on a value it computed itself (the rule and the source of the start line).  Whether it uses this
     key instead is an unobserved hypothesis (#289): the strategy is experimental and opt-in.
 

@@ -300,6 +300,21 @@ def test_the_index_counts_per_file_so_the_same_finding_in_two_files_has_one_valu
     assert _line_hash(first) == _line_hash(second) == f"{identity(f)[:HASH_PREFIX]}:1"
 
 
+def test_a_sibling_that_sorts_first_takes_over_the_hash_the_other_result_had_alone() -> None:
+    """The disclosed cost, pinned (review of #323): within one identity the rank follows the message, so a value is
+    handed from one finding to another when a sibling arrives.  An alert that GitHub keeps by this value would then
+    refer to the other finding; the observation must record which finding holds each alert."""
+    a = _finding("A first.")
+    b = _finding("B second.")
+
+    b_alone = _line_hash(_constructed(b)[0])
+    crowded = [_line_hash(r) for r in _constructed(a, b)]
+
+    assert crowded[0] == b_alone, "the newcomer A now holds the value B emitted alone"
+    assert crowded[1] != b_alone, "and B moved to the next rank"
+    assert _line_hash(_constructed(a)[0]) == b_alone, "A alone emits it too: the value follows the rank, not the finding"
+
+
 def test_a_sibling_that_comes_leaves_the_hash_of_an_unrelated_result_alone() -> None:
     a = _finding("A.", focus="https://example.test/A")
     b = _finding("B.", focus="https://example.test/B")
