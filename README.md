@@ -762,7 +762,9 @@ ontolint once (`--format sarif --output FILE --also-write markdown=SUMMARY`), so
 exit status is that run's own, and writes both reports before the step fails, so run the upload with `!cancelled()`.
 Earlier versions of the Action ran ontolint twice, once per format, which cost a whole second run and could make the
 two reports disagree under `--max-validation-seconds` (`docs/action-run-cost.md`). A tool failure (exit `2`) can leave
-no SARIF file, hence the `hashFiles` guard above.
+no SARIF file, hence the `hashFiles` guard above. `--quality-baseline` in `args` needs a policy with a delta budget:
+without one the report format must be json or Markdown, the Action's is SARIF, so the run stops with exit `2` before
+linting and leaves no summary (#367).
 
 What the Action does and does not do:
 
