@@ -3,10 +3,11 @@
 from __future__ import annotations
 
 import time
+from collections.abc import Callable
 
 import pytest
 import timing_support
-from timing_support import SIZE_FACTOR, assert_linear
+from timing_support import MIN_MEASURED_SECONDS, SIZE_FACTOR, assert_linear
 
 
 def _linear(n: int) -> int:
@@ -15,6 +16,29 @@ def _linear(n: int) -> int:
 
 def _quadratic(n: int) -> int:
     return sum(1 for i in range(n) for _ in range(i))
+
+
+class FakeClock:
+    """A thread clock that advances only by what the timed calls say they cost: no test depends on the real one."""
+
+    def __init__(self) -> None:
+        self.now = 0.0
+
+    def __call__(self) -> float:
+        return self.now
+
+    def costing(self, seconds: float) -> Callable[[], None]:
+        def run() -> None:
+            self.now += seconds
+
+        return run
+
+
+@pytest.fixture
+def clock(monkeypatch: pytest.MonkeyPatch) -> FakeClock:
+    fake = FakeClock()
+    monkeypatch.setattr(timing_support, "CLOCK", fake)
+    return fake
 
 
 def test_a_linear_scan_passes() -> None:
@@ -32,10 +56,31 @@ def test_a_quadratic_scan_of_microseconds_fails() -> None:
         assert_linear(lambda: _quadratic(30), lambda: _quadratic(30 * SIZE_FACTOR))
 
 
-def test_a_cheap_run_is_repeated_until_it_is_measurable() -> None:
-    times = timing_support.repeats_for(lambda: _linear(10))
-    assert times > 1
-    assert timing_support._seconds(lambda: _linear(10), times) >= timing_support.MIN_MEASURED_SECONDS  # noqa: SLF001
+@pytest.mark.parametrize(
+    ("cost", "times"),
+    [
+        (MIN_MEASURED_SECONDS * 3 / 8, 4),  # 3/8, 6/8, then 12/8 of the minimum
+        (MIN_MEASURED_SECONDS / 1_000, 1_024),
+        (MIN_MEASURED_SECONDS, 1),  # exactly the minimum is enough
+        (MIN_MEASURED_SECONDS * 2, 1),
+    ],
+)
+def test_a_cheap_run_is_repeated_until_it_is_measurable(clock: FakeClock, cost: float, times: int) -> None:
+    assert timing_support.repeats_for(clock.costing(cost)) == times
+
+
+def test_both_sizes_are_called_as_many_times_as_the_small_one_needs(clock: FakeClock) -> None:
+    small, large = MIN_MEASURED_SECONDS / 4, MIN_MEASURED_SECONDS  # the small run needs 4 calls, the large 1
+    assert timing_support.measure(clock.costing(small), clock.costing(large)) == pytest.approx((4 * small, 4 * large))
+
+
+def test_the_best_run_of_each_size_is_kept(clock: FakeClock) -> None:
+    costs = iter([MIN_MEASURED_SECONDS, 0.5, 4.0, 0.1, 0.4, 0.3, 1.2])  # calibration, then small and large in turn
+
+    def run() -> None:
+        clock.now += next(costs)
+
+    assert timing_support.measure(run, run) == pytest.approx((0.1, 0.4))
 
 
 @pytest.mark.parametrize(
@@ -64,11 +109,22 @@ def test_the_message_names_what_was_timed(monkeypatch: pytest.MonkeyPatch) -> No
         assert_linear(lambda: None, lambda: None, "has_userinfo")
 
 
-def test_the_clock_counts_this_thread_s_work_and_not_its_waiting() -> None:
-    # Waiting stands in for a machine busy with other processes: it takes wall time, not this thread's CPU time.
-    slept = 0.05
+RESOLUTION = time.get_clock_info("thread_time").resolution
+
+
+def test_the_clock_does_not_count_this_thread_s_waiting() -> None:
+    # Waiting stands in for a machine busy with other processes: it takes wall time, not this thread's CPU time. The
+    # wait is long against the clock's resolution (about 15 ms on Windows), so a tick that lands in it does not fail.
+    slept = max(0.05, 20 * RESOLUTION)
     assert timing_support._seconds(lambda: time.sleep(slept), 1) < slept / 5  # noqa: SLF001
-    assert timing_support._seconds(lambda: _linear(200_000), 1) > 0  # noqa: SLF001
+
+
+def test_the_clock_counts_this_thread_s_work() -> None:
+    # Work until the thread clock moves, however coarse it is, or until a deadline far beyond any tick.
+    started, deadline = timing_support.CLOCK(), time.perf_counter() + max(5.0, 100 * RESOLUTION)
+    while timing_support.CLOCK() == started and time.perf_counter() < deadline:
+        _linear(10_000)
+    assert timing_support.CLOCK() > started
 
 
 def test_the_two_sizes_alternate(monkeypatch: pytest.MonkeyPatch) -> None:
