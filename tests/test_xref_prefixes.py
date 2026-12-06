@@ -35,7 +35,11 @@ def test_the_list_names_its_source_and_is_sorted_lower_case_and_unique() -> None
     names = [line for line in lines if not line.startswith("#")]
 
     assert re.search(r"^# Commit: [0-9a-f]{40} \(\d{4}-\d{2}-\d{2}\)$", "\n".join(header), re.MULTILINE)
-    assert "biopragmatics/bioregistry" in "\n".join(header) and "CC0" in "\n".join(header) and "MIT" not in "\n".join(header)
+    assert (
+        "biopragmatics/bioregistry" in "\n".join(header)
+        and "CC0" in "\n".join(header)
+        and "MIT" not in "\n".join(header)
+    )
     assert f"# Entries: {len(names)}" in header
     assert names == sorted(set(names))
     assert all(name == name.lower() and name.strip() == name and ":" not in name and name for name in names)
