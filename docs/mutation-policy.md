@@ -26,10 +26,12 @@ there was no `gremlins.json`. The count of mutants only grows: raise the timeout
 cut again.
 
 Four runs printed their last `Progress N/N` and then hung until that limit (#357). `.github/scripts/mutation_watchdog.py`
-runs beside pytest: after 25 minutes without a new line in `mutation.log` it makes every Python process of the step print
-its threads' stacks into the log (`.github/scripts/hang_dump/sitecustomize.py` on `PYTHONPATH`) and ends pytest, so the
-reports are uploaded and the stacks name where the run sits. The cause is not fixed by this: read the stacks of the next
-hang.
+supervises pytest in a process group of its own and copies its output to `mutation.log`. After 25 minutes without any
+output (time since the last byte, so a quiet healthy phase shorter than that is safe) it sends SIGUSR1 to the processes
+that registered a dump file (`.github/scripts/hang_dump/sitecustomize.py`, put on `PYTHONPATH` for the command), appends
+their stacks to the log, ends the whole group (SIGTERM, then SIGKILL) and exits with 124. The policy step fails on 124
+in every mode, since an incomplete run is not a run below its advisory threshold; the reports are still uploaded. The
+cause is not fixed by this: read the stacks of the next hang.
 
 To measure a few modules, dispatch with `paths` (for example
 `src/ontolint/imports.py,src/ontolint/worker.py`). `.github/scripts/mutation_targets.py` checks it after the
