@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+import errno
 import importlib.util
 import os
+import signal
 import subprocess
 import sys
 import textwrap
@@ -239,3 +241,40 @@ def test_a_closed_console_does_not_stop_the_supervisor(tmp_path: Path) -> None:
     text = (tmp_path / "mutation.log").read_text(encoding="utf-8")
     assert text.count("x") >= LOUD
     assert "the console missed" in text
+
+
+def test_only_a_lock_held_elsewhere_counts_as_a_registration(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """A probe that fails for another reason is no proof that a registered process is alive (review of #360)."""
+    path = tmp_path / "123.dump"
+    path.write_text("", encoding="utf-8")
+    for code, held in ((errno.EAGAIN, True), (errno.EACCES, True), (errno.ENOLCK, False), (errno.EBADF, False)):
+
+        def lockf(_fd: int, _cmd: int, code: int = code) -> None:
+            raise OSError(code, os.strerror(code))
+
+        monkeypatch.setattr(watchdog.fcntl, "lockf", lockf)
+        assert watchdog.holds_registration(path) is held
+
+
+def test_a_process_whose_lock_is_not_held_is_not_signalled(tmp_path: Path) -> None:
+    (tmp_path / f"{os.getpid()}.dump").write_text("", encoding="utf-8")  # this process: alive, but not registered
+    assert watchdog.signal_registered(tmp_path, signal.SIGUSR1) == []
+
+
+def test_a_registered_process_is_signalled(tmp_path: Path) -> None:
+    env = {**os.environ, "PYTHONPATH": str(SCRIPTS / "hang_dump"), "HANG_DUMP_DIR": str(tmp_path)}
+    code = "import threading; threading.Event().wait()"
+    live = subprocess.Popen([sys.executable, "-c", code], env=env)  # noqa: S603
+    try:
+        deadline = time.monotonic() + BUDGET
+        while live.pid not in watchdog.registered(tmp_path) and time.monotonic() < deadline:
+            time.sleep(0.05)
+        assert watchdog.signal_registered(tmp_path, signal.SIGUSR1) == [live.pid]
+        dump = tmp_path / f"{live.pid}.dump"
+        while "most recent call first" not in dump.read_text(encoding="utf-8") and time.monotonic() < deadline:
+            time.sleep(0.05)
+        assert "most recent call first" in dump.read_text(encoding="utf-8")
+        assert live.poll() is None  # the hook took it: SIGUSR1 did not kill it
+    finally:
+        live.kill()
+        live.wait()
