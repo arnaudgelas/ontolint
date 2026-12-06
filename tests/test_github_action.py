@@ -715,6 +715,21 @@ def test_the_probes_pass_the_flag_of_their_matrix_entry_and_no_other_job_does_it
     assert all(second[n] == first[n] for n in second if n != "adopt"), "the others keep the flag of their first upload"
 
 
+def test_the_handoff_probes_lint_with_the_shapes_of_their_own_directory() -> None:
+    """#368: the handoff inputs share an identity only with the shapes; without them they test nothing."""
+    for job in ("probe-first", "probe-second"):
+        text = _observe_jobs()[job]
+        assert "args: ${{ matrix.args }}" in text
+        for name in ("handoff-plain", "handoff-fp", "handback-plain", "handback-fp"):
+            assert re.search(rf"- name: {name}\n.*\n\s+args: \|-\n\s+--shapes\n\s+obs/{name}/shapes.ttl\n", text), (
+                job,
+                name,
+            )
+    prepare = _observe_jobs()["prepare"]
+    assert 'handoff-shapes.ttl "obs/handoff-$flag/shapes.ttl"' in prepare
+    assert 'handoff-shapes.ttl "obs/handback-$flag/shapes.ttl"' in prepare
+
+
 def test_the_experiments_upload_different_paths_so_that_they_do_not_share_alerts() -> None:
     """Run 46123087281 uploaded one path to two categories, so one alert held an instance of each (#297)."""
     assert "obs/kitchen.ttl" not in OBSERVE

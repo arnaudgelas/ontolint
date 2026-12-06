@@ -371,8 +371,8 @@ def test_summarize_prints_the_table(tmp_path: Path, capsys: pytest.CaptureFixtur
 # --- the inputs ------------------------------------------------------------------------------------------------------
 
 
-def _results(capsys: pytest.CaptureFixture[str], path: Path) -> list[dict[str, Any]]:
-    assert ontolint_main([str(path), "--format", "sarif", "--sarif-fingerprints"]) in (0, 1)
+def _results(capsys: pytest.CaptureFixture[str], path: Path, *extra: str) -> list[dict[str, Any]]:
+    assert ontolint_main([str(path), "--format", "sarif", "--sarif-fingerprints", *extra]) in (0, 1)
     return json.loads(capsys.readouterr().out)["runs"][0]["results"]
 
 
@@ -416,10 +416,55 @@ def test_the_move_input_moves_every_declaration_and_changes_no_identity(capsys: 
     assert not {_line(r) for r in moved} & {_line(r) for r in second if r["ruleId"] == "LEX001"}
 
 
+def _todo_hashes(capsys: pytest.CaptureFixture[str], name: str) -> dict[str, str]:
+    """The ``primaryLocationLineHash`` of each SHACL001 result of a handoff input, by the note it reports."""
+    results = _results(capsys, INPUTS / name, "--shapes", str(INPUTS / "handoff-shapes.ttl"))
+    return {
+        r["message"]["text"].split(" [", 1)[0]: r["partialFingerprints"]["primaryLocationLineHash"]
+        for r in results
+        if r["ruleId"] == "SHACL001"
+    }
+
+
+def test_the_handoff_inputs_hand_the_incumbent_s_value_to_a_sibling_that_ranks_first(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """#368: the `sibling` inputs share no identity, so they cannot show a value passed from one finding to another.
+    These do: two results of one identity whose messages differ, the new one ranking first.  `handoff` uploads `one`
+    then `two` (the sibling comes and takes the value), `handback` `two` then `one` (it goes and gives it back)."""
+    one = _todo_hashes(capsys, "handoff-one.ttl")
+    two = _todo_hashes(capsys, "handoff-two.ttl")
+
+    assert set(one) == {"TODO m"} and set(two) == {"TODO m", "TODO b"}
+    prefix = one["TODO m"].split(":")[0]
+    assert {v.split(":")[0] for v in two.values()} == {prefix}, "one identity"
+    assert one["TODO m"] == f"{prefix}:1"
+    assert two == {"TODO b": f"{prefix}:1", "TODO m": f"{prefix}:2"}, "the newcomer takes the incumbent's value"
+    lines = {
+        _line(r)
+        for r in _results(capsys, INPUTS / "handoff-two.ttl", "--shapes", str(INPUTS / "handoff-shapes.ttl"))
+        if r["ruleId"] == "SHACL001"
+    }
+    assert len(lines) == 1, "both on one line, so the line cannot tell them apart either"
+
+
+def test_the_handoff_inputs_change_nothing_else(capsys: pytest.CaptureFixture[str]) -> None:
+    shapes = ("--shapes", str(INPUTS / "handoff-shapes.ttl"))
+    one = _results(capsys, INPUTS / "handoff-one.ttl", *shapes)
+    two = _results(capsys, INPUTS / "handoff-two.ttl", *shapes)
+
+    others = [Counter(_identities([r for r in rs if r["ruleId"] != "SHACL001"])) for rs in (one, two)]
+    assert others[0] == others[1]
+    assert sum(_identities(two).values()) - sum(_identities(one).values()) == 1
+
+
 def test_every_input_is_described_in_the_readme_of_the_directory() -> None:
     readme = (INPUTS / "README.md").read_text(encoding="utf-8")
 
     assert sorted(p.name for p in INPUTS.glob("*.ttl")) == [
+        "handoff-one.ttl",
+        "handoff-shapes.ttl",
+        "handoff-two.ttl",
         "line.ttl",
         "move-first.ttl",
         "move-second.ttl",

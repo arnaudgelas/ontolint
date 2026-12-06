@@ -109,6 +109,14 @@ jobs:
             cp tests/fixtures/sarif_observation/sibling-second.ttl "obs/sibling-$flag/second.ttl"
             cp tests/fixtures/sarif_observation/move-first.ttl "obs/move-$flag/first.ttl"
             cp tests/fixtures/sarif_observation/move-second.ttl "obs/move-$flag/second.ttl"
+            # One identity, two messages: a sibling that ranks first comes (handoff) or goes (handback), #368.
+            mkdir -p "obs/handoff-$flag" "obs/handback-$flag"
+            cp tests/fixtures/sarif_observation/handoff-shapes.ttl "obs/handoff-$flag/shapes.ttl"
+            cp tests/fixtures/sarif_observation/handoff-one.ttl "obs/handoff-$flag/first.ttl"
+            cp tests/fixtures/sarif_observation/handoff-two.ttl "obs/handoff-$flag/second.ttl"
+            cp tests/fixtures/sarif_observation/handoff-shapes.ttl "obs/handback-$flag/shapes.ttl"
+            cp tests/fixtures/sarif_observation/handoff-two.ttl "obs/handback-$flag/first.ttl"
+            cp tests/fixtures/sarif_observation/handoff-one.ttl "obs/handback-$flag/second.ttl"
           done
       - name: Keep the files
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -347,6 +355,26 @@ jobs:
             flag: "false"
           - name: move-fp
             flag: "true"
+          - name: handoff-plain
+            flag: "false"
+            args: |-
+              --shapes
+              obs/handoff-plain/shapes.ttl
+          - name: handoff-fp
+            flag: "true"
+            args: |-
+              --shapes
+              obs/handoff-fp/shapes.ttl
+          - name: handback-plain
+            flag: "false"
+            args: |-
+              --shapes
+              obs/handback-plain/shapes.ttl
+          - name: handback-fp
+            flag: "true"
+            args: |-
+              --shapes
+              obs/handback-fp/shapes.ttl
           - name: adopt
             flag: "false"
     steps:
@@ -370,6 +398,7 @@ jobs:
           fail-on: never
           sarif-file: ${{ matrix.name }}-first.sarif
           sarif-fingerprints: ${{ matrix.flag }}
+          args: ${{ matrix.args }}
           summary: "false"
       - name: Upload the first version
         uses: github/codeql-action/upload-sarif@33d7b85da1a04171e211befe2c739303b9a4c066 # v4.39.3
@@ -390,7 +419,8 @@ jobs:
           retention-days: 30
 
   # The experiments that change something between two uploads to one category: the sibling that comes, the lines that
-  # move, and the flag that is turned on.  `line-*` has one upload and is not here.
+  # move, the sibling of one identity that ranks first and comes (handoff) or goes (handback), and the flag that is
+  # turned on.  `line-*` has one upload and is not here.
   probe-second:
     name: Second upload of ${{ matrix.name }}
     needs:
@@ -416,6 +446,26 @@ jobs:
             flag: "false"
           - name: move-fp
             flag: "true"
+          - name: handoff-plain
+            flag: "false"
+            args: |-
+              --shapes
+              obs/handoff-plain/shapes.ttl
+          - name: handoff-fp
+            flag: "true"
+            args: |-
+              --shapes
+              obs/handoff-fp/shapes.ttl
+          - name: handback-plain
+            flag: "false"
+            args: |-
+              --shapes
+              obs/handback-plain/shapes.ttl
+          - name: handback-fp
+            flag: "true"
+            args: |-
+              --shapes
+              obs/handback-fp/shapes.ttl
           - name: adopt
             flag: "true"
     steps:
@@ -439,6 +489,7 @@ jobs:
           fail-on: never
           sarif-file: ${{ matrix.name }}-second.sarif
           sarif-fingerprints: ${{ matrix.flag }}
+          args: ${{ matrix.args }}
           summary: "false"
       - name: Upload the second version
         uses: github/codeql-action/upload-sarif@33d7b85da1a04171e211befe2c739303b9a4c066 # v4.39.3
@@ -488,7 +539,7 @@ jobs:
         run: |
           set -euo pipefail
           python3 scripts/observe_sarif_alerts.py summarize evidence \
-            --names plain fp pair line-plain line-fp sibling-plain sibling-fp move-plain move-fp adopt > summary.md
+            --names plain fp pair line-plain line-fp sibling-plain sibling-fp move-plain move-fp handoff-plain handoff-fp handback-plain handback-fp adopt > summary.md
           cat summary.md >> "$GITHUB_STEP_SUMMARY"
           cat summary.md
       - name: Keep the evidence
@@ -521,7 +572,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        name: [plain, fp, pair, line-plain, line-fp, sibling-plain, sibling-fp, move-plain, move-fp, adopt]
+        name: [plain, fp, pair, line-plain, line-fp, sibling-plain, sibling-fp, move-plain, move-fp, handoff-plain, handoff-fp, handback-plain, handback-fp, adopt]
     steps:
       # 6. Leave no alert behind: one empty report per category, one upload per category in each job.  A run that
       # preflight refused closes nothing: what is there was not opened by this run.
