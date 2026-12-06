@@ -41,11 +41,11 @@ def _script() -> ModuleType:
 script = _script()
 
 
-def _alert(number: int, rule: str = "LEX001", *categories: str) -> dict[str, Any]:
+def _alert(number: int, rule: str = "LEX001", *categories: str, message: str = "m") -> dict[str, Any]:
     return {
         "number": number,
         "rule": rule,
-        "instances": [{"category": c, "path": "obs/x.ttl"} for c in categories],
+        "instances": [{"category": c, "path": "obs/x.ttl", "start_line": 6, "message": message} for c in categories],
     }
 
 
@@ -56,9 +56,15 @@ def _snap(open_alerts: Sequence[dict[str, Any]] = (), fixed: Sequence[dict[str, 
 class FakeGh:
     """The ``gh api`` answers for a set of alerts: pages as ``--paginate`` prints them (one array per page)."""
 
-    def __init__(self, open_alerts: Sequence[dict[str, Any]], fixed: Sequence[dict[str, Any]] = ()) -> None:
+    def __init__(
+        self,
+        open_alerts: Sequence[dict[str, Any]],
+        fixed: Sequence[dict[str, Any]] = (),
+        analyses: Sequence[dict[str, Any]] = (),
+    ) -> None:
         self.open_alerts = list(open_alerts)
         self.fixed = list(fixed)
+        self.analyses = list(analyses)
         self.calls: list[list[str]] = []
 
     def __call__(self, argv: Sequence[str]) -> str:
@@ -68,8 +74,18 @@ class FakeGh:
             number = int(path.split("/alerts/")[1].split("/")[0])
             alert = next(a for a in self.open_alerts if a["number"] == number)
             return json.dumps(
-                [{"ref": REF, "category": i["category"], "location": {"path": i["path"]}} for i in alert["instances"]]
+                [
+                    {
+                        "ref": REF,
+                        "category": i["category"],
+                        "location": {"path": i["path"], "start_line": i["start_line"], "end_line": i["start_line"]},
+                        "message": {"text": i["message"]},
+                    }
+                    for i in alert["instances"]
+                ]
             )
+        if "/analyses?" in path:
+            return json.dumps(self.analyses)
         if "state=fixed" in path:
             return json.dumps(
                 [{"number": a["number"], "most_recent_instance": {"category": a["category"]}} for a in self.fixed]
@@ -104,7 +120,10 @@ def test_a_snapshot_holds_the_instances_of_every_open_alert_and_the_category_of_
     taken = script.snapshot(gh, REPO, REF)
 
     assert [a["number"] for a in taken["open"]] == [1, 2, 3, 4, 5], "all pages are read"
-    assert all(a["instances"] == [{"category": "ontolint-observe-a", "path": "obs/x.ttl"}] for a in taken["open"])
+    assert all(
+        a["instances"] == [{"category": "ontolint-observe-a", "path": "obs/x.ttl", "start_line": 6, "message": "m"}]
+        for a in taken["open"]
+    )
     assert taken["fixed"] == [{"number": 9, "category": "ontolint-observe-b"}]
     instance_calls = [c[-1] for c in gh.calls if "/instances" in c[-1]]
     assert instance_calls == [
@@ -213,10 +232,82 @@ def test_the_table_counts_kept_new_and_no_longer_open_alerts_by_instance(tmp_pat
         for line in table.split("\n")
         if line.startswith("| `")
     }
-    # results, without a region, alerts in the category, kept, new, no longer open, open on the ref
-    assert rows["`fp`"] == ["3 / 3", "1 / 1", "3 / 3", "1", "2", "2", "3 / 4"]
-    assert rows["`pair`"] == ["2", "0", "1", "", "", "", "1"]
+    # results, kept by code scanning, without a region, alerts in the category, kept, other finding, new,
+    # no longer open, open on the ref
+    assert rows["`fp`"] == ["3 / 3", "", "1 / 1", "3 / 3", "1", "0", "2", "2", "3 / 4"]
+    assert rows["`pair`"] == ["2", "", "0", "1", "", "", "", "", "1"]
     assert "docs/sarif-fingerprints-observation.md" in table
+
+
+def test_a_kept_number_whose_instance_holds_another_finding_is_counted_and_named(tmp_path: Path) -> None:
+    """#289, #368: a sibling that ranks first takes over the value of the finding that had it alone.  If code scanning
+    keeps the alert by that value, the number is kept and the counts look like a pass; the finding behind it changed."""
+    cat = "ontolint-observe-handoff-fp"
+    _write(tmp_path, "before.json", _snap())
+    _write(tmp_path, "handoff-fp-first.sarif", _sarif(True))
+    _write(tmp_path, "handoff-fp-second.sarif", _sarif(True, True))
+    _write(tmp_path, "handoff-fp-1.json", _snap([_alert(1, "SHACL001", cat, message="TODO m")]))
+    _write(
+        tmp_path,
+        "handoff-fp-2.json",
+        _snap([_alert(1, "SHACL001", cat, message="TODO b"), _alert(2, "SHACL001", cat, message="TODO m")]),
+    )
+
+    assert script.reassigned(
+        json.loads((tmp_path / "handoff-fp-1.json").read_text(encoding="utf-8")),
+        json.loads((tmp_path / "handoff-fp-2.json").read_text(encoding="utf-8")),
+        "handoff-fp",
+    ) == [(1, "TODO m", "TODO b")]
+    table = script.summarize(tmp_path, ["handoff-fp"])
+
+    row = next(line for line in table.split("\n") if line.startswith("| `handoff-fp`"))
+    # kept 1, other finding 1, new 1, no longer open 0
+    assert [c.strip() for c in row.split("|")[6:10]] == ["1", "1", "1", "0"]
+    assert "* `handoff-fp` #1: TODO m → TODO b" in table
+
+
+def test_a_kept_number_that_holds_the_same_finding_on_another_line_is_not_another_finding() -> None:
+    """The `move` experiments move every finding: the line changes, the finding behind the number does not."""
+    one = _snap([_alert(3, "LEX001", "ontolint-observe-move-fp", message="ex:A")])
+    two = _snap([_alert(3, "LEX001", "ontolint-observe-move-fp", message="ex:A")])
+    two["open"][0]["instances"][0]["start_line"] = 10
+
+    assert script.reassigned(one, two, "move-fp") == []
+    assert script.reassigned(one, _snap([_alert(3, "LEX002", "ontolint-observe-move-fp", message="ex:A")]), "move-fp")
+
+
+def test_a_snapshot_keeps_the_latest_analysis_of_each_category_of_the_experiment() -> None:
+    analyses = [
+        {"category": "ontolint-observe-fp", "created_at": "2026-12-01T10:00:00Z", "results_count": 138, "warning": ""},
+        {"category": "ontolint-observe-fp", "created_at": "2026-12-01T11:00:00Z", "results_count": 100, "warning": "w"},
+        {"category": "codeql", "created_at": "2026-12-01T12:00:00Z", "results_count": 5, "warning": ""},
+    ]
+
+    taken = script.snapshot(FakeGh([], analyses=analyses), REPO, REF)
+
+    assert taken["analyses"] == [
+        {"category": "ontolint-observe-fp", "created_at": "2026-12-01T11:00:00Z", "results_count": 100, "warning": "w"}
+    ]
+
+
+def test_the_table_shows_what_code_scanning_kept_of_each_upload_and_its_warnings(tmp_path: Path) -> None:
+    """An upload code scanning rejected or truncated makes every other figure of its row unreadable."""
+    cat = "ontolint-observe-fp"
+    _write(tmp_path, "before.json", _snap())
+    _write(tmp_path, "fp-first.sarif", _sarif(True, True, True))
+    _write(tmp_path, "fp-second.sarif", _sarif(True, True, True))
+    one = _snap([_alert(1, "R", cat)]) | {"analyses": [{"category": cat, "results_count": 3, "warning": ""}]}
+    two = _snap([_alert(1, "R", cat)]) | {
+        "analyses": [{"category": cat, "results_count": 2, "warning": "1 result | dropped"}]
+    }
+    _write(tmp_path, "fp-1.json", one)
+    _write(tmp_path, "fp-2.json", two)
+
+    table = script.summarize(tmp_path, ["fp"])
+
+    row = next(line for line in table.split("\n") if line.startswith("| `fp`"))
+    assert row.split("|")[3].strip() == "3 / 2"
+    assert "* `fp` (upload 2): 1 result \\| dropped" in table
 
 
 def test_a_result_without_a_region_is_one_whose_locations_hold_no_region() -> None:
@@ -256,7 +347,11 @@ def test_a_snapshot_without_a_stage_is_the_one_taken_before_the_run(tmp_path: Pa
     env = {"GITHUB_REPOSITORY": REPO, "GITHUB_REF": REF}
 
     assert script.main(["snapshot", "--name", "before", "--out", str(tmp_path)], env, FakeGh([])) == 0
-    assert json.loads((tmp_path / "before.json").read_text(encoding="utf-8")) == {"open": [], "fixed": []}
+    assert json.loads((tmp_path / "before.json").read_text(encoding="utf-8")) == {
+        "open": [],
+        "fixed": [],
+        "analyses": [],
+    }
 
 
 def test_snapshot_needs_the_repository_and_the_ref(tmp_path: Path) -> None:
@@ -270,7 +365,7 @@ def test_summarize_prints_the_table(tmp_path: Path, capsys: pytest.CaptureFixtur
     _write(tmp_path, "plain-1.json", _snap([_alert(1, "R", "ontolint-observe-plain")]))
 
     assert script.main(["summarize", str(tmp_path), "--names", "plain"], {}) == 0
-    assert "| `plain` | 1 | 0 | 1 |" in capsys.readouterr().out
+    assert "| `plain` | 1 |  | 0 | 1 |" in capsys.readouterr().out
 
 
 # --- the inputs ------------------------------------------------------------------------------------------------------
