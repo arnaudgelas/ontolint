@@ -1,7 +1,7 @@
 # Database prefixes of OBO017: the names in Bioregistry, lower-cased, one per line.
 # Source: https://github.com/biopragmatics/bioregistry (src/bioregistry/data/bioregistry.json, curated data: CC0 1.0)
 # Commit: c4b5e94b9d081495b785a3ee6793461b4085579f (2026-11-28)
-# Entries: 3749
+# Entries: 3745
 # Written by scripts/xref_prefixes.py; do not edit by hand.
 3dmet
 4dn
@@ -91,7 +91,6 @@ aphidbase.transcript
 apid.interactions
 apidb_plasmodb
 apo
-apollo_sv
 apollosv
 apto
 arachnoserver
@@ -1995,9 +1994,6 @@ nif.dysfunction
 nif.ext
 nif.grossanatomy
 nif.std
-nif_cell
-nif_dysfunction
-nif_grossanatomy
 nif_subcellular
 nifext
 nifstd

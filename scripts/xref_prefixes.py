@@ -1,10 +1,12 @@
 """Write ``src/ontolint/data/xref_prefixes.txt``, the database prefixes OBO017 knows, from a Bioregistry export.
 
-The list is the lower-cased union of every prefix, synonym and preferred prefix (the OBO Foundry's too) of the
-entries in Bioregistry's ``bioregistry.json`` (the manually curated file: CC0 1.0 per
-the README, MIT being its code licence), one per line, sorted, under a header that names the
-source commit.  A name with whitespace or a colon (a database's title filed as a synonym) can never be the prefix of
-a cross-reference and is left out.  The list is committed, so a run needs no network; this script renews it::
+The list is the lower-cased union of every key, synonym and preferred prefix of the entries in Bioregistry's
+``bioregistry.json`` (the manually curated file: CC0 1.0 per the README, MIT being its code licence), one per line,
+sorted, under a header that names the source commit.  The ``obofoundry`` block of an entry is not read: it holds
+metadata aligned from the OBO Foundry registry, whose terms were not verified, and at commit ``c4b5e94b`` it added
+only four names (``apollo_sv``, ``nif_cell``, ``nif_dysfunction``, ``nif_grossanatomy``).  A name with whitespace or
+a colon (a database's title filed as a synonym) can never be the prefix of a cross-reference and is left out.  The
+list is committed, so a run needs no network; this script renews it::
 
     curl -fsSL -o /tmp/bioregistry.json https://raw.githubusercontent.com/biopragmatics/bioregistry/<COMMIT>/src/bioregistry/data/bioregistry.json
     uv run python scripts/xref_prefixes.py /tmp/bioregistry.json --commit <COMMIT> --date <YYYY-MM-DD>
@@ -31,10 +33,9 @@ def prefixes(registry: dict[str, dict[str, object]]) -> list[str]:
         synonyms = entry.get("synonyms")
         if isinstance(synonyms, list):
             names.update(s for s in synonyms if isinstance(s, str))
-        for holder in (entry, entry.get("obofoundry")):
-            preferred = holder.get("preferred_prefix") if isinstance(holder, dict) else None
-            if isinstance(preferred, str):
-                names.add(preferred)
+        preferred = entry.get("preferred_prefix")
+        if isinstance(preferred, str):
+            names.add(preferred)
     return sorted({name.lower() for name in names if USABLE.fullmatch(name)})
 
 

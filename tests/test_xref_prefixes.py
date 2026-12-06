@@ -58,8 +58,9 @@ def test_the_databases_a_curator_writes_are_in_the_list() -> None:
 
 
 def test_the_generator_writes_the_names_synonyms_and_preferred_prefixes_lower_cased(generator: ModuleType) -> None:
+    """Keys, synonyms and the entry's preferred prefix; not the obofoundry block, whose terms were not verified."""
     registry = {
-        "Pmid": {"synonyms": ["PubMed", "MEDLINE"], "obofoundry": {"preferred_prefix": "PMID"}},
+        "Pmid": {"synonyms": ["PubMed", "MEDLINE"], "obofoundry": {"preferred_prefix": "OBOONLY"}},
         "go": {"preferred_prefix": "GO"},
         "x.y": {},
         "odd": {"synonyms": "not a list", "obofoundry": "not a dict"},
