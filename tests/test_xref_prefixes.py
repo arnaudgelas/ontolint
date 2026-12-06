@@ -15,6 +15,7 @@ import pytest
 from rdflib import Graph
 
 from ontolint import engine
+from ontolint.models import Finding
 from ontolint.policy import Policy
 from ontolint.rules import obo
 
@@ -198,3 +199,44 @@ def test_obo017_collects_only_when_it_is_selected(monkeypatch: pytest.MonkeyPatc
     loaded.clear()
     rules, built = lint(obo_ids)  # the OBO family with OBO017 ignored
     assert "OBO017" not in rules and built == [] and loaded == []
+
+
+def _obo017(turtle: str) -> tuple[Finding, ...]:
+    prefixes = (
+        "@prefix ex: <http://example.org/> . @prefix owl: <http://www.w3.org/2002/07/owl#> . "
+        "@prefix oio: <http://www.geneontology.org/formats/oboInOwl#> . "
+    )
+    graph = Graph().parse(data=prefixes + turtle, format="turtle")
+    return engine.execute(engine.build_context(graph, None, Policy()), ["OBO017"]).findings
+
+
+def test_obo017_reports_each_unknown_prefix_once_on_the_ontology() -> None:
+    """Values are counted under their prefix, not reported one by one: the report is bounded by the prefixes."""
+    classes = " ".join(f'ex:C{i:03d} a owl:Class ; oio:hasDbXref "GOC:c{i}", "PMID:{i}" .' for i in range(50))
+    findings = _obo017('ex:onto a owl:Ontology . ex:A a owl:Class ; oio:hasDbXref "GOC:a", "PATOC:x" . ' + classes)
+
+    assert [(f.rule, f.focus, f.subject[-1]) for f in findings] == [
+        ("OBO017", "http://example.org/onto", "GOC"),
+        ("OBO017", "http://example.org/onto", "PATOC"),
+    ]
+    goc = findings[0].message
+    assert "51 database cross-references (oboInOwl:hasDbXref) on 51 terms" in goc
+    assert "'GOC:a' on <http://example.org/A>, 'GOC:c0' on <http://example.org/C000>" in goc
+    assert goc.endswith("and 48 more.")
+    assert findings[0].related == ("http://example.org/A", "http://example.org/C000", "http://example.org/C001")
+    assert "1 database cross-reference (oboInOwl:hasDbXref) on 1 term: 'PATOC:x'" in findings[1].message
+
+
+def test_obo017_identity_is_the_prefix_not_its_values() -> None:
+    """A new value with a prefix already reported changes the message, not the baseline identity."""
+    before = _obo017('ex:onto a owl:Ontology . ex:A a owl:Class ; oio:hasDbXref "GOC:a" .')
+    header = 'ex:onto a owl:Ontology . ex:A a owl:Class ; oio:hasDbXref "GOC:a" .'
+    after = _obo017(header + ' ex:B a owl:Class ; oio:hasDbXref "GOC:b" .')
+
+    assert [(f.focus, f.subject) for f in before] == [(f.focus, f.subject) for f in after]
+    assert before[0].message != after[0].message
+
+
+def test_obo017_without_an_ontology_header_reports_on_the_graph() -> None:
+    findings = _obo017('ex:A a owl:Class ; oio:hasDbXref "NOSUCHDB:1" .')
+    assert [f.focus for f in findings] == ["urn:ontolint:graph"]

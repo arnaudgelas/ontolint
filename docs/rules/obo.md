@@ -2125,12 +2125,12 @@ ex:i a owl:NamedIndividual ; oio:hasDbXref "http://example.org/x" .
 #### OBO017: Database cross-reference with a prefix no known registry lists
 
 - **Severity:** info
-- **Scope:** term
+- **Scope:** ontology
 - **Category:** context-dependent
 - **Module:** [`obo`](#module-obo)
 - **Fix:** Check the prefix against Bioregistry (bioregistry.io): a misspelt one cannot be resolved.
 
-**Specification.** An ``oboInOwl:hasDbXref`` literal on the same terms and axiom annotations as OBO015 that is a ``PREFIX:local`` cross-reference (OBO015's grammar, and not a URL, which is OBO016's) whose ``PREFIX``, compared without regard to case, is none of the ~3,700 names of the embedded list ``data/xref_prefixes.txt`` (every prefix, synonym and preferred prefix of the Bioregistry entries at the commit its header names; no network is used).  One finding per value, with no cap or aggregation: the report grows with the number of values (61,067 findings, a 29.5-MB JSON report and 207 s on the 161-MB ``go.owl``), and ``--profile obo`` selects it.  Info and opt-in with the family: the list says which databases a registry knows, not which are correct.  An ontology's own prefixes and non-database sources (``GOC`` for a curator, ``PATOC``, ``WordNet``) are reported, because nothing in the graph tells them from a misspelling.  Measured on six OBO ontologies in ``docs/validation/xref-prefixes.md``.
+**Specification.** An ``oboInOwl:hasDbXref`` literal on the same terms and axiom annotations as OBO015 that is a ``PREFIX:local`` cross-reference (OBO015's grammar, and not a URL, which is OBO016's) whose ``PREFIX``, compared without regard to case, is none of the ~3,700 names of the embedded list ``data/xref_prefixes.txt`` (every prefix, synonym and preferred prefix of the Bioregistry entries at the commit its header names; no network is used).  One finding per prefix as written, not per value: its focus is the lexically first ontology IRI of the graph (else ``urn:ontolint:graph``), its subject the prefix, and its message counts the values (distinct term and value pairs) and the terms and quotes the first three by term IRI, which are also its related terms.  The report grows with the number of distinct unknown prefixes, not values (one finding per value gave 61,067 on a ``go.owl``), so OBO017 adds tens of results, not tens of thousands, to the 25,000 GitHub accepts in a SARIF run.  A baseline entry is the prefix: a new value with a prefix already reported changes the counts, not the identity, and is not reported apart; a new prefix is a new finding.  Info and opt-in with the family: the list says which databases a registry knows, not which are correct.  An ontology's own prefixes and non-database sources (``GOC`` for a curator, ``PATOC``, ``WordNet``) are reported, because nothing in the graph tells them from a misspelling. Measured in ``docs/validation/xref-prefixes.md``.
 
 *Flagged:* `unknown prefix`
 
@@ -2140,7 +2140,7 @@ ex:i a owl:NamedIndividual ; oio:hasDbXref "http://example.org/x" .
 ex:A a owl:Class ; oio:hasDbXref "NOSUCHDB:123" .
 ```
 
-Reported: `Database cross-reference 'NOSUCHDB:123' (oboInOwl:hasDbXref) has the prefix 'NOSUCHDB', which the embedded Bioregistry list does not contain.`
+Reported: `The prefix 'NOSUCHDB', which the embedded Bioregistry list does not contain, is used by 1 database cross-reference (oboInOwl:hasDbXref) on 1 term: 'NOSUCHDB:123' on <https://example.test/onto#A>.`
 
 *Flagged:* `misspelt prefix`
 
@@ -2150,7 +2150,7 @@ Reported: `Database cross-reference 'NOSUCHDB:123' (oboInOwl:hasDbXref) has the 
 ex:A a owl:Class ; oio:hasDbXref "PMDI:12345" .
 ```
 
-Reported: `Database cross-reference 'PMDI:12345' (oboInOwl:hasDbXref) has the prefix 'PMDI', which the embedded Bioregistry list does not contain.`
+Reported: `The prefix 'PMDI', which the embedded Bioregistry list does not contain, is used by 1 database cross-reference (oboInOwl:hasDbXref) on 1 term: 'PMDI:12345' on <https://example.test/onto#A>.`
 
 *Flagged:* `on a property`
 
@@ -2160,7 +2160,7 @@ Reported: `Database cross-reference 'PMDI:12345' (oboInOwl:hasDbXref) has the pr
 ex:p a owl:ObjectProperty ; oio:hasDbXref "NOSUCHDB:1" .
 ```
 
-Reported: `Database cross-reference 'NOSUCHDB:1' (oboInOwl:hasDbXref) has the prefix 'NOSUCHDB', which the embedded Bioregistry list does not contain.`
+Reported: `The prefix 'NOSUCHDB', which the embedded Bioregistry list does not contain, is used by 1 database cross-reference (oboInOwl:hasDbXref) on 1 term: 'NOSUCHDB:1' on <https://example.test/onto#p>.`
 
 *Flagged:* `language-tagged`
 
@@ -2170,7 +2170,7 @@ Reported: `Database cross-reference 'NOSUCHDB:1' (oboInOwl:hasDbXref) has the pr
 ex:A a owl:Class ; oio:hasDbXref "NOSUCHDB:1"@en .
 ```
 
-Reported: `Database cross-reference 'NOSUCHDB:1' (oboInOwl:hasDbXref) has the prefix 'NOSUCHDB', which the embedded Bioregistry list does not contain.`
+Reported: `The prefix 'NOSUCHDB', which the embedded Bioregistry list does not contain, is used by 1 database cross-reference (oboInOwl:hasDbXref) on 1 term: 'NOSUCHDB:1' on <https://example.test/onto#A>.`
 
 *Flagged:* `one good and one unknown`
 
@@ -2180,7 +2180,7 @@ Reported: `Database cross-reference 'NOSUCHDB:1' (oboInOwl:hasDbXref) has the pr
 ex:A a owl:Class ; oio:hasDbXref "PMID:1", "NOSUCHDB:2" .
 ```
 
-Reported: `Database cross-reference 'NOSUCHDB:2' (oboInOwl:hasDbXref) has the prefix 'NOSUCHDB', which the embedded Bioregistry list does not contain.`
+Reported: `The prefix 'NOSUCHDB', which the embedded Bioregistry list does not contain, is used by 1 database cross-reference (oboInOwl:hasDbXref) on 1 term: 'NOSUCHDB:2' on <https://example.test/onto#A>.`
 
 *Flagged:* `axiom annotation`
 
@@ -2190,7 +2190,7 @@ Reported: `Database cross-reference 'NOSUCHDB:2' (oboInOwl:hasDbXref) has the pr
 ex:A a owl:Class . [] a owl:Axiom ; owl:annotatedSource ex:A ; owl:annotatedProperty obo:IAO_0000115 ; owl:annotatedTarget "A thing." ; oio:hasDbXref "NOSUCHDB:1" .
 ```
 
-Reported: `Database cross-reference 'NOSUCHDB:1' (oboInOwl:hasDbXref) has the prefix 'NOSUCHDB', which the embedded Bioregistry list does not contain.`
+Reported: `The prefix 'NOSUCHDB', which the embedded Bioregistry list does not contain, is used by 1 database cross-reference (oboInOwl:hasDbXref) on 1 term: 'NOSUCHDB:1' on <https://example.test/onto#A>.`
 
 *Flagged:* `axiom with several sources`
 
@@ -2200,7 +2200,7 @@ Reported: `Database cross-reference 'NOSUCHDB:1' (oboInOwl:hasDbXref) has the pr
 ex:A a owl:Class . ex:B a owl:Class . [] a owl:Axiom ; owl:annotatedSource ex:A, ex:B ; owl:annotatedProperty obo:IAO_0000115 ; owl:annotatedTarget "A thing." ; oio:hasDbXref "NOSUCHDB:1" .
 ```
 
-Reported: `Database cross-reference 'NOSUCHDB:1' (oboInOwl:hasDbXref) has the prefix 'NOSUCHDB', which the embedded Bioregistry list does not contain.`
+Reported: `The prefix 'NOSUCHDB', which the embedded Bioregistry list does not contain, is used by 2 database cross-references (oboInOwl:hasDbXref) on 2 terms: 'NOSUCHDB:1' on <https://example.test/onto#A>, 'NOSUCHDB:1' on <https://example.test/onto#B>.`
 
 *Clean:* `pubmed`
 

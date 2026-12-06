@@ -321,12 +321,12 @@
     "exit": 0,
     "file": null,
     "stderr": "",
-    "stdout": "sha256:491966ee27b5550744ea5fe62e60807da08fb2a74ce98bddebc15e18d5e306d8 (99287 chars)"
+    "stdout": "sha256:498619609ae02e6c328c373b8de4191e3ad01b25421890d6283b062d2ae7c2ae (99291 chars)"
    },
    "to_stdout": {
     "exit": 0,
     "stderr": "",
-    "stdout": "sha256:491966ee27b5550744ea5fe62e60807da08fb2a74ce98bddebc15e18d5e306d8 (99287 chars)"
+    "stdout": "sha256:498619609ae02e6c328c373b8de4191e3ad01b25421890d6283b062d2ae7c2ae (99291 chars)"
    }
   },
   "list_rules_text": {
@@ -334,12 +334,12 @@
     "exit": 0,
     "file": null,
     "stderr": "",
-    "stdout": "sha256:e2f12312f167aa262dc183874b1394385a6d940bbc130f98d9a80908fe3e6e50 (32213 chars)"
+    "stdout": "sha256:fb432bfbf70c71a1232d4721e60763acc5aaf557e1083ad326337133beb02913 (32213 chars)"
    },
    "to_stdout": {
     "exit": 0,
     "stderr": "",
-    "stdout": "sha256:e2f12312f167aa262dc183874b1394385a6d940bbc130f98d9a80908fe3e6e50 (32213 chars)"
+    "stdout": "sha256:fb432bfbf70c71a1232d4721e60763acc5aaf557e1083ad326337133beb02913 (32213 chars)"
    }
   },
   "missing_config": {
