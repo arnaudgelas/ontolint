@@ -161,6 +161,8 @@ def supervise(  # noqa: PLR0913
         copier.join(drain)
         if copier.is_alive():  # a writer outside the group still holds the pipe
             copier.emit(b"::warning::output was not closed after the command ended\n")
+        else:
+            proc.stdout.close()
         status = proc.returncode
         if timed_out:
             copier.emit(f"::error::the command was ended after {idle_seconds / 60:g} silent minutes\n".encode())
