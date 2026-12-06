@@ -228,7 +228,7 @@ failures contain timestamps, so the fixtures compare parsed verdicts, not log by
 
 - The messages are parsed from ROBOT's log. A reworded message makes the rule `failed`, not wrong; the weekly validation
   job (which builds the image) is where that shows first.
-- The observations above were measured on seven small files, not on a corpus. How long reasoning takes on EMMO or CCO is
+- The observations above were measured on nine small files, not on a corpus. How long reasoning takes on EMMO or CCO is
   unknown and is the first measurement of #177, before any default is chosen, and the cost of the profile precondition is unmeasured as well.
 - HermiT cannot reason over some very large ontologies in 2 GB. The outcome is then a timeout or an out-of-memory exit,
   both `failed`.
