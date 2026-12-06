@@ -7,6 +7,11 @@ scan doubles; a quadratic one quadruples; an exponential one grows far faster.
 
 How the comparison is made:
 
+- The clock is the CPU time of the calling thread (``time.thread_time``), not wall time. Other processes on a busy
+  machine take wall time from the scan but no CPU time of its thread: under two full suites running side by side, a
+  linear scan of 20 ms measured 2.0x to 2.4x on this clock and 2x to 8x on ``perf_counter``. The timed callable must
+  therefore do its work in the calling thread; work in another thread or process is not counted.
+
 - Each timed run repeats the callable enough times that the run at the small size lasts at least
   ``MIN_MEASURED_SECONDS``, and the run at the large size repeats it as many times. A scan of microseconds is
   therefore compared on milliseconds of work, where the timer and start-up costs no longer decide the ratio, and the
@@ -28,16 +33,18 @@ from collections.abc import Callable
 
 # A linear scan takes about 2 times as long at twice the size, a quadratic one about 4 times.
 LINEAR_RATIO_LIMIT = 3.0
-# The least work a timed run measures; below it, timer resolution and start-up costs dominate.
-MIN_MEASURED_SECONDS = 0.02
+CLOCK = time.thread_time
+# The least work a timed run measures; below it, the clock's resolution (about 15 ms on Windows) and start-up costs
+# dominate.
+MIN_MEASURED_SECONDS = max(0.02, 10 * time.get_clock_info("thread_time").resolution)
 REPEATS = 3
 
 
 def _seconds(run: Callable[[], object], times: int) -> float:
-    started = time.perf_counter()
+    started = CLOCK()
     for _ in range(times):
         run()
-    return time.perf_counter() - started
+    return CLOCK() - started
 
 
 def repeats_for(run: Callable[[], object], least: float = MIN_MEASURED_SECONDS) -> int:
