@@ -146,10 +146,16 @@ jobs:
           if [ -n "$MUTATION_PATHS" ]; then
             targets=(--gremlin-targets="$MUTATION_PATHS")
           fi
-          uv run pytest -p no:randomly -m 'not slow' --gremlins --no-cov --gremlin-parallel --gremlin-cache \
-            --gremlin-report=console,json,html --gremlin-max-pardons-pct=5 \
+          # Four runs hung after their last mutant (#357).  The watchdog dumps the stacks of the step's Python
+          # processes into mutation.log, through the sitecustomize of hang_dump, and ends pytest after a long silence.
+          : > mutation.log
+          python3 .github/scripts/mutation_watchdog.py mutation.log &
+          watchdog=$!
+          PYTHONPATH="$PWD/.github/scripts/hang_dump" uv run pytest -p no:randomly -m 'not slow' --gremlins --no-cov \
+            --gremlin-parallel --gremlin-cache --gremlin-report=console,json,html --gremlin-max-pardons-pct=5 \
             --gremlin-audit-pardons "${targets[@]}" 2>&1 | tee mutation.log
           echo "PYTEST_STATUS=${PIPESTATUS[0]}" >> "$GITHUB_ENV"
+          kill "$watchdog" 2>/dev/null || true
 
       - name: Enforce mutation policy
         run: |

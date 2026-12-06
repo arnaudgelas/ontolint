@@ -43,3 +43,10 @@ def test_the_narrowed_targets_are_passed_to_gremlins() -> None:
 def test_the_reports_are_uploaded_whatever_the_outcome() -> None:
     upload = JOB[JOB.index("- name: Upload mutation reports") :]
     assert re.match(r"- name: Upload mutation reports\n\s+if: always\(\)", upload)
+
+
+def test_the_watchdog_runs_beside_pytest_and_the_dump_hook_is_on_its_path() -> None:
+    step = JOB[JOB.index("- name: Run mutation tests") : JOB.index("- name: Enforce mutation policy")]
+    assert "python3 .github/scripts/mutation_watchdog.py mutation.log &" in step
+    assert 'PYTHONPATH="$PWD/.github/scripts/hang_dump" uv run pytest' in step
+    assert 'kill "$watchdog"' in step
