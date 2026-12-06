@@ -109,10 +109,26 @@ class _Copier(threading.Thread):
             self.emit(data)
 
 
-def supervise(  # noqa: PLR0913
+def _dump_stacks(copier: _Copier, dump_dir: Path, group: int, idle_seconds: float, dump_wait: float) -> None:
+    pids = registered(dump_dir, group)
+    copier.emit(f"::error::no output for {idle_seconds / 60:g} minutes; dumping {len(pids)} processes\n".encode())
+    for pid in pids:
+        try:
+            os.kill(pid, signal.SIGUSR1)
+        except OSError:
+            continue
+    time.sleep(dump_wait)
+    for path in sorted(dump_dir.glob("*.dump")):
+        text = path.read_text(encoding="utf-8", errors="replace")
+        if text:
+            copier.emit(f"--- stacks of process {path.stem} ---\n{text}".encode())
+
+
+def supervise(
     log: Path,
     command: list[str],
     idle_seconds: float,
+    *,
     poll: float = POLL_SECONDS,
     dump_wait: float = DUMP_WAIT_SECONDS,
     grace: float = GRACE_SECONDS,
@@ -122,9 +138,9 @@ def supervise(  # noqa: PLR0913
         dump_dir = Path(tmp)
         env = {**os.environ, "HANG_DUMP_DIR": str(dump_dir)}
         env["PYTHONPATH"] = os.pathsep.join(p for p in (str(HOOK_DIR), env.get("PYTHONPATH", "")) if p)
-        proc = subprocess.Popen(
+        proc = subprocess.Popen(  # noqa: S603
             command, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, start_new_session=True
-        )  # noqa: S603
+        )
         assert proc.stdout is not None  # noqa: S101
         group = proc.pid  # a session leader: its group id is its pid
         copier = _Copier(proc.stdout.fileno(), [sys.stdout.buffer, out])
@@ -139,19 +155,7 @@ def supervise(  # noqa: PLR0913
                     timed_out = True
                     break
         if timed_out:
-            pids = registered(dump_dir, group)
-            minutes = idle_seconds / 60
-            copier.emit(f"::error::no output for {minutes:g} minutes; dumping {len(pids)} processes\n".encode())
-            for pid in pids:
-                try:
-                    os.kill(pid, signal.SIGUSR1)
-                except OSError:
-                    continue
-            time.sleep(dump_wait)
-            for path in sorted(dump_dir.glob("*.dump")):
-                text = path.read_text(encoding="utf-8", errors="replace")
-                if text:
-                    copier.emit(f"--- stacks of process {path.stem} ---\n{text}".encode())
+            _dump_stacks(copier, dump_dir, group, idle_seconds, dump_wait)
         end_group(group, grace, proc.poll)
         proc.wait()
         copier.join(drain)
