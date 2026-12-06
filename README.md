@@ -823,10 +823,11 @@ GitHub may ignore, normalize or reject the value, and early users may see alert 
 first observation after a release that carries it decides whether that default ever changes.
 
 It is off by default, for two reasons. Adopting it changes the fingerprint of every alert that already exists: GitHub matches
-alerts by fingerprint, so the next upload closes the old alerts and opens new ones once (a user of the flag before this key
-existed pays that once more). And a result without a region (ONT002, LEX007, SEC007 and any result of a ROBOT-converted file)
-has no alert without the flag and one at line 1 with it (observed on the three such results of the kitchen sink, issue #149):
-they describe the ontology as a whole, and the flag makes them visible to code scanning.
+alerts by fingerprint, so the next upload may close the old alerts and open new ones (a user of the flag before this key
+existed may see that once more; adopting the flag in a category that holds alerts has not been observed). And a result without
+a region (ONT002, LEX007, SEC007 and any result of a ROBOT-converted file) may become an alert at line 1 with the flag: on
+the three such results of the kitchen sink (issue #149) alerts existed with the flag and none was seen without it, in a run
+that started from alerts a previous run had left open. They describe the ontology as a whole.
 
 What has been observed (issue #149, run 46123087281): code scanning did not use `ontolintIdentity/v2` or
 `ontolintFingerprint/v1` to match alerts (135 of 138 alerts were new after a re-serialization). Whether alerts follow
