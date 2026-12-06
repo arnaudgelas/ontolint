@@ -9,12 +9,16 @@ so the ``OBO`` family is *opt-in*: see :data:`ontolint.profiles.OPT_IN_FAMILIES`
   ``PREFIX:local`` cross-reference (OBO015's grammar, and not a URL, which is OBO016's) whose ``PREFIX``, compared
   without regard to case, is none of the ~3,700 names of the embedded list ``data/xref_prefixes.txt`` (every prefix,
   synonym and preferred prefix of the Bioregistry entries at the commit its header names; no network is used).  One
-  finding per value, with no cap or aggregation: the report grows with the number of values (61,067 findings, a
-  29.5-MB JSON report and 207 s on the 161-MB ``go.owl``), and ``--profile obo`` selects it.  Info and opt-in with the
-  family: the list says which databases a registry knows, not which
-  are correct.  An ontology's own prefixes and non-database sources (``GOC`` for a curator, ``PATOC``,
-  ``WordNet``) are reported, because nothing in the graph tells them from a misspelling.  Measured on six OBO
-  ontologies in ``docs/validation/xref-prefixes.md``.
+  finding per prefix as written, not per value: its focus is the lexically first ontology IRI of the graph (else
+  ``urn:ontolint:graph``), its subject the prefix, and its message counts the values (distinct term and value
+  pairs) and the terms and quotes the first three by term IRI, which are also its related terms.  The report grows
+  with the number of distinct unknown prefixes, not values (one finding per value gave 61,067 on a ``go.owl``), so
+  OBO017 adds tens of results, not tens of thousands, to the 25,000 GitHub accepts in a SARIF run.  A baseline
+  entry is the prefix: a new value with a prefix already reported changes the counts, not the identity, and is not
+  reported apart; a new prefix is a new finding.  Info and opt-in with the family: the list says which databases a
+  registry knows, not which are correct.  An ontology's own prefixes and non-database sources (``GOC`` for a
+  curator, ``PATOC``, ``WordNet``) are reported, because nothing in the graph tells them from a misspelling.
+  Measured in ``docs/validation/xref-prefixes.md``.
 
 * **OBO016.** An ``oboInOwl:hasDbXref`` on the same terms and axiom annotations as OBO015 whose value is written as a
   URL or an IRI, not as a ``PREFIX:local`` cross-reference: a literal that starts with a URI scheme and ``//``
@@ -102,6 +106,8 @@ DEFINITION_PREDICATES = (IAO_DEFINITION, IAO_ELUCIDATION)
 OBSOLESCENCE_REMEDIES = (IAO_OBSOLESCENCE_REASON, IAO_TERM_TRACKER, IAO_REPLACED_BY, OIO_CONSIDER)
 UNSCOPED_SYNONYMS = (OIO_SYNONYM, SKOS.altLabel)
 MAX_QUOTE = 60  # Characters of a label or synonym quoted in a message.
+XREF_EXAMPLES = 3  # Values an OBO017 finding quotes; the others are counted.
+XREF_FOCUS_FALLBACK = "urn:ontolint:graph"  # OBO017's focus in a graph that declares no ontology.
 
 URL_SHAPED = re.compile(r"[A-Za-z][A-Za-z0-9+.-]*://\S", re.IGNORECASE)  # a scheme and an authority: a URL
 XREF_PATTERN = re.compile(r"[A-Za-z_][A-Za-z0-9_.-]*[A-Za-z0-9_]:[^\s]+")  # ROBOT's invalid_xref.rq.
@@ -261,7 +267,7 @@ SPECS: tuple[RuleSpec, ...] = (
         "Database cross-reference with a prefix no known registry lists",
         Severity.INFO,
         "Check the prefix against Bioregistry (bioregistry.io): a misspelt one cannot be resolved.",
-        RuleScope.TERM,
+        RuleScope.ONTOLOGY,
     ),
 )
 
@@ -601,9 +607,15 @@ def _known_prefixes() -> frozenset[str]:
 
 
 def _unknown_prefix(ctx: RuleContext, terms: list[URIRef]) -> None:
+    """One OBO017 finding per unknown prefix, on the ontology, with counts and at most ``XREF_EXAMPLES`` examples.
+
+    The finding's identity is the rule, the ontology and the prefix as written: a new value with a prefix already
+    reported, or another term carrying it, changes the counts and examples of the message, not the baseline entry.
+    """
     in_scope = frozenset(terms)
     known = _known_prefixes()
-    for holder, value in sorted(ctx.g.subject_objects(OIO_DB_XREF), key=lambda pair: (str(pair[0]), str(pair[1]))):
+    uses: dict[str, set[tuple[str, str]]] = defaultdict(set)  # prefix as written -> {(term, value)}
+    for holder, value in ctx.g.subject_objects(OIO_DB_XREF):
         text = str(value)
         if not isinstance(value, Literal) or not XREF_PATTERN.fullmatch(text) or URL_SHAPED.match(text):
             continue
@@ -611,14 +623,30 @@ def _unknown_prefix(ctx: RuleContext, terms: list[URIRef]) -> None:
         if prefix.casefold() in known:
             continue
         for focus in _xref_foci(holder, in_scope, ctx):
-            ctx.add(
-                "OBO017",
-                focus,
-                f"Database cross-reference {_quote(text)} (oboInOwl:hasDbXref) has the prefix {_quote(prefix)}, "
-                "which the embedded Bioregistry list does not contain.",
-                confidence="heuristic",
-                subject=(OIO_DB_XREF, value),
-            )
+            uses[prefix].add((str(focus), text))
+    if not uses:
+        return
+    ontology = min(ctx.ontologies, key=str) if ctx.ontologies else XREF_FOCUS_FALLBACK
+    for prefix, pairs in sorted(uses.items()):
+        ordered = sorted(pairs)
+        on_terms = len({term for term, _ in ordered})
+        examples = ordered[:XREF_EXAMPLES]  # (term, value) pairs, not a value: clip quotes each value
+        shown = ", ".join(f"{_quote(text)} on <{term}>" for term, text in examples)
+        more = f" and {len(ordered) - XREF_EXAMPLES:,} more" if len(ordered) > XREF_EXAMPLES else ""
+        ctx.add(
+            "OBO017",
+            ontology,
+            f"The prefix {_quote(prefix)}, which the embedded Bioregistry list does not contain, is used by "
+            f"{_count(len(ordered), 'database cross-reference')} (oboInOwl:hasDbXref) on {_count(on_terms, 'term')}: "
+            f"{shown}{more}.",
+            confidence="heuristic",
+            related=[URIRef(term) for term, _ in examples],
+            subject=(OIO_DB_XREF, prefix),
+        )
+
+
+def _count(number: int, noun: str) -> str:
+    return f"{number:,} {noun}{'' if number == 1 else 's'}"
 
 
 def run(ctx: RuleContext) -> None:
@@ -641,5 +669,5 @@ def run(ctx: RuleContext) -> None:
     _multiple_definitions(ctx, terms)
     _xref_syntax(ctx, terms)
     _url_xref(ctx, terms)
-    if ctx.wants("OBO017"):  # loads the registry list and sorts every xref: only when the rule is selected
+    if ctx.wants("OBO017"):  # loads the registry list and reads every xref: only when the rule is selected
         _unknown_prefix(ctx, terms)
