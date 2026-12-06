@@ -18,9 +18,16 @@ What exists today (0.18.1), and nothing more:
   SHA-256 in the file. The image is built locally or by the workflow (`ontolint-robot:1.9.11`); ontolint publishes none.
 - `ontolint.adapters.robot`: `robot_profile_issues` (SEM001, `--owl-profile`) and `robot_convert` (`--convert-with-robot`).
   Both run `docker run --rm --network none --memory 2g --pids-limit 256 --cpus 2 --cap-drop ALL
-  --security-opt no-new-privileges`, with the input directory mounted read-only, and map every outcome other than a
-  parsed report to a failure (`ProfileCheckFailed`, `ConversionFailed`, TOOL001, exit 2). This is the contract of the
-  0.10.2 fix of SEM001, which had read ROBOT's exit status as a verdict.
+  --security-opt no-new-privileges`, with the input directory mounted read-only. `robot_profile_issues` returns a clean
+  result directly on exit 0; on a non-zero exit it reads the report (or, failing that, stderr and stdout) and reports the
+  violations it can summarise, and raises `ProfileCheckFailed` (TOOL001, exit 2) when there is no violation list to
+  summarise. `robot_convert` raises `ConversionFailed` on any non-zero exit. So today a non-zero exit is a verdict only
+  when a parsed report says so; exit 0 is trusted, which is safe for `validate-profile` (it exits 1 on a violation) but is
+  exactly what the observations below show is not safe for `reason`.
+- Docker absent is not a failure of the adapter: the engine records the rule as `unsupported` ("the docker executable was
+  not found on PATH") before any container starts, and a requested rule that is `unsupported` or `failed` already exits 2
+  (README, exit codes). A missing image reaches the adapter and is `failed`, also exit 2. Both therefore gate today; the
+  question below is only whether SEM002 and SEM003 keep that.
 - The catalogue lists SEM002 to SEM007 as `proposed` (backend "OWL reasoner"); no `robot reason` adapter exists.
 
 Measured on 2026-11-29 with the image above (`robot reason --input FILE --reasoner R`, `--network none`), on four small
@@ -41,6 +48,11 @@ silent-success cases the table above did not cover:
 | OWL Full: a class also typed as a plain resource, a property that is both object and datatype property | HermiT, ELK | 0 | nothing at all |
 | a consistent, coherent DL file | HermiT, ELK | 0 | nothing at all |
 | the same Full file under `robot validate-profile --profile DL` | n/a | 1 | `NOT in profile` and `PROFILE VIOLATION ERROR` |
+
+Measured the same day for the scope question (section 6): a root file importing a second file that holds an
+inconsistency, with the imported file reachable through a catalogue on the read-only mount and `--network none`. HermiT and
+ELK report `The ontology is inconsistent` for it. The same root with the `owl:imports` declaration removed prints nothing
+and exits 0. The verdict therefore depends on which graph is loaded, and a "pass" holds for that graph only.
 
 The commands are `docker run --rm --network none -v DIR:/w:ro ontolint-robot:1.9.11 reason --input /w/F.ttl --reasoner R`
 and `validate-profile --profile DL --input /w/F.ttl`. The input files are not committed yet; #177 commits them as fixtures,
@@ -98,7 +110,10 @@ Proposed, author recommendation unless stated:
 ### 3. Reproducibility (proposed)
 
 - Every SEM verdict records, in the report, the reasoner name, the ROBOT version and the image reference, so that two
-  reports can be compared. The baseline identity of a finding stays the rule and its subject (the class IRI, or none for
+  reports can be compared. A tag such as `ontolint-robot:1.9.11` is mutable and the version comes from the Dockerfile, not
+  from the binary that ran, so neither identifies what produced a verdict: record the image ID or digest when it can be
+  read, and the value `unknown` otherwise, never a guess. Whether ROBOT's own `--version` output is also checked against
+  the Dockerfile is an option for #177. The baseline identity of a finding stays the rule and its subject (the class IRI, or none for
   inconsistency); the reasoner is not part of it.
 - Findings are sorted by IRI. ROBOT's own order is not trusted.
 - A reasoner result that depends on time or on a random seed is a failure of this requirement and is reported as `failed`.
@@ -109,19 +124,39 @@ Proposed, author recommendation unless stated:
 - Proposed: the existing bounds apply unchanged: `--robot-timeout` (default 120 s), 2 GB of memory, 256 processes, 2 CPUs.
   Reasoning may need more than conversion does; raising a default is a separate decision and needs a measurement on the
   corpus (`docs/validation/`), not a guess.
-- Proposed: exactly four outcomes, each computed from a parsed report:
-  - **verdict:** ROBOT printed one of the two known problem messages (SEM002 or SEM003), or exited 0 with a reasoner
-    that is complete for the input (HermiT on DL; ELK on EL). A verdict is a finding or a pass.
-  - **`unsupported`:** the input is outside the reasoner's profile, the reasoner is not available, or Docker is absent.
-    Reported, not a pass. Whether it gates the exit status is open question 3: options are to fail the run (as
-    `--owl-profile` does, which cannot hide a missing check) or to report it and let the run pass (which can hide that
-    nothing was checked).
-  - **`failed`:** malformed input, a crashed Java process, an unrecognised message with a non-zero exit, or a missing
-    image. TOOL001, exit 2.
-  - **`failed` (timeout):** the budget was exceeded.
-- Proposed: a zero exit with empty output is a pass only if the profile precondition of section 1 is adopted and held; ROBOT prints nothing on
-  success, so the adapter must not read silence as success on its own.
-- Proposed: anything not matching a known message is `failed`. A new ROBOT wording therefore fails loudly instead of passing.
+- Proposed: a pass is never inferred from exit status or silence alone. It needs all of: the requested reasoner is
+  available, the profile precondition of section 1 accepted the same graph that is reasoned over, the reasoner exited 0
+  inside the budget, and nothing on its output matched a known problem or an unknown message. ROBOT prints nothing on
+  success, so the exit 0 is the only completion evidence it gives; the profile run and the pinned image are what make that
+  evidence meaningful, which is why the precondition is an invariant of a pass and not an optional extra. If the
+  precondition is not adopted (question 5), the adapter cannot return a pass at all and the options reduce to "finding or
+  not valid".
+- Proposed: the outcomes are applied in this order, the first match wins:
+
+  | Order | Condition | Outcome |
+  |---|---|---|
+  | 1 | Docker or the requested reasoner is not available | `unsupported` (environment) |
+  | 2 | image missing, container or Java crash, no message with a non-zero exit | `failed` |
+  | 3 | budget exceeded (see below) | `failed` (timeout) |
+  | 4 | malformed input (`INVALID ONTOLOGY FILE`) | `failed` |
+  | 5 | profile run rejects the input (`NOT in profile`) | `unsupported` (input) |
+  | 6 | a known problem message: SEM002 or SEM003 | verdict: finding |
+  | 7 | any other message, or non-zero exit with an unknown message | `failed` |
+  | 8 | exit 0, empty output, profile accepted, inside budget | verdict: pass |
+
+  Row 5 runs before the reasoner and so before row 6; a finding from a reasoner run on input the profile run rejected is
+  not reported. (An inconsistency ELK finds in the EL part of a non-EL file is real, observation 2, but it is dropped here
+  to keep one rule: a verdict is only about input inside the profile. Reporting it is an alternative.)
+- Proposed: two kinds of `unsupported` are kept apart in the report, because they differ in what the user can do: the
+  environment cannot run the check (row 1, fix the environment) and the input is outside the reasoner's profile (row 5,
+  change the input or the reasoner). Whether either may pass a run that asked for a reasoner is question 3; whatever is
+  chosen applies to both and to `failed` alike, so that the same request does not gate differently by deployment. Today all
+  three exit 2.
+- Proposed: the timeout is one budget for the whole check, profile run and reasoner run together, not per container, so
+  that the precondition cannot double the time a user asked for. The alternative, a budget per container, is simpler to
+  implement and lets a check take twice the stated time.
+- Proposed: reasoner choice (section 1), the gating of the outcomes (question 3) and the budget are three separate
+  decisions; the table fixes only the precedence between outcomes.
 
 ### 5. Profile compliance and consistency stay apart (proposed)
 
@@ -140,9 +175,18 @@ Options for the ontology reasoned over:
   import changes the verdict.
 - Automatic fallback between the two is not proposed: it would change the guarantee silently.
 
+Whichever option is adopted, the profile run and the reasoner run must load the same explicitly constructed graph: the
+same file under Option F, the same closure under Option C. A mount and `--network none` do not make a run single-file
+(the import measurement above), so Option F must say what a declared but unloaded import means: the proposal is that it
+is reported as a limit of the verdict (the pass holds for the file alone), not ignored, and that under Option C an import
+that cannot be loaded is `failed`.
+
 The author leans to Option F for a first implementation because its cost can be bounded, but this is not a decision.
 Dependent rules (COMP016, COMP017, ALIGN010) may expect only what the adopted contract provides: a classified (inferred)
-hierarchy as ROBOT writes it, and no explanation output and no incremental reasoning. Each states its own need when its
+hierarchy as ROBOT writes it, and no explanation output and no incremental reasoning. They consume it only after a verdict
+that is a pass; when the outcome is `unsupported` (either kind), `failed`, a finding of SEM002 (an inconsistent ontology
+has no usable classification) or the check was not requested, they receive no classification and report themselves
+`unsupported`, never an empty hierarchy. Each states its own need when its
 gate is opened.
 
 ## Acceptance table (non-normative)
@@ -158,10 +202,18 @@ become a fixture; "expected" is the outcome the adapter would produce if the opt
 | consistent and coherent, in the profile | HermiT; ELK on an EL file | none | verdict (pass) |
 | input outside the reasoner's profile (ELK with `owl:unionOf`) | ELK | none | `unsupported` |
 | input outside OWL 2 DL (reasoner exits 0, silent; measured) | any | none | `unsupported`, if the profile precondition is adopted |
+| a declared import that holds an inconsistency, loaded (measured) | any | SEM002, one finding | verdict; the import graph is part of the input |
+| a declared import not loaded, so the file alone is reasoned over (measured: silent exit 0) | any | none | pass for the file alone, noted as such (Option F) |
+| Docker absent | any | none | `unsupported` (environment) |
+| image missing | any | none | `failed` |
 | malformed input | any | none | `failed` |
 | Java process crashed (killed, non-zero, no message) | any | none | `failed` |
 | timeout | any | none | `failed` |
 | unknown ROBOT message with a non-zero exit | any | none | `failed` |
+
+When #177 turns these rows into fixtures, each is tested at three levels: the adapter result, the execution record
+(`status` and reason in the JSON report) and the command line (exit code and text). The raw ROBOT logs for semantic
+failures contain timestamps, so the fixtures compare parsed verdicts, not log bytes.
 
 ## Consequences if the proposal is adopted
 
@@ -187,6 +239,8 @@ Each is open; the options are in the sections cited.
 
 1. Default reasoner: HermiT, or ELK only first (section 1)?
 2. Image distribution: publish a digest-pinned image, or keep building it in each CI job (section 2)?
-3. Is `unsupported` allowed to pass a run, or must a run that asked for a reasoner fail on it (section 4)?
+3. Is `unsupported` (either kind) allowed to pass a run, or must a run that asked for a reasoner fail on it, as it does
+   today (section 4)?
 4. Scope: single file or import closure (section 6)?
-5. Is the profile precondition adopted, given its extra container run (section 1)?
+5. Is the profile precondition adopted, given its extra container run (section 1)? Without it, section 4 allows no pass.
+6. Is the timeout one budget for the whole check or one per container (section 4)?
