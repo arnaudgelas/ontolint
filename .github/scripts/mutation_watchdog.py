@@ -10,6 +10,10 @@ copies its output to ``LOG`` and to the console (what ``tee`` did), and when the
    SIGKILL to what is left after ``GRACE_SECONDS``;
 3. exits with status 124 (what ``timeout`` uses), so the step can tell an incomplete run from a finished one.
 
+When the supervisor itself gets SIGINT, SIGTERM or SIGHUP (the runner cancelling the job: the step's shell forwards
+it), it runs the same teardown with a short grace period, notes it in the log and exits with 128 plus the signal
+number, so a cancelled run is never reported as a hang.
+
 A registered process is one that loaded ``hang_dump/sitecustomize.py`` with this run's ``HANG_DUMP_DIR``: it holds a
 lock on ``<pid>.dump`` for as long as it lives (the lock is not inherited by a fork and is dropped by an exec), so the
 supervisor can tell it from an unrelated process that later got the same pid.  This reaches the test commands that
@@ -51,6 +55,7 @@ from typing import TYPE_CHECKING, BinaryIO
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterator
+    from types import FrameType
 
 IDLE_SECONDS = 25 * 60
 POLL_SECONDS = 30
@@ -58,7 +63,9 @@ DUMP_WAIT_SECONDS = 15
 GRACE_SECONDS = 20
 DRAIN_SECONDS = 10
 CONSOLE_BACKLOG_BYTES = 8 * 1024 * 1024
+CANCEL_GRACE_SECONDS = 2
 TIMED_OUT = 124
+CANCEL_SIGNALS = (signal.SIGINT, signal.SIGTERM, signal.SIGHUP)
 HOOK_DIR = Path(__file__).parent / "hang_dump"
 
 
@@ -146,8 +153,14 @@ def _group_alive(group: int) -> bool:
     return True
 
 
-def end_owned(dump_dir: Path, group: int, grace: float, reap: Callable[[], object] = lambda: None) -> None:
-    """SIGTERM what the command owns, then SIGKILL whatever is left after ``grace`` seconds."""
+def end_owned(
+    dump_dir: Path,
+    group: int,
+    grace: float,
+    reap: Callable[[], object] = lambda: None,
+    hurry: Callable[[], bool] = lambda: False,
+) -> None:
+    """SIGTERM what the command owns, then SIGKILL whatever is left after ``grace`` seconds (or when ``hurry``)."""
     groups = {group}  # dropped once seen empty, never added again: its number may then belong to someone else
     for sig in (signal.SIGTERM, signal.SIGKILL):
         groups |= _led_groups(dump_dir)
@@ -156,7 +169,7 @@ def end_owned(dump_dir: Path, group: int, grace: float, reap: Callable[[], objec
                 os.killpg(target, sig)
         signal_registered(dump_dir, sig)
         deadline = time.monotonic() + (grace if sig == signal.SIGTERM else 2)
-        while time.monotonic() < deadline:
+        while time.monotonic() < deadline and not (sig == signal.SIGTERM and hurry()):
             reap()  # the leader stays a zombie, and so a member of the group, until it is waited for
             groups = {g for g in groups if _group_alive(g)}
             if not groups and not registered(dump_dir):
@@ -244,11 +257,46 @@ class _Copier(threading.Thread):
             self.output.write(data)
 
 
-def _dump_stacks(output: _Output, dump_dir: Path, idle_seconds: float, dump_wait: float) -> None:
+class _Cancelled(BaseException):
+    """Raised by the signal handler to leave the wait for the command."""
+
+
+class _Cancellation:
+    """Records the first SIGINT, SIGTERM or SIGHUP, and interrupts the wait for the command when it is armed."""
+
+    def __init__(self) -> None:
+        self.signum: int | None = None
+        self.armed = False
+
+    def __call__(self, signum: int, _frame: FrameType | None) -> None:
+        if self.signum is None:
+            self.signum = signum
+        if self.armed:  # only the wait is interrupted; a teardown already running finishes, in a hurry
+            self.armed = False
+            raise _Cancelled
+
+    def __bool__(self) -> bool:
+        return self.signum is not None
+
+    @contextlib.contextmanager
+    def installed(self) -> Iterator[None]:
+        previous = {sig: signal.signal(sig, self) for sig in CANCEL_SIGNALS}
+        try:
+            yield
+        finally:
+            for sig, handler in previous.items():
+                signal.signal(sig, handler)
+
+
+def _dump_stacks(
+    output: _Output, dump_dir: Path, idle_seconds: float, dump_wait: float, cancelled: _Cancellation
+) -> None:
     pids = registered(dump_dir)
     output.write(f"::error::no output for {idle_seconds / 60:g} minutes; dumping {len(pids)} processes\n".encode())
     signal_registered(dump_dir, signal.SIGUSR1)
-    time.sleep(dump_wait)
+    deadline = time.monotonic() + dump_wait
+    while time.monotonic() < deadline and not cancelled:
+        time.sleep(0.05)
     for path in sorted(dump_dir.glob("*.dump")):
         text = path.read_text(encoding="utf-8", errors="replace")
         if text:
@@ -266,6 +314,33 @@ def supervise(  # noqa: PLR0913
     drain: float = DRAIN_SECONDS,
     console_fd: int | None = None,
 ) -> int:
+    cancelled = _Cancellation()
+    with cancelled.installed():
+        return _supervise(
+            log,
+            command,
+            idle_seconds,
+            poll=poll,
+            dump_wait=dump_wait,
+            grace=grace,
+            drain=drain,
+            console_fd=console_fd,
+            cancelled=cancelled,
+        )
+
+
+def _supervise(  # noqa: PLR0913
+    log: Path,
+    command: list[str],
+    idle_seconds: float,
+    *,
+    poll: float,
+    dump_wait: float,
+    grace: float,
+    drain: float,
+    console_fd: int | None,
+    cancelled: _Cancellation,
+) -> int:
     console = _Console(sys.stdout.fileno() if console_fd is None else console_fd, CONSOLE_BACKLOG_BYTES)
     console.start()
     with tempfile.TemporaryDirectory(prefix="hang-dump-") as tmp, log.open("wb") as out:
@@ -281,38 +356,66 @@ def supervise(  # noqa: PLR0913
         copier = _Copier(proc.stdout.fileno(), output)
         copier.start()
         timed_out = False
-        while True:
-            try:
-                proc.wait(timeout=poll)
-                break
-            except subprocess.TimeoutExpired:
-                if is_idle(copier.last_output, time.monotonic(), idle_seconds):
-                    timed_out = True
-                    break
-        try:
+        try:  # the command is owned from here: whatever ends the wait, the teardown below runs
+            timed_out = _wait(proc, copier, idle_seconds, poll, cancelled)
             if timed_out:
-                _dump_stacks(output, dump_dir, idle_seconds, dump_wait)
-        finally:  # no failure of the diagnosis may skip the teardown
-            end_owned(dump_dir, group, grace, proc.poll)
+                _dump_stacks(output, dump_dir, idle_seconds, dump_wait, cancelled)
+        except _Cancelled:
+            pass
+        finally:  # no failure of the diagnosis, and no cancellation, may skip the teardown
+            if cancelled:
+                grace = drain = min(grace, CANCEL_GRACE_SECONDS)
+            end_owned(dump_dir, group, grace, proc.poll, hurry=cancelled.__bool__)
         with contextlib.suppress(subprocess.TimeoutExpired):
-            proc.wait(timeout=grace)
-        copier.join(drain)
+            proc.wait(timeout=CANCEL_GRACE_SECONDS if cancelled else grace)
+        copier.join(CANCEL_GRACE_SECONDS if cancelled else drain)
         if copier.is_alive():  # a writer outside what the command owns still holds the pipe
             output.write(b"::warning::output was not closed after the command ended\n")
         else:
             proc.stdout.close()
         if console.dropped or console.failed:
             output.write(f"::warning::the console missed {console.dropped} bytes; the log has them\n".encode())
-        status = proc.returncode
-        if timed_out:
-            output.write(f"::error::the command was ended after {idle_seconds / 60:g} silent minutes\n".encode())
-            status = TIMED_OUT
-        elif status is None:  # still not reaped after SIGKILL and a grace period
-            status = 1
-        elif status < 0:
-            status = 128 - status
+        status = _status(output, proc.returncode, idle_seconds, timed_out=timed_out, cancelled=cancelled.signum)
     console.close(drain)
     return status
+
+
+def _status(
+    output: _Output, returncode: int | None, idle_seconds: float, *, timed_out: bool, cancelled: int | None
+) -> int:
+    """The supervisor's exit status: 124 for a hang, 128 + N for its own signal N, else the command's."""
+    if cancelled is not None and not timed_out:
+        name = signal.Signals(cancelled).name
+        output.write(f"::error::the supervisor got {name} and ended the command; this is not a hang\n".encode())
+        return 128 + cancelled
+    if timed_out:
+        output.write(f"::error::the command was ended after {idle_seconds / 60:g} silent minutes\n".encode())
+        if cancelled is not None:
+            output.write(b"::warning::the supervisor was also cancelled during that teardown\n")
+        return TIMED_OUT
+    if returncode is None:  # still not reaped after SIGKILL and a grace period
+        return 1
+    return 128 - returncode if returncode < 0 else returncode
+
+
+def _wait(
+    proc: subprocess.Popen[bytes], copier: _Copier, idle_seconds: float, poll: float, cancelled: _Cancellation
+) -> bool:
+    """Wait for the command to end (``False``) or to go silent for ``idle_seconds`` (``True``)."""
+    if cancelled:  # a signal that came while the command was being started
+        raise _Cancelled
+    cancelled.armed = True
+    try:
+        while True:
+            try:
+                proc.wait(timeout=poll)
+            except subprocess.TimeoutExpired:
+                if is_idle(copier.last_output, time.monotonic(), idle_seconds):
+                    return True
+            else:
+                return False
+    finally:
+        cancelled.armed = False
 
 
 def main(argv: list[str]) -> int:

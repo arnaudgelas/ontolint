@@ -152,8 +152,19 @@ jobs:
           python3 .github/scripts/mutation_watchdog.py mutation.log 0 -- \
             uv run pytest -p no:randomly -m 'not slow' --gremlins --no-cov \
             --gremlin-parallel --gremlin-cache --gremlin-report=console,json,html --gremlin-max-pardons-pct=5 \
-            --gremlin-audit-pardons "${targets[@]}"
-          echo "PYTEST_STATUS=$?" >> "$GITHUB_ENV"
+            --gremlin-audit-pardons "${targets[@]}" &
+          # A cancelled job signals this shell; pass the signal on, so the supervisor ends what the command started
+          # in sessions of its own and exits with 128 + N, then wait for it again until it has really exited.
+          supervisor=$!
+          trap 'kill -s INT "$supervisor" 2>/dev/null' INT
+          trap 'kill -s TERM "$supervisor" 2>/dev/null' TERM
+          wait "$supervisor"
+          status=$?
+          while kill -0 "$supervisor" 2>/dev/null; do
+            wait "$supervisor"
+            status=$?
+          done
+          echo "PYTEST_STATUS=$status" >> "$GITHUB_ENV"
 
       - name: Enforce mutation policy
         run: |
