@@ -15,14 +15,15 @@ import json
 import logging
 import re
 import sys
-import time
 import types
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
 import pyshacl
 import pytest
 from rdflib import Graph
+from timing_support import assert_linear
 
 from ontolint import Linter
 from ontolint.adapters import shacl
@@ -494,16 +495,12 @@ def test_a_blank_shape_is_named_by_its_content_not_its_parser_label() -> None:
 
 
 def test_the_cost_is_linear_in_the_number_of_results() -> None:
-    def seconds(count: int) -> float:
+    def raised(count: int) -> Callable[[], object]:
         shapes = PREFIXES + "".join(f":P{i} a sh:PropertyShape ; sh:minCount 1 .\n" for i in range(count))
-        started = time.perf_counter()
-        _raised(shapes)
-        return time.perf_counter() - started
+        return lambda: _raised(shapes)
 
-    seconds(5)  # warm the SHACL-SHACL graph
-    small, large = seconds(60), seconds(240)
-
-    assert large < max(small, 0.05) * 12  # 4x the shapes: well under quadratic growth (16x)
+    raised(5)()  # warm the SHACL-SHACL graph
+    assert_linear(raised(120), raised(240))
 
 
 def test_the_execution_dict_has_a_results_key_only_when_there_are_results() -> None:

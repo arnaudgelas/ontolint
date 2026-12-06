@@ -11,13 +11,13 @@ from __future__ import annotations
 import io
 import json
 import re
-import time
+from collections.abc import Callable
 from pathlib import Path
 
 import pytest
 from rdflib import RDF, BNode, Graph, URIRef
 from rdflib.term import Node
-from timing_support import LINEAR_SCAN_SECONDS
+from timing_support import assert_linear
 
 from ontolint import source_locations
 from ontolint.cli import main
@@ -454,11 +454,18 @@ def test_a_text_report_is_unchanged_by_the_end(tmp_path: Path, capsys: pytest.Ca
 def test_finding_the_ends_of_a_long_xml_line_is_linear() -> None:
     # One 5 MB line: an end found by counting from the start of the line for each element would be quadratic.
     count = 30_000
-    text = XML_HEAD.replace("\r\n", "") + "".join(f'<e:K rdf:about="{EX}k{i}"/>' for i in range(count)) + XML_TAIL
-    graph = Graph().parse(data=text, format="xml", publicID="file:///a.rdf")
-    started = time.perf_counter()
+
+    def document(n: int) -> tuple[str, Graph]:
+        text = XML_HEAD.replace("\r\n", "") + "".join(f'<e:K rdf:about="{EX}k{i}"/>' for i in range(n)) + XML_TAIL
+        return text, Graph().parse(data=text, format="xml", publicID="file:///a.rdf")
+
+    def index(n: int) -> Callable[[], dict[Node, Location]]:
+        text, graph = document(n)
+        return lambda: source_locations.build_source_index(text.encode(), "xml", "file:///a.rdf", graph).locations
+
+    assert_linear(index(count // 2), index(count))
+    text, graph = document(count)
     found = source_locations.build_source_index(text.encode(), "xml", "file:///a.rdf", graph).locations
-    assert time.perf_counter() - started < LINEAR_SCAN_SECONDS
     last = URIRef(f"{EX}k{count - 1}")
     assert found[last] == Location(
         1, len(text) - len(XML_TAIL) - len(f'<e:K rdf:about="{EX}k{count - 1}"/>') + 1, 1, len(text) - len(XML_TAIL) + 1
@@ -466,12 +473,14 @@ def test_finding_the_ends_of_a_long_xml_line_is_linear() -> None:
 
 
 def test_finding_the_ends_in_a_long_turtle_file_is_linear() -> None:
-    body = "".join(f"ex:s{i} ex:p ex:o{i}, <{EX}n{i}> ; ex:q _:b{i} .\n" for i in range(30_000))
-    text = f"@prefix ex: <{EX}> .\n" + body
-    nodes: set[Node] = {URIRef(f"{EX}{name}{i}") for i in range(30_000) for name in ("s", "o", "n")}
-    started = time.perf_counter()
-    found = source_locations._scan(text, "turtle", "", nodes, {"ex": EX})  # noqa: SLF001
-    assert time.perf_counter() - started < LINEAR_SCAN_SECONDS
+    def scan(n: int) -> Callable[[], dict[Node, Location]]:
+        body = "".join(f"ex:s{i} ex:p ex:o{i}, <{EX}n{i}> ; ex:q _:b{i} .\n" for i in range(n))
+        text = f"@prefix ex: <{EX}> .\n" + body
+        nodes: set[Node] = {URIRef(f"{EX}{name}{i}") for i in range(n) for name in ("s", "o", "n")}
+        return lambda: source_locations._scan(text, "turtle", "", nodes, {"ex": EX})  # noqa: SLF001
+
+    assert_linear(scan(15_000), scan(30_000))
+    found = scan(30_000)()
     assert found[URIRef(f"{EX}n29999")].end_column is not None
 
 
@@ -480,9 +489,18 @@ def test_finding_the_ends_in_a_long_jsonld_file_is_linear(tmp_path: Path) -> Non
     graph = Graph()  # built by hand: RDFLib's JSON-LD parser warns of a deprecated class
     for i in range(30_000):
         graph.add((URIRef(f"{EX}n{i}"), RDF.type, URIRef(f"{EX}K")))
-    started = time.perf_counter()
-    found = source_locations.build_source_index(text.encode(), "json-ld", "file:///a.jsonld", graph).locations
-    assert time.perf_counter() - started < LINEAR_SCAN_SECONDS
+    half = json.dumps([{"@id": f"{EX}n{i}", "@type": f"{EX}K"} for i in range(15_000)])
+    half_graph = Graph()
+    for i in range(15_000):
+        half_graph.add((URIRef(f"{EX}n{i}"), RDF.type, URIRef(f"{EX}K")))
+
+    def index(data: str, built: Graph) -> Callable[[], dict[Node, Location]]:
+        return lambda: (
+            source_locations.build_source_index(data.encode(), "json-ld", "file:///a.jsonld", built).locations
+        )
+
+    assert_linear(index(half, half_graph), index(text, graph))
+    found = index(text, graph)()
     assert found[URIRef(f"{EX}n29999")].end_column is not None
 
 

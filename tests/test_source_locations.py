@@ -6,7 +6,6 @@ import hashlib
 import json
 import os
 import re
-import time
 from collections.abc import Callable
 from pathlib import Path
 
@@ -17,7 +16,7 @@ from jena_support import run_jena
 from rdflib import Graph, URIRef
 from rdflib.compare import isomorphic
 from rdflib.term import Node
-from timing_support import LINEAR_SCAN_SECONDS
+from timing_support import assert_linear
 
 from ontolint import source_locations
 from ontolint.cli import main
@@ -256,13 +255,17 @@ def test_a_prefixed_name_spelled_like_a_directive_keyword_is_still_located(tmp_p
 def test_the_scan_is_linear_on_a_long_word_outside_strings(tmp_path: Path, suffix: str) -> None:
     # A run of name characters with no ':' (here a 200 000-letter language tag) used to be retried as a prefixed
     # name at each of its letters: about 5 s at 50 000 letters, four times longer when it doubles.
-    text = '@prefix ex: <https://example.test/> .\n{ ex:A ex:p "x"@' + "a" * 200_000 + " . ex:B a ex:A . }\n"
-    if suffix == "ttl":
-        text = text.replace("{ ", "").replace(" }", "")
-    document = _document(tmp_path, f"a.{suffix}", text)
-    started = time.perf_counter()
-    locations = document.source_index.locations
-    assert time.perf_counter() - started < LINEAR_SCAN_SECONDS
+    def source(letters: int) -> str:
+        text = '@prefix ex: <https://example.test/> .\n{ ex:A ex:p "x"@' + "a" * letters + " . ex:B a ex:A . }\n"
+        return text.replace("{ ", "").replace(" }", "") if suffix == "ttl" else text
+
+    text = source(200_000)
+    # The source index is built while the file is loaded: time the whole load, at half the size and at the full size.
+    small = source(100_000)
+    assert_linear(
+        lambda: _document(tmp_path, f"small.{suffix}", small), lambda: _document(tmp_path, f"a.{suffix}", text)
+    )
+    locations = _document(tmp_path, f"a.{suffix}", text).source_index.locations
     column = text.split("\n")[1].index("ex:B") + 1
     assert locations[URIRef("https://example.test/B")] == Location(2, column, 2, column + 4)
 
@@ -728,11 +731,12 @@ def test_the_reproduction_of_issue_61_is_located_in_the_sarif_report(
 def test_the_scan_is_linear_on_long_runs_of_dots(build: Callable[[int], str]) -> None:
     # A name pattern that backtracked over the run for each of its dots would be quadratic on these inputs: minutes
     # at this size, against milliseconds when linear.
-    text = build(200_000)
-    started = time.perf_counter()
     nodes: set[Node] = {URIRef(EX + "a")}
-    source_locations._scan(text, "turtle", "", nodes, {"ex": EX})  # noqa: SLF001
-    assert time.perf_counter() - started < LINEAR_SCAN_SECONDS
+    small, large = build(100_000), build(200_000)
+    assert_linear(
+        lambda: source_locations._scan(small, "turtle", "", nodes, {"ex": EX}),  # noqa: SLF001
+        lambda: source_locations._scan(large, "turtle", "", nodes, {"ex": EX}),  # noqa: SLF001
+    )
 
 
 # --- JSON-LD written by a Java tool (issue #7): Jena's riot, see tests/fixtures/java_jsonld/README.md ----
