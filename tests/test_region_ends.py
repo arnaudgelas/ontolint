@@ -11,7 +11,7 @@ from __future__ import annotations
 import io
 import json
 import re
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from pathlib import Path
 
 import pytest
@@ -459,7 +459,7 @@ def test_finding_the_ends_of_a_long_xml_line_is_linear() -> None:
         text = XML_HEAD.replace("\r\n", "") + "".join(f'<e:K rdf:about="{EX}k{i}"/>' for i in range(n)) + XML_TAIL
         return text, Graph().parse(data=text, format="xml", publicID="file:///a.rdf")
 
-    def index(n: int) -> Callable[[], dict[Node, Location]]:
+    def index(n: int) -> Callable[[], Mapping[Node, Location]]:
         text, graph = document(n)
         return lambda: source_locations.build_source_index(text.encode(), "xml", "file:///a.rdf", graph).locations
 
@@ -473,7 +473,7 @@ def test_finding_the_ends_of_a_long_xml_line_is_linear() -> None:
 
 
 def test_finding_the_ends_in_a_long_turtle_file_is_linear() -> None:
-    def scan(n: int) -> Callable[[], dict[Node, Location]]:
+    def scan(n: int) -> Callable[[], Mapping[Node, Location]]:
         body = "".join(f"ex:s{i} ex:p ex:o{i}, <{EX}n{i}> ; ex:q _:b{i} .\n" for i in range(n))
         text = f"@prefix ex: <{EX}> .\n" + body
         nodes: set[Node] = {URIRef(f"{EX}{name}{i}") for i in range(n) for name in ("s", "o", "n")}
@@ -494,7 +494,7 @@ def test_finding_the_ends_in_a_long_jsonld_file_is_linear(tmp_path: Path) -> Non
     for i in range(15_000):
         half_graph.add((URIRef(f"{EX}n{i}"), RDF.type, URIRef(f"{EX}K")))
 
-    def index(data: str, built: Graph) -> Callable[[], dict[Node, Location]]:
+    def index(data: str, built: Graph) -> Callable[[], Mapping[Node, Location]]:
         return lambda: (
             source_locations.build_source_index(data.encode(), "json-ld", "file:///a.jsonld", built).locations
         )
