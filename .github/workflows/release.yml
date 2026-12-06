@@ -216,6 +216,7 @@ jobs:
         with:
           files: tests/fixtures/kitchen_sink.ttl
           fail-on: never
+          summary: "true"
 
       - name: Check what the Action produced
         env:
