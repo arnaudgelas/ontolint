@@ -54,8 +54,20 @@ inconsistency, with the imported file reachable through a catalogue on the read-
 ELK report `The ontology is inconsistent` for it. The same root with the `owl:imports` declaration removed prints nothing
 and exits 0. The verdict therefore depends on which graph is loaded, and a "pass" holds for that graph only.
 
+Measured on 2026-12-06, same image, `--network none`, to find a positive record of success (the exit 0 above is silent):
+
+| Input | Command | Exit | Output |
+|---|---|---|---|
+| clean DL file | `validate-profile --profile DL` | 0 | `OWL 2 DL Profile Report: [Ontology and imports closure in profile]` |
+| the OWL Full file | `validate-profile --profile DL` | 1 | `Ontology and imports closure NOT in profile`, then one line per violation |
+| clean DL file; the OWL Full file | `reason --reasoner R --output /w/out/F.ttl` (HermiT, ELK) | 0 | nothing printed; the reasoned ontology is written, for both files |
+| unsatisfiable class; inconsistent ontology | the same, HermiT | 1 | the messages of the first table, on stdout only, nothing on stderr; no output file is written |
+
+So the profile run prints a positive record when it accepts the input, and `reason --output` writes one when it completes,
+but that file exists for OWL Full input too: neither record alone is a pass.
+
 The commands are `docker run --rm --network none -v DIR:/w:ro ontolint-robot:1.9.11 reason --input /w/F.ttl --reasoner R`
-and `validate-profile --profile DL --input /w/F.ttl`. The input files are not committed yet; #177 commits them as fixtures,
+and `validate-profile --profile DL --input /w/F.ttl` (the `--output` probe mounts DIR writable). The input files are not committed yet; #177 commits them as fixtures,
 and until then this table is an observation, not evidence the acceptance table can cite.
 
 Consequences that shape the options:
@@ -90,11 +102,11 @@ different completeness and a fallback can silently change the guarantee; and ELK
 finding" on input outside EL. Whelk, JFact, EMR and Structural, which ROBOT ships, stay out until someone needs them and a
 fixture says what they return.
 
-**Profile precondition (author recommendation, supported by measurement):** HermiT and ELK exit 0 and print nothing on an
-OWL Full file, so a pass is only meaningful if `robot validate-profile --profile DL` (or `EL` for ELK) accepted the input
-first. Without that run, input outside OWL 2 DL can only be reported as a pass. The cost is a second container run per
-file, not yet measured on a corpus. The alternative, running no profile check and documenting that a pass is not valid for
-Full input, is cheaper and unsafe. This is a recommendation, not a decision.
+**Profile precondition (an invariant of a pass, supported by measurement):** HermiT and ELK exit 0 and print nothing on an
+OWL Full file, so no pass is reported unless `robot validate-profile --profile DL` (or `EL` for ELK) accepted the same
+graph first. This is not one of the options: there is no route to a pass without it. What stays open (question 5) is only
+whether ontolint pays for the second container run per file, not yet measured on a corpus, or offers no pass at all, so
+that SEM002 and SEM003 can only report findings.
 
 ### 2. Who owns the image (open: question 2)
 
@@ -112,8 +124,13 @@ Proposed, author recommendation unless stated:
 - Every SEM verdict records, in the report, the reasoner name, the ROBOT version and the image reference, so that two
   reports can be compared. A tag such as `ontolint-robot:1.9.11` is mutable and the version comes from the Dockerfile, not
   from the binary that ran, so neither identifies what produced a verdict: record the image ID or digest when it can be
-  read, and the value `unknown` otherwise, never a guess. Whether ROBOT's own `--version` output is also checked against
-  the Dockerfile is an option for #177. The baseline identity of a finding stays the rule and its subject (the class IRI, or none for
+  read, and the value `unknown` otherwise, never a guess. HermiT and ELK are bundled inside `robot.jar`, so the jar's
+  SHA-256 (checked by the Dockerfile) identifies the reasoner implementations as well as ROBOT. The proposal is that the
+  image carries the ROBOT version and that SHA-256 as labels set at build time, and that the report records the labels it
+  read from the image that ran (`unknown` when they are absent, as on an image ontolint did not build), next to the output
+  of `robot --version` (measured: `ROBOT version 1.9.11`). A custom tag whose labels disagree with `--version` is
+  recorded as it is, not corrected. The report also records the budget that applied and whether it covered the whole
+  check or each container (question 6). The baseline identity of a finding stays the rule and its subject (the class IRI, or none for
   inconsistency); the reasoner is not part of it.
 - Findings are sorted by IRI. ROBOT's own order is not trusted.
 - A reasoner result that depends on time or on a random seed is a failure of this requirement and is reported as `failed`.
@@ -124,13 +141,17 @@ Proposed, author recommendation unless stated:
 - Proposed: the existing bounds apply unchanged: `--robot-timeout` (default 120 s), 2 GB of memory, 256 processes, 2 CPUs.
   Reasoning may need more than conversion does; raising a default is a separate decision and needs a measurement on the
   corpus (`docs/validation/`), not a guess.
-- Proposed: a pass is never inferred from exit status or silence alone. It needs all of: the requested reasoner is
-  available, the profile precondition of section 1 accepted the same graph that is reasoned over, the reasoner exited 0
-  inside the budget, and nothing on its output matched a known problem or an unknown message. ROBOT prints nothing on
-  success, so the exit 0 is the only completion evidence it gives; the profile run and the pinned image are what make that
-  evidence meaningful, which is why the precondition is an invariant of a pass and not an optional extra. If the
-  precondition is not adopted (question 5), the adapter cannot return a pass at all and the options reduce to "finding or
-  not valid".
+- Proposed: a pass is never inferred from exit status or silence alone. It is built from two positive records, both read
+  back and parsed by the adapter: the profile report that accepts the input (`[Ontology and imports closure in profile]`,
+  measured above) and the reasoned ontology that `reason --output` writes to a writable output mount, as `robot_convert`
+  already does. Both runs must load the same graph (section 6), each must exit 0 inside the budget, and the reasoner run
+  must print nothing. The written ontology is also the classification the dependent rules of section 6 consume. If the
+  profile run is not paid for (question 5), the adapter returns no pass at all, whatever the reasoner prints.
+- The contract of #177 says "a verdict only from a parsed report". Under this proposal a pass comes from the two parsed
+  records above, and a finding comes from parsed log lines, because ROBOT writes no report file for an unsatisfiable class
+  or an inconsistent ontology. That is a deliberate change of #177's wording, not an exception to it: #177 should be
+  amended to "a verdict only from parsed ROBOT output (a report, the written ontology or a complete log message, as ADR
+  0001 section 4 defines)" before it is implemented.
 - Proposed: the outcomes are applied in this order, the first match wins:
 
   | Order | Condition | Outcome |
@@ -239,8 +260,10 @@ Each is open; the options are in the sections cited.
 
 1. Default reasoner: HermiT, or ELK only first (section 1)?
 2. Image distribution: publish a digest-pinned image, or keep building it in each CI job (section 2)?
-3. Is `unsupported` (either kind) allowed to pass a run, or must a run that asked for a reasoner fail on it, as it does
-   today (section 4)?
+3. May a run that asked for a reasoner pass when the check ends `unsupported` (either kind) or `failed` (a timeout
+   included), or must it fail, as all three do today (section 4)? The proposal is that the three are gated alike, so the
+   question is one choice, not three; the author recommends failing, as today.
 4. Scope: single file or import closure (section 6)?
-5. Is the profile precondition adopted, given its extra container run (section 1)? Without it, section 4 allows no pass.
+5. Does ontolint pay for the profile run, an extra container run per file (section 1), or do SEM002 and SEM003 report
+   findings only, with no pass? A pass without the profile run is not an option.
 6. Is the timeout one budget for the whole check or one per container (section 4)?
