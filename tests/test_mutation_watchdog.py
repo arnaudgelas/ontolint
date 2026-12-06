@@ -278,3 +278,41 @@ def test_a_registered_process_is_signalled(tmp_path: Path) -> None:
     finally:
         live.kill()
         live.wait()
+
+
+@pytest.mark.parametrize("sig", [signal.SIGTERM, signal.SIGINT, signal.SIGHUP])
+def test_a_cancelled_supervisor_ends_what_the_command_started_and_says_it_was_cancelled(
+    tmp_path: Path, sig: signal.Signals
+) -> None:
+    """Signalling the supervisor while it waits is not a hang, and leaves nothing running (review of #360)."""
+    log, pidfile = tmp_path / "mutation.log", tmp_path / "pids"
+    code = textwrap.dedent(
+        f"""\
+        import subprocess, sys, time
+        worker = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(600)"], start_new_session=True)
+        time.sleep(0.5)  # the worker has loaded the hook
+        open({str(pidfile)!r}, "w").write(f"{{worker.pid}}")
+        print("Progress 1/1", flush=True)
+        time.sleep(600)
+        """
+    )
+    supervisor = subprocess.Popen(  # noqa: S603
+        [sys.executable, str(SCRIPTS / "mutation_watchdog.py"), str(log), "600", "--", sys.executable, "-c", code],
+        stdout=subprocess.DEVNULL,
+    )
+    try:
+        deadline = time.monotonic() + BUDGET
+        while not (pidfile.exists() and pidfile.read_text()) and time.monotonic() < deadline:
+            time.sleep(0.05)
+        worker = int(pidfile.read_text())
+        started = time.monotonic()
+        supervisor.send_signal(sig)
+        assert supervisor.wait(BUDGET) == 128 + sig
+        assert time.monotonic() - started < BUDGET
+    finally:
+        supervisor.kill()
+        supervisor.wait()
+    assert _gone(worker)  # it led a session of its own, outside the supervised group
+    text = log.read_text(encoding="utf-8")
+    assert f"the supervisor got {sig.name} and ended the command" in text
+    assert "silent minutes" not in text

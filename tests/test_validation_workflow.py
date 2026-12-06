@@ -4,9 +4,18 @@
 
 from __future__ import annotations
 
+import os
 import re
+import signal
+import subprocess
+import sys
+import time
 from pathlib import Path
 
+import pytest
+import yaml
+
+REPO = Path(__file__).parent.parent
 WORKFLOW = (Path(__file__).parent.parent / ".github" / "workflows" / "validation.yml").read_text(encoding="utf-8")
 JOB = WORKFLOW[WORKFLOW.index("\n  mutation:") :]
 TIMEOUT_MINUTES = int(re.search(r"timeout-minutes: (\d+)", JOB)[1])  # type: ignore[index]
@@ -52,3 +61,65 @@ def test_the_supervisor_runs_pytest_and_its_timeout_status_is_reported_first() -
     assert "tee" not in step
     policy = JOB[JOB.index("- name: Enforce mutation policy") : JOB.index("- name: Upload mutation reports")]
     assert policy.index('"$PYTEST_STATUS" = 124') < policy.index("mutation_gate.py")
+
+
+FAKE_PYTEST = """\
+import subprocess, sys, time
+worker = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(600)"], start_new_session=True)
+time.sleep(0.5)
+open("worker.pid", "w").write(str(worker.pid))
+print("Progress 1/1", flush=True)
+time.sleep(600)
+"""
+
+
+def _gone(pid: int, seconds: float = 5.0) -> bool:
+    deadline = time.monotonic() + seconds
+    while time.monotonic() < deadline:
+        try:
+            os.kill(pid, 0)
+        except OSError:
+            return True
+        time.sleep(0.05)
+    return False
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="the step runs in bash on a Linux runner")
+def test_a_cancelled_step_passes_the_signal_to_the_supervisor_and_records_its_status(tmp_path: Path) -> None:
+    """The runner signals the step's shell, not the supervisor: the shell forwards it (review of #360)."""
+    steps = yaml.safe_load(WORKFLOW)["jobs"]["mutation"]["steps"]
+    script = next(step["run"] for step in steps if step.get("name") == "Run mutation tests")
+    (tmp_path / "step.sh").write_text(script, encoding="utf-8")
+    (tmp_path / ".github").symlink_to(REPO / ".github")
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir()
+    (tmp_path / "fake_pytest.py").write_text(FAKE_PYTEST, encoding="utf-8")
+    uv = bin_dir / "uv"  # stands for `uv run pytest ...`
+    uv.write_text(f'#!/bin/sh\nexec "{sys.executable}" fake_pytest.py\n', encoding="utf-8")
+    uv.chmod(0o755)
+    env = {
+        **os.environ,
+        "PATH": os.pathsep.join((str(bin_dir), str(Path(sys.executable).parent), os.environ["PATH"])),
+        "GITHUB_ENV": str(tmp_path / "github_env"),
+        "MUTATION_PATHS": "",
+    }
+    shell = subprocess.Popen(  # noqa: S603
+        ["bash", "--noprofile", "--norc", "-eo", "pipefail", "step.sh"],  # noqa: S607 -- GitHub's bash shell
+        cwd=tmp_path,
+        env=env,
+        stdout=subprocess.DEVNULL,
+    )
+    pidfile = tmp_path / "worker.pid"
+    try:
+        deadline = time.monotonic() + 8
+        while not (pidfile.exists() and pidfile.read_text()) and time.monotonic() < deadline:
+            time.sleep(0.05)
+        worker = int(pidfile.read_text())
+        shell.send_signal(signal.SIGTERM)
+        assert shell.wait(8) == 0  # it records the status; the policy step judges it
+    finally:
+        shell.kill()
+        shell.wait()
+    assert (tmp_path / "github_env").read_text(encoding="utf-8") == f"PYTEST_STATUS={128 + signal.SIGTERM}\n"
+    assert _gone(worker)
+    assert "the supervisor got SIGTERM" in (tmp_path / "mutation.log").read_text(encoding="utf-8")
