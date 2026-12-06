@@ -259,12 +259,14 @@ def test_the_scan_is_linear_on_a_long_word_outside_strings(tmp_path: Path, suffi
         text = '@prefix ex: <https://example.test/> .\n{ ex:A ex:p "x"@' + "a" * letters + " . ex:B a ex:A . }\n"
         return text.replace("{ ", "").replace(" }", "") if suffix == "ttl" else text
 
+    def index(name: str, text: str) -> Callable[[], object]:
+        # Loaded once outside the timer, so only the source index is timed, not the file write and the parse.
+        graph = _document(tmp_path, name, text).graph
+        data, fmt, uri = text.encode(), "trig" if suffix == "trig" else "turtle", (tmp_path / name).as_uri()
+        return lambda: source_locations.build_source_index(data, fmt, uri, graph)
+
     text = source(200_000)
-    # The source index is built while the file is loaded: time the whole load, at half the size and at the full size.
-    small = source(100_000)
-    assert_linear(
-        lambda: _document(tmp_path, f"small.{suffix}", small), lambda: _document(tmp_path, f"a.{suffix}", text)
-    )
+    assert_linear(index(f"small.{suffix}", source(100_000)), index(f"a.{suffix}", text))
     locations = _document(tmp_path, f"a.{suffix}", text).source_index.locations
     column = text.split("\n")[1].index("ex:B") + 1
     assert locations[URIRef("https://example.test/B")] == Location(2, column, 2, column + 4)
