@@ -300,19 +300,18 @@ def test_the_index_counts_per_file_so_the_same_finding_in_two_files_has_one_valu
     assert _line_hash(first) == _line_hash(second) == f"{identity(f)[:HASH_PREFIX]}:1"
 
 
-def test_a_sibling_that_sorts_first_takes_over_the_hash_the_other_result_had_alone() -> None:
-    """The disclosed cost, pinned (review of #323): within one identity the rank follows the message, so a value is
-    handed from one finding to another when a sibling arrives.  An alert that GitHub keeps by this value would then
-    refer to the other finding; the observation must record which finding holds each alert."""
-    a = _finding("A first.")
-    b = _finding("B second.")
+def test_a_sibling_that_ranks_first_takes_over_the_hash_the_other_result_had_alone() -> None:
+    """The disclosed cost, pinned (review of #323): within one identity the rank follows the version 1 fingerprint, so a
+    value is handed from one finding to another when a sibling arrives.  An alert that GitHub keeps by this value would
+    then refer to the other finding; the observation must record which finding holds each alert."""
+    a, b = _finding("A first."), _finding("B second.")
+    alone = {m: _line_hash(_constructed(f)[0]) for m, f in (("a", a), ("b", b))}
+    crowded = {"a": _line_hash(_constructed(a, b)[0]), "b": _line_hash(_constructed(a, b)[1])}
 
-    b_alone = _line_hash(_constructed(b)[0])
-    crowded = [_line_hash(r) for r in _constructed(a, b)]
-
-    assert crowded[0] == b_alone, "the newcomer A now holds the value B emitted alone"
-    assert crowded[1] != b_alone, "and B moved to the next rank"
-    assert _line_hash(_constructed(a)[0]) == b_alone, "A alone emits it too: the value follows the rank, not the finding"
+    assert alone["a"] == alone["b"], "each emits the same value alone"
+    moved = [m for m in crowded if crowded[m] != alone[m]]
+    assert len(moved) == 1, "exactly one finding leaves the value it had alone, and the other one holds it"
+    assert {crowded["a"], crowded["b"]} == {alone["a"], alone["a"].split(":")[0] + ":2"}
 
 
 def test_a_sibling_that_comes_leaves_the_hash_of_an_unrelated_result_alone() -> None:
