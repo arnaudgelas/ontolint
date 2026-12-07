@@ -484,24 +484,32 @@ def test_finding_the_ends_in_a_long_turtle_file_is_linear() -> None:
     assert found[URIRef(f"{EX}n29999")].end_column is not None
 
 
-def test_finding_the_ends_in_a_long_jsonld_file_is_linear(tmp_path: Path) -> None:
-    text = json.dumps([{"@id": f"{EX}n{i}", "@type": f"{EX}K"} for i in range(30_000)])
+def test_finding_the_ends_in_a_long_jsonld_file_is_linear() -> None:
+    # The walk that pairs each "@id" with its offset in the text, and the line and column of each: a walk that
+    # rescanned the text, or a line counted from the start for each value, would be quadratic. The JSON decoding
+    # and the set of the graph's nodes are built outside the timer: they allocate tens of thousands of objects, and
+    # their ratio drifts with the memory caches (up to 5.5x at 4 times the size under coverage on a quiet machine),
+    # which is not the regression this guards. The whole index, timed with them, measured 6.2x on a hosted runner.
+    def ids(n: int) -> Callable[[], list[Location]]:
+        text = json.dumps([{"@id": f"{EX}n{i}", "@type": f"{EX}K"} for i in range(n)])
+        document = json.loads(text, object_pairs_hook=source_locations._Pairs)  # noqa: SLF001
+
+        def spans() -> list[Location]:
+            lines = source_locations._Lines(text)  # noqa: SLF001
+            found = source_locations._json_id_values(text, document, "file:///a.jsonld")  # noqa: SLF001
+            return [lines.span(start, stop) for _value, start, stop in found]
+
+        return spans
+
+    count = 30_000
+    assert_linear(ids(count // SIZE_FACTOR), ids(count))
+    assert len(ids(count)()) == count
     graph = Graph()  # built by hand: RDFLib's JSON-LD parser warns of a deprecated class
-    for i in range(30_000):
+    for i in range(count):
         graph.add((URIRef(f"{EX}n{i}"), RDF.type, URIRef(f"{EX}K")))
-    small = json.dumps([{"@id": f"{EX}n{i}", "@type": f"{EX}K"} for i in range(30_000 // SIZE_FACTOR)])
-    small_graph = Graph()
-    for i in range(30_000 // SIZE_FACTOR):
-        small_graph.add((URIRef(f"{EX}n{i}"), RDF.type, URIRef(f"{EX}K")))
-
-    def index(data: str, built: Graph) -> Callable[[], Mapping[Node, Location]]:
-        return lambda: (
-            source_locations.build_source_index(data.encode(), "json-ld", "file:///a.jsonld", built).locations
-        )
-
-    assert_linear(index(small, small_graph), index(text, graph))
-    found = index(text, graph)()
-    assert found[URIRef(f"{EX}n29999")].end_column is not None
+    data = json.dumps([{"@id": f"{EX}n{i}", "@type": f"{EX}K"} for i in range(count)]).encode()
+    found = source_locations.build_source_index(data, "json-ld", "file:///a.jsonld", graph).locations
+    assert found[URIRef(f"{EX}n{count - 1}")].end_column is not None
 
 
 # --- the guards of the RDF/XML end, one at a time (found by mutation testing) -----------------------
