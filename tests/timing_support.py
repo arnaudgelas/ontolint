@@ -17,7 +17,8 @@ How the comparison is made:
   therefore compared on milliseconds of work, where the timer and start-up costs no longer decide the ratio, and the
   limit is a plain ratio at every size: there is no absolute allowance under which quadratic growth passes.
 - The small and large runs alternate, and the best of ``REPEATS`` of each is kept: a spike that hits one run is left
-  out, and load that changes during the test affects both sizes alike.
+  out, and load that changes during the test affects both sizes alike.  ``scripts/contention_check.py`` runs the suite
+  twice at once beside CPU-bound loops to check that this holds (#362).
 
 What a ratio can see: a cost ``L + Q`` at the small size (linear part ``L``, quadratic part ``Q``) becomes
 ``4L + 16Q`` at four times the size, which stays under the 6x limit while ``Q < L / 5``. At the large size, where the
