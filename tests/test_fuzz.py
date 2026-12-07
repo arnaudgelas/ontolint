@@ -12,11 +12,12 @@ from __future__ import annotations
 
 import contextlib
 import os
+import signal
 import socket
 import sys
-import time
 from collections.abc import Generator
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 from fuzz import fuzzer
@@ -266,14 +267,23 @@ def test_shrinker_honours_its_budget() -> None:
 
     fuzzer.shrink(b"z" * 5000, fails, max_runs=25)
     assert calls <= 25
-    started = time.monotonic()
+
+
+def test_shrinker_stops_at_its_time_budget(monkeypatch: pytest.MonkeyPatch) -> None:
+    """On a clock the test moves (#379): each candidate costs 10 ms, so a 0.2 s budget runs exactly 20 of them, however
+    busy the machine.  The wall-clock version (``< 2`` s around the call) failed a correct change under contention."""
+    now = [100.0]
+    calls = 0
 
     def slow(_candidate: bytes) -> bool:
-        time.sleep(0.01)
+        nonlocal calls
+        calls += 1
+        now[0] += 0.01
         return False
 
+    monkeypatch.setattr(fuzzer, "time", SimpleNamespace(monotonic=lambda: now[0]))  # the fuzzer's clock only
     fuzzer.shrink(b"z" * 5000, slow, seconds=0.2)
-    assert time.monotonic() - started < 2
+    assert calls == 20
 
 
 def test_minimise_keeps_the_failure_signature(runner: fuzzer.Runner, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -351,12 +361,22 @@ def test_watchdog_interrupts_a_hang(monkeypatch: pytest.MonkeyPatch) -> None:
             with contextlib.suppress(Exception):  # the watchdog must not be swallowable by this
                 sum(range(1000))
 
+    timers: list[tuple[int, float]] = []
+    set_timer = signal.setitimer
+
+    def recorded(which: int, seconds: float, interval: float = 0.0) -> tuple[float, float]:
+        timers.append((which, seconds))
+        return set_timer(which, seconds, interval)
+
     monkeypatch.setitem(fuzzer._RUNNERS, "loader", spin)
+    monkeypatch.setattr(fuzzer, "signal", SimpleNamespace(**{**vars(signal), "setitimer": recorded}))  # the fuzzer's
     with fuzzer.Runner(case_seconds=0.3) as short:
-        started = time.monotonic()
         outcome = short.run(fuzzer.Case("loader", ".ttl", "-", b""))
+    # The case never ends by itself, so an outcome at all means it was interrupted; the mechanism is checked instead of
+    # the wall time (#379): the SIGALRM handler raised, with the budget the runner was given, and the timer was cleared.
     assert outcome.failure is not None and outcome.failure.kind == "CaseTimeout"
-    assert time.monotonic() - started < 5
+    assert outcome.failure.detail == "exceeded 0.3s", "raised by the watchdog, not by an after-the-fact check"
+    assert timers == [(signal.ITIMER_REAL, 0.3), (signal.ITIMER_REAL, 0)]
     assert socket.socket.connect is ORIGINAL_CONNECT  # the socket patches were restored
 
 
