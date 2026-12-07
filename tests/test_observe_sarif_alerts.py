@@ -302,8 +302,10 @@ def test_the_table_counts_kept_new_and_no_longer_open_alerts_by_instance(tmp_pat
     rows = _rows(table)
     # upload, results, kept by code scanning, without a region, alerts in the category, kept, other finding, new,
     # no longer open, open on the ref
-    assert rows["`fp`"] == ["complete / complete", "3 / 3", "3 / 3", "1 / 1", "3 / 3", "1", "0", "2", "2", "3 / 4"]
-    assert rows["`pair`"] == ["complete", "2", "2", "0", "1", "", "", "", "", "1"]
+    assert rows["`fp`"] == [
+        "complete / complete", "3 / 3", "3 / 3", "1 / 1", "3 / 3", "1", "0", "2", "2", "3 / 4", "ambiguous"
+    ]  # fmt: skip
+    assert rows["`pair`"] == ["complete", "2", "2", "0", "1", "", "", "", "", "1", ""], "one upload: nothing expected"
     assert "docs/sarif-fingerprints-observation.md" in table
 
 
@@ -550,6 +552,89 @@ def test_snapshots_are_read_where_download_artifact_puts_them(tmp_path: Path) ->
     rows = _rows(script.summarize(tmp_path, ["plain"]))
 
     assert rows["`plain`"][:5] == ["complete", "1", "1", "0", "1"]
+
+
+def _reported(*findings: tuple[str, str]) -> dict[str, Any]:
+    """A SARIF report of results with these rules and messages."""
+    results = [
+        {"ruleId": rule, "message": {"text": text}, "locations": [{"physicalLocation": {"region": {"startLine": 1}}}]}
+        for rule, text in findings
+    ]
+    return {"runs": [{"results": results}]}
+
+
+def _two_stage(
+    tmp_path: Path, name: str, reports: tuple[list[tuple[str, str]], list[tuple[str, str]]], alerts: tuple[Any, Any]
+) -> dict[str, list[str]]:
+    """Write a complete two-stage experiment whose alerts after each upload are ``{number: (rule, message)}``."""
+    cat = f"ontolint-observe-{name}"
+    _write(tmp_path, "before.json", _snap())
+    for stage, (report, held) in enumerate(zip(reports, alerts, strict=True), 1):
+        _write(tmp_path, f"{name}-{('first', 'second')[stage - 1]}.sarif", _reported(*report))
+        snap = _snap([_alert(n, rule, cat, message=text) for n, (rule, text) in held.items()])
+        _write(tmp_path, f"{name}-{stage}.json", _bound(snap, name, len(report)))
+    return _rows(script.summarize(tmp_path, [name]))
+
+
+B, M = ("SHACL001", "TODO b"), ("SHACL001", "TODO m")
+
+
+def test_the_expected_findings_are_read_from_the_two_reports_by_rule_and_message() -> None:
+    first, second = _reported(M, ("LEX001", "x"))["runs"][0]["results"], _reported(B, M)["runs"][0]["results"]
+
+    assert script.expected(first, second) == {"retained": [M], "removed": [("LEX001", "x")], "added": [B]}
+    assert script.expected(first, _reported(M, M)["runs"][0]["results"]) is None, "two results of one key"
+
+
+def test_a_handback_that_fixes_the_finding_that_went_and_keeps_the_one_that_stayed_is_as_expected(
+    tmp_path: Path,
+) -> None:
+    """#377: `handback` uploads two findings, then only one.  The alert of the one that went must be fixed, and the one
+    that stayed must keep its number."""
+    rows = _two_stage(tmp_path, "handback-fp", ([B, M], [M]), ({1: B, 2: M}, {2: M}))
+
+    assert rows["`handback-fp`"][-1] == "yes"
+    text = script.summarize(tmp_path, ["handback-fp"])
+    assert '* `handback-fp` removed SHACL001 "TODO b": #1 no longer open' in text
+    assert '* `handback-fp` retained SHACL001 "TODO m": kept #2' in text
+
+
+def test_a_new_alert_for_the_finding_that_stayed_is_not_read_as_the_one_that_went_re_opening(tmp_path: Path) -> None:
+    """The counts (another finding 0, new 1, no longer open 1) are the same whichever finding's alert is new.  The
+    per-finding check tells them apart: here the finding that stayed lost its number."""
+    rows = _two_stage(tmp_path, "handback-fp", ([B, M], [M]), ({1: B, 2: M}, {3: M}))
+
+    assert rows["`handback-fp`"][5:9] == ["0", "0", "1", "2"], "kept, other finding, new, no longer open"
+    assert rows["`handback-fp`"][-1] == "no (1 of 2)"
+    text = script.summarize(tmp_path, ["handback-fp"])
+    assert '* `handback-fp` retained SHACL001 "TODO m": was #2, now #3 (#2 no longer open) (not as expected)' in text
+
+
+def test_an_adoption_that_keeps_every_number_but_hands_one_to_another_finding_is_not_free(tmp_path: Path) -> None:
+    """#377: kept = alerts and new = 0 is not enough for `adopt`; a kept number must still name its finding."""
+    a, b = ("LEX001", "A"), ("LEX001", "B")
+
+    rows = _two_stage(tmp_path, "adopt", ([a, b], [a, b]), ({1: a, 2: b}, {1: b, 2: a}))
+
+    assert rows["`adopt`"][5:8] == ["2", "2", "0"], "kept = alerts, new = 0, and both numbers name another finding"
+    assert rows["`adopt`"][-1] == "no (2 of 2)"
+
+
+def test_two_findings_with_one_rule_and_one_message_make_the_row_ambiguous(tmp_path: Path) -> None:
+    rows = _two_stage(tmp_path, "sibling-fp", ([M, M], [M, M, B]), ({1: M, 2: M}, {1: M, 2: M, 3: B}))
+
+    assert rows["`sibling-fp`"][-1] == "ambiguous"
+    assert "* `sibling-fp`: two findings with one rule and one message; not compared" in script.summarize(
+        tmp_path, ["sibling-fp"]
+    )
+
+
+def test_an_added_finding_that_takes_a_number_another_finding_held_is_named(tmp_path: Path) -> None:
+    rows = _two_stage(tmp_path, "handoff-fp", ([M], [B, M]), ({1: M}, {1: B, 2: M}))
+
+    assert rows["`handoff-fp`"][-1] == "no (2 of 2)"
+    text = script.summarize(tmp_path, ["handoff-fp"])
+    assert '* `handoff-fp` added SHACL001 "TODO b": took #1, which held TODO m (not as expected)' in text
 
 
 def test_a_result_without_a_region_is_one_whose_locations_hold_no_region() -> None:
@@ -801,6 +886,42 @@ def test_the_handoff_inputs_change_nothing_else(capsys: pytest.CaptureFixture[st
     others = [Counter(_identities([r for r in rs if r["ruleId"] != "SHACL001"])) for rs in (one, two)]
     assert others[0] == others[1]
     assert sum(_identities(two).values()) - sum(_identities(one).values()) == 1
+
+
+def _expected_of(capsys: pytest.CaptureFixture[str], first: Path, second: Path, *extra: str) -> dict[str, list[Any]]:
+    expect = script.expected(_results(capsys, first, *extra), _results(capsys, second, *extra))
+    assert expect is not None, "no two results of one input share a rule and a message"
+    return {kind: sorted(rule for rule, _ in found) for kind, found in expect.items()}
+
+
+def test_what_each_two_stage_input_is_expected_to_retain_remove_and_add(capsys: pytest.CaptureFixture[str]) -> None:
+    """#377: the findings the summary checks the alerts of, written down from the inputs.  A rule change that moves
+    them changes what a run is read against, so it fails here first."""
+    shapes = ("--shapes", str(INPUTS / "handoff-shapes.ttl"))
+    move = _expected_of(capsys, INPUTS / "move-first.ttl", INPUTS / "move-second.ttl")
+    sibling = _expected_of(capsys, INPUTS / "sibling-first.ttl", INPUTS / "sibling-second.ttl")
+    handoff = _expected_of(capsys, INPUTS / "handoff-one.ttl", INPUTS / "handoff-two.ttl", *shapes)
+    handback = _expected_of(capsys, INPUTS / "handoff-two.ttl", INPUTS / "handoff-one.ttl", *shapes)
+    kitchen = ROOT / "tests" / "fixtures" / "kitchen_sink.ttl"
+    adopt = script.expected(_results(capsys, kitchen), _results(capsys, kitchen))
+
+    common = ["CLS001", "GOV004", "LEX001", "ONT003", "ONT004", "ONT005", "ONT006"]
+    three = ["CLS001", "LEX001", "LEX002"]  # the three findings of one class, one class per line of these inputs
+    assert move == {"retained": sorted([*three * 3, "GOV004", "ONT003", "ONT004", "ONT005", "ONT006"]), "removed": [],
+                    "added": []}  # fmt: skip
+    assert sibling == {
+        "retained": sorted([*three * 2, "GOV004", "ONT003", "ONT004", "ONT005", "ONT006"]),
+        "removed": [],
+        "added": three,
+    }
+    assert handoff == {
+        "retained": sorted([*common, "SHACL001", "SHQ003", "SHQ004"]),
+        "removed": [],
+        "added": ["SHACL001"],
+    }
+    assert handback == {"retained": handoff["retained"], "removed": ["SHACL001"], "added": []}
+    assert adopt is not None, "no two results of the kitchen sink share a rule and a message"
+    assert (len(adopt["retained"]), adopt["removed"], adopt["added"]) == (138, [], [])
 
 
 def test_every_input_is_described_in_the_readme_of_the_directory() -> None:

@@ -100,23 +100,29 @@ The table reads, per experiment:
   upload's analysis names under that number changed), each listed with its message before and after. A kept number is not evidence that its finding kept it;
   two findings of one rule with one message cannot be told apart this way;
 * the alerts open on the ref after each upload, a running total: each experiment's figure includes the ones before it, so read
-  the difference.
+  the difference;
+* for an experiment that uploads twice, whether the alert behind each finding did what the two reports say it should
+  (**as expected**, #377): the findings of both reports are compared by rule and message, a finding in both must keep its
+  alert number, one only in the first must no longer be open, one only in the second must be new. Each finding that did
+  not is listed (all of them when there are five or fewer), with what its alert did. Two findings of one rule with one
+  message cannot be told apart this way: the row then reads *ambiguous* and is not counted. The inputs and what each is
+  expected to retain, remove and add are pinned by `test_what_each_two_stage_input_is_expected_to_retain_remove_and_add`.
 
 ## Read it
 
 | Observation | Meaning | Decision |
 | --- | --- | --- |
 | the re-serialized upload keeps the alert numbers, with the same finding behind each (another finding = 0), and fixes none; the pair stays two alerts | GitHub honours the keys for the re-serialization | necessary, not sufficient: the default changes only when every condition of "Promotion to the default" below holds |
-| the re-serialized upload fixes and reopens alerts | GitHub ignores the custom keys | write `primaryLocationLineHash` (identity plus an occurrence index) instead, observe again, and only then consider a default |
+| the re-serialized upload fixes and reopens alerts | GitHub matches alerts by none of the keys ontolint writes, `primaryLocationLineHash` included (every `-fp` upload writes it since #289) | the flag stays opt-in (#191); record the run here. Run 46123087281 read this row before the key existed, which is why it was written |
 | the pair becomes one alert | identical fingerprints collapse | keep `ontolintFingerprint/v1` out of the shared case or add the occurrence index; observe again |
 | results without a region have no alerts | expected: code scanning needs a location | document it; no change |
-| `adopt`: the second upload keeps the first one's alerts (kept = alerts, new = 0) | adopting the flag in a category that holds alerts costs nothing | the README's "may re-open" warning was too cautious for this case; say what was observed, in the README and the upgrade note |
+| `adopt`: the second upload keeps the first one's alerts (kept = alerts, new = 0, another finding = 0, as expected = yes) | adopting the flag in a category that holds alerts costs nothing | the README's "may re-open" warning was too cautious for this case; say what was observed, in the README and the upgrade note. With another finding > 0, adoption kept the numbers but moved findings between them: not free, read the next row |
 | `adopt`: the second upload has new alerts and the first ones are no longer open | adopting the flag re-opens the alerts | turn the README's "may re-open" into what was observed (how many, once), in the README and the upgrade note |
 | `line-plain` has fewer alerts than results, `line-fp` as many as results | without the flag GitHub merges results of one rule on one line, and the flag keeps them apart | the case for the flag, with the observation to cite |
-| `sibling-*` or `move-*`: kept = alerts, another finding = 0, new = 0 for `-fp` and not for `-plain` | the flag survives what moves lines and what comes to a line | the case for the flag |
+| `sibling-*` or `move-*`: kept = alerts, another finding = 0, new = 0, as expected = yes for `-fp`, and not for `-plain` | the flag survives what moves lines and what comes to a line | the case for the flag |
 | `handoff-fp` or `handback-fp`: kept > 0 and another finding > 0 | code scanning keeps an alert by the value, and the value was handed to the sibling of its identity (the rank orders by a hash of the message; pinned by `test_the_handoff_inputs_hand_the_incumbent_s_value_to_a_sibling_that_ranks_first`), so an alert that kept its number now names another finding | the cost #368 accepted for the opt-in, now observed: record how many alerts, and state it in the README and in the upgrade note of any default change. The `sibling-*` inputs share no identity and cannot show this, which is why these exist. Not a reason by itself to change the rank (see "The rank and a sibling") |
-| `handoff-fp` or `handback-fp`: another finding = 0 and new > 0 | code scanning did not keep an alert by a value that moved to another finding | the handoff costs a re-opened alert, not a wrong one; document it |
-| `sibling-*` or `move-*`: new > 0 for `-fp` | an alert is not tracked by the keys ontolint writes | not a default: read the instances of the new alerts and write `primaryLocationLineHash` (#289) |
+| `handoff-fp` or `handback-fp`: another finding = 0 and new > 0 | code scanning did not keep an alert by a value that moved to another finding | read "The alert behind each expected finding": it names which finding's alert is new and which is no longer open. The handoff costs a re-opened alert, not a wrong one, only when the finding that stayed kept its number and the one that came (handoff) is new or the one that went (handback) is no longer open; document which happened |
+| `sibling-*` or `move-*`: new > 0 for `-fp` | an alert is not tracked by the keys ontolint writes, `primaryLocationLineHash` included | not a default: the flag stays opt-in (#191); read the instances of the new alerts and record what code scanning matched them by |
 
 ## What `--sarif-fingerprints` writes since issue #289
 
@@ -189,7 +195,8 @@ upgrade note that says what adoption was observed to cost, the Action input defa
 
 1. every upload accepted whole: for each experiment and upload, the state is *complete* (the results kept by code scanning
    equal the results of the report, and its analysis has no error and no warning);
-2. `fp` (re-serialized), `move-fp` and `sibling-fp`: kept = the alerts, another finding = 0, new = 0;
+2. `fp` (re-serialized), `move-fp` and `sibling-fp`: kept = the alerts, another finding = 0, new = 0, and, for `move-fp`
+   and `sibling-fp`, as expected = yes (`fp` uploads the kitchen sink twice with every line moved);
 3. `pair`: two alerts; `line-fp`: as many alerts as results;
 4. `handoff-fp` and `handback-fp`: read, with the number of alerts that kept a number and now name another finding, or
    were re-opened, and which rules produced them; the maintainer then decides, on that reading, whether a default may carry
@@ -222,8 +229,9 @@ What it shows, each point read from those lists:
 
 * **GitHub did not use `ontolintIdentity/v2` to match alerts.** The two reports carry the same 138 identities, yet 135 of the 138
   alerts of the re-serialized upload are new alerts. The three that kept their numbers are the results without a region, whose
-  location (line 1) did not move. This is the second row of the table in "Read it": write `primaryLocationLineHash` instead,
-  observe again, and only then consider a default. The flag stays **opt-in**. The report carries no `primaryLocationLineHash`;
+  location (line 1) did not move. This was the second row of the table in "Read it", whose decision then was to write
+  `primaryLocationLineHash` instead, observe again, and only then consider a default (done in #289; the row now reads a
+  run that writes the key). The flag stays **opt-in**. The report carries no `primaryLocationLineHash`;
   the alerts were matched on a value GitHub computed itself (the upload prints "Adding fingerprints to SARIF file"), which this
   run did not read back.
 * **The 135 alerts the re-serialized upload did not match are still open**, with their latest instance in the `plain` category, which
