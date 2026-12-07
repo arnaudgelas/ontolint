@@ -319,11 +319,38 @@ def test_the_comparison_never_changes_the_exit_code(run: Run, snapshots: tuple[P
     assert run(AFTER, "--format", "json", "--quality-baseline", str(old), "--fail-on", "never")[0] == 0
 
 
-@pytest.mark.parametrize("fmt", ["text", "sarif"])
-def test_a_quality_baseline_needs_a_format_that_can_show_it(run: Run, snapshots: tuple[Path, Path], fmt: str) -> None:
+@pytest.mark.parametrize(("primary", "also"), [("text", None), ("sarif", None), ("sarif", "text")])
+def test_a_quality_baseline_needs_a_report_that_can_show_it(
+    run: Run, snapshots: tuple[Path, Path], tmp_path: Path, primary: str, also: str | None
+) -> None:
+    target = tmp_path / "also.txt"
+    secondary = ("--also-write", f"{also}={target}") if also else ()
     with pytest.raises(SystemExit) as exit_:
-        run(AFTER, "--format", fmt, "--quality-baseline", str(snapshots[0]))
+        run(AFTER, "--format", primary, *secondary, "--quality-baseline", str(snapshots[0]))
     assert exit_.value.code == USAGE
+    assert not target.exists()  # refused before anything is linted or written
+
+
+@pytest.mark.parametrize("secondary", ["markdown", "json"])
+def test_a_quality_baseline_is_shown_by_an_also_write_report(
+    run: Run, snapshots: tuple[Path, Path], tmp_path: Path, secondary: str
+) -> None:
+    """#367: a SARIF primary report with ``--also-write markdown`` or ``json`` accepts the baseline.  The comparison is
+    in the secondary file exactly as a run with that primary format prints it, and the SARIF report does not change."""
+    with_baseline, plain = tmp_path / "with.sarif", tmp_path / "plain.sarif"
+    also = tmp_path / f"also.{secondary}"
+    baseline = ("--quality-baseline", str(snapshots[0]))
+    code, out, err = run(
+        AFTER, "--format", "sarif", "--output", str(with_baseline), "--also-write", f"{secondary}={also}", *baseline
+    )
+    assert (code, out, err) == (run(AFTER, "--format", "sarif", "--output", str(plain))[0], "", "")
+    assert with_baseline.read_bytes() == plain.read_bytes()
+    primary = run(AFTER, "--format", secondary, *baseline)[1]
+    assert also.read_text(encoding="utf-8") == primary
+    if secondary == "markdown":
+        assert "### Quality against the baseline" in primary
+    else:
+        assert "quality_comparison" in json.loads(primary)
 
 
 def test_a_baseline_is_for_one_file(run: Run, snapshots: tuple[Path, Path]) -> None:

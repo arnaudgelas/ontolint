@@ -249,7 +249,7 @@ def build_parser() -> argparse.ArgumentParser:
         metavar="FILE",
         help="Compare the run's measurements with the quality snapshot FILE, committed as the accepted values: "
         "JSON gains quality_comparison and the Markdown summary a section; findings and the exit code do not "
-        "change; one ONTOLOGY and --format json or markdown",
+        "change; one ONTOLOGY, and --format or --also-write json or markdown",
     )
     ap.add_argument(
         "--write-dqv",
@@ -1248,19 +1248,27 @@ def _secondary_input_error(exc: InputRejected | _ShapesParseFailure | ProfileErr
     return f"TOOL001: --shapes-from-profile: {exc}"
 
 
+COMPARISON_FORMATS = ("json", "markdown")
+"""The report formats that show a quality comparison; text and SARIF do not."""
+
+
 def _check_quality_baseline_use(args: argparse.Namespace, config: Policy) -> None:
     """A ``delta`` budget is judged against ``--quality-baseline``; the baseline then needs no format showing it.
 
     Raises :class:`~ontolint.policy.PolicyBudgetError` (``GOV020``, exit 2) for a delta budget without a baseline: it
-    would never be read, and a gate never passes on a change it did not see.  A baseline given to a run whose report
-    cannot show its comparison is a usage error, unless the policy gates on it.
+    would never be read, and a gate never passes on a change it did not see.  A baseline given to a run none of whose
+    reports can show its comparison is a usage error, unless the policy gates on it.  Any report of the run counts,
+    the primary one or an ``--also-write`` file (#367): the Action's primary report is SARIF, and its Markdown summary
+    shows the comparison.
     """
     delta = config.delta_budgets
     if delta and not args.quality_baseline:
         raise PolicyBudgetError(f"quality_budgets.{delta[0].measurement}.delta needs --quality-baseline FILE")
-    if args.quality_baseline and not delta and args.format not in ("json", "markdown"):
+    shown = {args.format, *(output_format for output_format, _ in args.also_write)} & set(COMPARISON_FORMATS)
+    if args.quality_baseline and not delta and not shown:
         build_parser().error(
-            "--quality-baseline requires --format json or markdown, unless the policy has a delta budget"
+            "--quality-baseline requires --format or --also-write json or markdown, unless the policy has a delta "
+            "budget"
         )
 
 

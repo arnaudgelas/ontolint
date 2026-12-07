@@ -512,32 +512,27 @@ def test_the_summary_of_thousands_of_findings_is_what_it_was_and_fits_the_step_s
     assert appended == markdown
 
 
-def test_a_quality_baseline_without_a_delta_budget_fails_as_before_but_leaves_no_summary(
+def test_a_quality_baseline_without_a_delta_budget_reaches_the_summary(
     workspace: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    """The one place the one run differs from the two runs (#367).  The CLI accepts ``--quality-baseline`` without a
-    delta budget only for a json or Markdown *primary* report, and the Action's primary report is SARIF.  Both flows
-    exit 2 and write no SARIF report; the two runs still appended the Markdown run's summary, the one run is refused
-    before it lints and appends none.  If #367 accepts the baseline when ``--also-write`` asks for Markdown, this test
-    changes with it."""
+    """#367: the Action's one run is SARIF with ``--also-write markdown``, and the CLI accepts ``--quality-baseline``
+    when any report of the run can show the comparison.  The two runs it replaced exited 2 on the SARIF run; the one run
+    lints, and its summary is the Markdown a run of its own prints, comparison included."""
     env = _env(workspace, files=KITCHEN_NAME, fail_on="never", args="--quality-baseline\nquality.json")
     assert main([KITCHEN_NAME, "--write-quality-snapshot", "quality.json"]) in (0, 1)
     flag = ["--quality-baseline", "quality.json", "--fail-on", "never"]
-    two_markdown = main([KITCHEN_NAME, *flag, "--format", "markdown", "--output", "two-runs.md"])
-    with pytest.raises(SystemExit) as refused:  # a usage error: argparse exits before anything is linted
-        main([KITCHEN_NAME, *flag, "--format", "sarif", "--output", "two-runs.sarif"])
+    assert main([KITCHEN_NAME, *flag, "--format", "markdown", "--output", "alone.md"]) == 0
     capsys.readouterr()
 
     one = entrypoint.run(entrypoint.read_settings(env))
 
     capsys.readouterr()
-    assert (two_markdown, refused.value.code) == (0, 2)
-    assert one == 2, "the worse of the two runs' codes, as before"
-    assert not (workspace / "two-runs.sarif").exists()
-    assert not (workspace / "ontolint.sarif").exists()
-    assert (workspace / "two-runs.md").read_text().startswith("## ontolint ")
-    assert not (workspace / "step_summary").exists()
-    assert _outputs(workspace)["summary-file"] == ""
+    assert one == 0
+    assert (workspace / "ontolint.sarif").is_file()
+    markdown = (workspace / "alone.md").read_text()
+    assert "### Quality against the baseline" in markdown
+    assert (workspace / "step_summary").read_text() == markdown
+    assert Path(_outputs(workspace)["summary-file"]).read_text() == markdown
 
 
 def test_the_release_runs_the_action_with_its_summary_so_the_tag_proves_the_one_run() -> None:

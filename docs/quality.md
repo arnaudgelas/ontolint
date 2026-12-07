@@ -107,8 +107,9 @@ and `changed`. Measurements are listed in the old snapshot's order, then those o
 `--format text` (the default of `--compare-quality`) prints one line per measurement and its split;
 `--format markdown` writes a section of the pull-request summary (README "Run the linter"), whose lines show
 the four counts, `new and fine`, and the delta, or `not comparable` with the reasons, every id and reason in
-a code span, at most 20 measurements. `--quality-baseline` takes `--format json` or `markdown`, and any format when the
-policy has a `delta` budget, which gates on the comparison instead of showing it.
+a code span, at most 20 measurements. `--quality-baseline` needs a report that shows the comparison: `--format json` or
+`markdown`, or an `--also-write json=FILE` or `markdown=FILE` of the same run (#367; a SARIF report does not change), and any
+format when the policy has a `delta` budget, which gates on the comparison instead of showing it.
 
 Exit codes: a comparison exits `0` whatever it finds, by design: a threshold is a `delta` budget's job (see the top of
 this page). An unreadable or invalid snapshot, or one that cannot be written, exits `2`
