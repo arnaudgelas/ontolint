@@ -36,6 +36,7 @@ import json
 import os
 import subprocess
 import sys
+from collections import Counter
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from pathlib import Path
 from typing import Any
@@ -443,6 +444,89 @@ def _regionless(results: list[dict[str, Any]] | None, bad: bool = False) -> int 
     return _without_region(results)
 
 
+Key = tuple[str, str]
+"""A finding as code scanning shows it: its rule and its message."""
+SHOWN_CHECKS = 5  # an experiment with this many expected findings or fewer lists each; a larger one only its misses
+
+
+def _keys(results: Iterable[Mapping[str, Any]]) -> Counter[Key]:
+    return Counter((r.get("ruleId", ""), r.get("message", {}).get("text", "")) for r in results)
+
+
+def expected(first: Sequence[Mapping[str, Any]], second: Sequence[Mapping[str, Any]]) -> dict[str, list[Key]] | None:
+    """The findings a two-stage experiment is expected to retain, remove and add, read from its two reports (#377).
+
+    ``None`` when a report holds two results with one rule and one message: the alerts compare findings by rule and
+    message, so those two cannot be told apart and the experiment is *ambiguous*."""
+    one, two = _keys(first), _keys(second)
+    if any(n > 1 for n in (*one.values(), *two.values())):
+        return None
+    return {
+        "retained": sorted(one.keys() & two.keys()),
+        "removed": sorted(one.keys() - two.keys()),
+        "added": sorted(two.keys() - one.keys()),
+    }
+
+
+def _inverse(alerts: Mapping[int, Key]) -> dict[Key, int] | None:
+    """The alert number of each finding, ``None`` when two alerts hold one finding (they cannot be told apart)."""
+    if len(set(alerts.values())) != len(alerts):
+        return None
+    return {finding: number for number, finding in alerts.items()}
+
+
+def _retained(old: int | None, new: int | None, after: Mapping[int, Key]) -> tuple[bool, str]:
+    if old is None or new is None:
+        return False, f"alert #{old or '-'} after the first upload, #{new or '-'} after the second"
+    return old == new, f"kept #{old}" if old == new else f"was #{old}, now #{new} ({_now(old, after)})"
+
+
+def _removed(old: int | None, after: Mapping[int, Key]) -> tuple[bool, str]:
+    return (False, "had no alert") if old is None else (old not in after, _now(old, after))
+
+
+def _added(new: int | None, before: Mapping[int, Key]) -> tuple[bool, str]:
+    if new is None:
+        return False, "has no alert"
+    if new in before:
+        return False, f"took #{new}, which held {_short(before[new][1], 50)}"
+    return True, f"new #{new}"
+
+
+def _check(kind: str, finding: Key, before: Mapping[int, Key], after: Mapping[int, Key]) -> tuple[bool, str]:
+    """Whether the alert behind ``finding`` did what its ``kind`` expects, and what it did."""
+    old, new = (_inverse(before) or {}).get(finding), (_inverse(after) or {}).get(finding)
+    if kind == "retained":
+        return _retained(old, new, after)
+    return _removed(old, after) if kind == "removed" else _added(new, before)
+
+
+def _now(number: int, after: Mapping[int, Key]) -> str:
+    if number not in after:
+        return f"#{number} no longer open"
+    return f"#{number} still open, now {_short(after[number][1], 50)}"
+
+
+def _against_expected(
+    name: str, reports: tuple[list[dict[str, Any]], list[dict[str, Any]]], snaps: tuple[Any, Any]
+) -> tuple[str, list[str]]:
+    """The *As expected* cell of a two-stage experiment whose uploads are complete, and the lines that explain it."""
+    expect = expected(*reports)
+    before, after = (findings_in_category(snap, name) for snap in snaps)
+    if expect is None or _inverse(before) is None or _inverse(after) is None:
+        return "ambiguous", [f"* `{name}`: two findings with one rule and one message; not compared"]
+    checks = [
+        (kind, finding, *_check(kind, finding, before, after)) for kind, found in expect.items() for finding in found
+    ]
+    misses = [c for c in checks if not c[2]]
+    shown = checks if len(checks) <= SHOWN_CHECKS else misses
+    lines = [
+        f'* `{name}` {kind} {finding[0]} "{_short(finding[1], 60)}": {what}{"" if ok else " (not as expected)"}'
+        for kind, finding, ok, what in shown
+    ]
+    return ("yes" if not misses else f"no ({len(misses)} of {len(checks)})"), lines
+
+
 def summarize(directory: Path, names: Sequence[str]) -> str:
     """The Markdown table of the experiments ``names`` read from ``directory``.
 
@@ -469,14 +553,18 @@ def summarize(directory: Path, names: Sequence[str]) -> str:
         "ref-wide lists, which name no upload. "
         "*Other finding* counts the kept numbers whose result holds another rule or message in the second upload's "
         "analysis than in the first's. "
-        "*Kept by code scanning* is the `results_count` of the upload's analysis.",
+        "*Kept by code scanning* is the `results_count` of the upload's analysis. "
+        "*As expected* checks the alert behind each finding of a two-stage experiment against its two reports (rule "
+        "and message): a retained finding keeps its number, a removed one is no longer open, an added one is new; "
+        "*ambiguous* when two findings share a rule and a message.",
         "",
         "| Experiment | Upload (1st / 2nd) | Results (1st / 2nd upload) | Kept by code scanning (1st / 2nd) "
         "| Without a region | Alerts in the category (1st / 2nd) | Kept | Other finding | New | No longer open "
-        "| Open on the ref (1st / 2nd) |",
-        "| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |",
+        "| Open on the ref (1st / 2nd) | As expected |",
+        "| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |",
     ]
     handed: list[str] = []
+    behind: list[str] = []
     warnings: list[str] = []
     for name in names:
         first_sarif, first_bad = _read(_results, directory / f"{name}-first.sarif", problems)
@@ -494,13 +582,16 @@ def summarize(directory: Path, names: Sequence[str]) -> str:
         complete = [state == COMPLETE for state in states]
         a1 = in_category(one, name) if one is not None and complete[0] else None
         a2 = in_category(two, name) if twice and two is not None and complete[1] else None
-        kept = other = new = gone = ""
+        kept = other = new = gone = verdict = ""
         if twice and a1 is not None and a2 is not None and one is not None and two is not None:
             moved = reassigned(one, two, name)
             kept, other, new, gone = str(len(a1 & a2)), str(len(moved)), str(len(a2 - a1)), str(len(a1 - a2))
             handed += [f"* `{name}` #{n}: {_short(b)} → {_short(a)}" for n, b, a in moved]
+            if first_sarif is not None and second_sarif is not None:
+                verdict, explained = _against_expected(name, (first_sarif, second_sarif), (one, two))
+                behind += explained
         elif twice:
-            kept = other = new = gone = "not read"
+            kept = other = new = gone = verdict = "not read"
         analyses = [accepted(one), accepted(two)]
         warnings += [
             f"* `{name}` (upload {k}): {_short(text)}"
@@ -523,10 +614,12 @@ def summarize(directory: Path, names: Sequence[str]) -> str:
             f"| {_pair(_regionless(first_sarif, first_bad), _regionless(second_sarif, second_bad) if twice else None)} "
             f"| {_pair(alerts[0], alerts[1] if twice else None)} "
             f"| {kept} | {other} | {new} | {gone} "
-            f"| {_pair(open_count[0], open_count[1] if twice else None)} |"
+            f"| {_pair(open_count[0], open_count[1] if twice else None)} | {verdict} |"
         )
     lines += ["", "### Kept numbers that name another finding", ""]
     lines += handed or ["None."]
+    lines += ["", "### The alert behind each expected finding", ""]
+    lines += behind or ["None compared."]
     lines += ["", "### Upload errors and warnings", ""]
     lines += warnings or ["None."]
     lines += ["", "### Unreadable evidence", ""]
