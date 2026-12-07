@@ -338,3 +338,112 @@ def test_this_module_is_collected_where_signal_and_fcntl_are_those_of_windows() 
     )
     done = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, check=False)  # noqa: S603
     assert done.stdout.strip() == "collected", done.stderr
+
+
+def _cancel_after_ready(command: list[str], ready: Path, signals: list[tuple[float, int]]) -> tuple[int, float]:
+    """Start ``command``, wait for ``ready``, then send each signal after its delay; return its status and how long
+    it took from the first signal."""
+    supervisor = subprocess.Popen(command, stdout=subprocess.DEVNULL)  # noqa: S603
+    try:
+        deadline = time.monotonic() + BUDGET
+        while not (ready.exists() and ready.read_text()) and time.monotonic() < deadline:
+            time.sleep(0.05)
+        assert ready.exists(), "the command never got ready"
+        started = time.monotonic()
+        for delay, sig in signals:
+            time.sleep(delay)
+            supervisor.send_signal(sig)
+        return supervisor.wait(BUDGET * 2), time.monotonic() - started
+    finally:
+        supervisor.kill()
+        supervisor.wait()
+
+
+def test_a_cancelled_command_still_gets_its_short_grace_to_act_on_sigterm(tmp_path: Path) -> None:
+    """The first cancellation sends SIGTERM and waits a little before SIGKILL; it used to SIGKILL at once (#360)."""
+    log, ready, marker = tmp_path / "mutation.log", tmp_path / "ready", tmp_path / "cleaned-up"
+    code = textwrap.dedent(
+        f"""\
+        import signal, sys, time
+        def clean_up(*_):
+            time.sleep(0.15)  # writing a partial report, say
+            open({str(marker)!r}, "w").write("done")
+            sys.exit(0)
+        signal.signal(signal.SIGTERM, clean_up)
+        open({str(ready)!r}, "w").write("ready")
+        print("Progress 1/1", flush=True)
+        time.sleep(600)
+        """
+    )
+    command = [sys.executable, str(SCRIPTS / "mutation_watchdog.py"), str(log), "600", "--", sys.executable, "-c", code]
+    # twice, as when the runner signals the step's group and its shell forwards the signal too
+    status, _ = _cancel_after_ready(command, ready, [(0, signal.SIGTERM), (0.02, signal.SIGTERM)])
+    assert status == 128 + signal.SIGTERM
+    assert marker.read_text(encoding="utf-8") == "done"
+
+
+def test_a_second_signal_cuts_the_cancellation_grace_short(tmp_path: Path) -> None:
+    log, ready = tmp_path / "mutation.log", tmp_path / "ready"
+    code = textwrap.dedent(
+        f"""\
+        import signal, time
+        signal.signal(signal.SIGTERM, signal.SIG_IGN)
+        open({str(ready)!r}, "w").write("ready")
+        time.sleep(600)
+        """
+    )
+    command = [sys.executable, str(SCRIPTS / "mutation_watchdog.py"), str(log), "600", "--", sys.executable, "-c", code]
+    status, took = _cancel_after_ready(command, ready, [(0, signal.SIGINT), (0.3, signal.SIGTERM)])
+    assert status == 128 + signal.SIGINT  # the first signal names the cancellation
+    assert took < watchdog.CANCEL_GRACE_SECONDS - 0.2  # the TERM-ignoring command did not keep its whole grace
+
+
+def test_a_cancellation_during_a_long_teardown_caps_its_grace(tmp_path: Path) -> None:
+    """A hang's teardown waits ``grace`` for the command; a cancellation then leaves it only the short grace."""
+    log, ready = tmp_path / "mutation.log", tmp_path / "ready"
+    code = textwrap.dedent(
+        """\
+        import signal, time
+        signal.signal(signal.SIGTERM, signal.SIG_IGN)
+        print("Progress 1/1", flush=True)
+        time.sleep(600)
+        """
+    )
+    wrapper = textwrap.dedent(
+        f"""\
+        import importlib.util, pathlib, sys
+        spec = importlib.util.spec_from_file_location("w", {str(SCRIPTS / "mutation_watchdog.py")!r})
+        w = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(w)
+        real = w.end_owned
+        def end_owned(*args, **kwargs):
+            pathlib.Path({str(ready)!r}).write_text("tearing down")
+            return real(*args, **kwargs)
+        w.end_owned = end_owned
+        sys.exit(w.supervise(pathlib.Path({str(log)!r}), [sys.executable, "-c", {code!r}], 0.5,
+                             poll=0.1, dump_wait=0.2, grace=60, drain=2))
+        """
+    )
+    status, took = _cancel_after_ready([sys.executable, "-c", wrapper], ready, [(0.3, signal.SIGTERM)])
+    assert status == watchdog.TIMED_OUT  # still a hang: the cancellation came after it was found
+    assert took < watchdog.CANCEL_GRACE_SECONDS + 3  # not the 60 s grace of the hang's teardown
+    assert "also cancelled during that teardown" in log.read_text(encoding="utf-8")
+
+
+TERM, INT = signal.SIGTERM, signal.SIGINT
+
+
+@pytest.mark.parametrize(
+    ("arrivals", "end"),
+    [
+        ([], float("inf")),  # no cancellation: the whole grace
+        ([(5.0, TERM)], 5.0 + 2),  # a first cancellation: the short grace from then
+        ([(5.0, TERM), (5.1, TERM)], 5.0 + 2),  # the same signal again, to the group and forwarded: still that grace
+        ([(5.0, INT), (6.0, TERM)], 6.0),  # another signal: at once
+        ([(5.0, INT), (5.1, INT), (8.0, TERM)], 5.0 + 2),  # one that comes after the grace has ended changes nothing
+    ],
+)
+def test_the_grace_ends_after_a_first_cancellation_and_at_once_after_another_signal(
+    arrivals: list[tuple[float, int]], end: float
+) -> None:
+    assert watchdog.grace_end(arrivals) == end
