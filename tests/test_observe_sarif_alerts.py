@@ -53,6 +53,30 @@ def _snap(open_alerts: Sequence[dict[str, Any]] = (), fixed: Sequence[dict[str, 
     return {"open": list(open_alerts), "fixed": list(fixed)}
 
 
+def _bound(snap: dict[str, Any], name: str, results: int, outcome: str = "success", **extra: str) -> dict[str, Any]:
+    """``snap`` as a stage's snapshot holds it: bound to the upload that preceded it and to that upload's analysis,
+    whose ``warning`` or ``error`` ``extra`` sets."""
+    analysis = {
+        "category": f"ontolint-observe-{name}",
+        "created_at": "2026-12-01T10:00:00Z",
+        "sarif_id": "s1",
+        "results_count": results,
+        "warning": "",
+        "error": "",
+    } | extra
+    upload = {"category": analysis["category"], "sarif_id": "s1", "outcome": outcome, "analyses": [analysis]}
+    return snap | {"upload": upload}
+
+
+def _rows(table: str) -> dict[str, list[str]]:
+    """The cells of each experiment's row, by experiment."""
+    return {
+        line.split("|")[1].strip(): [c.strip() for c in line.split("|")[2:-1]]
+        for line in table.split("\n")
+        if line.startswith("| `")
+    }
+
+
 class FakeGh:
     """The ``gh api`` answers for a set of alerts: pages as ``--paginate`` prints them (one array per page)."""
 
@@ -215,27 +239,25 @@ def test_the_table_counts_kept_new_and_no_longer_open_alerts_by_instance(tmp_pat
     _write(tmp_path, "before.json", _snap(fixed=[{"number": 1, "category": cat}]))
     _write(tmp_path, "fp-first.sarif", _sarif(True, True, False))
     _write(tmp_path, "fp-second.sarif", _sarif(True, True, False))
-    _write(tmp_path, "fp-1.json", _snap([_alert(1, "R", cat), _alert(2, "R", cat), _alert(3, "R", cat)]))
+    _write(
+        tmp_path, "fp-1.json", _bound(_snap([_alert(1, "R", cat), _alert(2, "R", cat), _alert(3, "R", cat)]), "fp", 3)
+    )
     _write(
         tmp_path,
         "fp-2.json",
-        _snap([_alert(1, "R", cat), _alert(2, "R", "x"), _alert(4, "R", cat), _alert(5, "R", cat)]),
+        _bound(_snap([_alert(1, "R", cat), _alert(2, "R", "x"), _alert(4, "R", cat), _alert(5, "R", cat)]), "fp", 3),
     )
     _write(tmp_path, "pair-first.sarif", _sarif(True, True))
-    _write(tmp_path, "pair-1.json", _snap([_alert(9, "R", "ontolint-observe-pair")]))
+    _write(tmp_path, "pair-1.json", _bound(_snap([_alert(9, "R", "ontolint-observe-pair")]), "pair", 2))
 
     table = script.summarize(tmp_path, ["fp", "pair"])
 
     assert "0 open" in table.split("\n")[2] and "1 fixed" in table.split("\n")[2]
-    rows = {
-        line.split("|")[1].strip(): [c.strip() for c in line.split("|")[2:-1]]
-        for line in table.split("\n")
-        if line.startswith("| `")
-    }
-    # results, kept by code scanning, without a region, alerts in the category, kept, other finding, new,
+    rows = _rows(table)
+    # upload, results, kept by code scanning, without a region, alerts in the category, kept, other finding, new,
     # no longer open, open on the ref
-    assert rows["`fp`"] == ["3 / 3", "", "1 / 1", "3 / 3", "1", "0", "2", "2", "3 / 4"]
-    assert rows["`pair`"] == ["2", "", "0", "1", "", "", "", "", "1"]
+    assert rows["`fp`"] == ["complete / complete", "3 / 3", "3 / 3", "1 / 1", "3 / 3", "1", "0", "2", "2", "3 / 4"]
+    assert rows["`pair`"] == ["complete", "2", "2", "0", "1", "", "", "", "", "1"]
     assert "docs/sarif-fingerprints-observation.md" in table
 
 
@@ -246,11 +268,17 @@ def test_a_kept_number_whose_instance_holds_another_finding_is_counted_and_named
     _write(tmp_path, "before.json", _snap())
     _write(tmp_path, "handoff-fp-first.sarif", _sarif(True))
     _write(tmp_path, "handoff-fp-second.sarif", _sarif(True, True))
-    _write(tmp_path, "handoff-fp-1.json", _snap([_alert(1, "SHACL001", cat, message="TODO m")]))
+    _write(
+        tmp_path, "handoff-fp-1.json", _bound(_snap([_alert(1, "SHACL001", cat, message="TODO m")]), "handoff-fp", 1)
+    )
     _write(
         tmp_path,
         "handoff-fp-2.json",
-        _snap([_alert(1, "SHACL001", cat, message="TODO b"), _alert(2, "SHACL001", cat, message="TODO m")]),
+        _bound(
+            _snap([_alert(1, "SHACL001", cat, message="TODO b"), _alert(2, "SHACL001", cat, message="TODO m")]),
+            "handoff-fp",
+            2,
+        ),
     )
 
     assert script.reassigned(
@@ -262,7 +290,7 @@ def test_a_kept_number_whose_instance_holds_another_finding_is_counted_and_named
 
     row = next(line for line in table.split("\n") if line.startswith("| `handoff-fp`"))
     # kept 1, other finding 1, new 1, no longer open 0
-    assert [c.strip() for c in row.split("|")[6:10]] == ["1", "1", "1", "0"]
+    assert [c.strip() for c in row.split("|")[7:11]] == ["1", "1", "1", "0"]
     assert "* `handoff-fp` #1: TODO m → TODO b" in table
 
 
@@ -276,38 +304,131 @@ def test_a_kept_number_that_holds_the_same_finding_on_another_line_is_not_anothe
     assert script.reassigned(one, _snap([_alert(3, "LEX002", "ontolint-observe-move-fp", message="ex:A")]), "move-fp")
 
 
+def _analysis(category: str, created_at: str, sarif_id: str, results: int, **extra: str) -> dict[str, Any]:
+    return {
+        "category": category,
+        "created_at": created_at,
+        "sarif_id": sarif_id,
+        "results_count": results,
+        "warning": "",
+        "error": "",
+    } | extra
+
+
 def test_a_snapshot_keeps_the_latest_analysis_of_each_category_of_the_experiment() -> None:
     analyses = [
-        {"category": "ontolint-observe-fp", "created_at": "2026-12-01T10:00:00Z", "results_count": 138, "warning": ""},
-        {"category": "ontolint-observe-fp", "created_at": "2026-12-01T11:00:00Z", "results_count": 100, "warning": "w"},
-        {"category": "codeql", "created_at": "2026-12-01T12:00:00Z", "results_count": 5, "warning": ""},
+        _analysis("ontolint-observe-fp", "2026-12-01T10:00:00Z", "a", 138),
+        _analysis("ontolint-observe-fp", "2026-12-01T11:00:00Z", "b", 100, warning="w"),
+        _analysis("codeql", "2026-12-01T12:00:00Z", "c", 5),
     ]
 
     taken = script.snapshot(FakeGh([], analyses=analyses), REPO, REF)
 
-    assert taken["analyses"] == [
-        {"category": "ontolint-observe-fp", "created_at": "2026-12-01T11:00:00Z", "results_count": 100, "warning": "w"}
-    ]
+    assert taken["analyses"] == [analyses[1]]
+    assert "upload" not in taken, "a snapshot that follows no upload names none"
+
+
+@pytest.mark.parametrize(
+    "other",
+    [
+        _analysis("ontolint-observe-fp", "2026-12-01T09:00:00Z", "earlier-run", 138),
+        _analysis("ontolint-observe-fp", "2026-12-01T12:00:00Z", "cleanup", 0),
+    ],
+    ids=["an earlier run", "a newer cleanup upload"],
+)
+def test_an_upload_is_read_from_its_own_analysis_and_never_from_another_upload_of_its_category(
+    other: dict[str, Any],
+) -> None:
+    """#376: the latest analysis of a category may be another upload's.  The analysis of an upload is the one that
+    carries the ``sarif_id`` its upload step returned."""
+    own = _analysis("ontolint-observe-fp", "2026-12-01T10:00:00Z", "own", 3)
+    upload = {"category": "ontolint-observe-fp", "sarif_id": "own", "outcome": "success"}
+
+    taken = script.snapshot(FakeGh([], analyses=[other, own]), REPO, REF, upload)
+
+    assert taken["upload"]["analyses"] == [own]
+    assert script.accepted(taken) == own
+    assert script.upload_state(taken, 3) == "complete"
+    alone = script.snapshot(FakeGh([], analyses=[other]), REPO, REF, upload)
+    assert script.accepted(alone) is None, "another upload's analysis is never attributed to this one"
+    assert script.upload_state(alone, 3) == "no analysis found"
+
+
+@pytest.mark.parametrize(
+    ("changes", "state"),
+    [
+        ({}, "complete"),
+        ({"results_count": 2}, "truncated"),
+        ({"warning": "1 result dropped"}, "truncated"),
+        ({"results_count": None}, "truncated"),
+        ({"error": "invalid SARIF"}, "rejected"),
+        ({"outcome": "failure"}, "rejected"),
+        ({"outcome": "skipped", "sarif_id": ""}, "not uploaded"),
+        ({"outcome": "cancelled"}, "not uploaded"),
+        ({"sarif_id": "", "outcome": ""}, "not uploaded"),
+        ({"sarif_id": "another"}, "no analysis found"),
+    ],
+)
+def test_each_upload_gets_one_state(changes: dict[str, Any], state: str) -> None:
+    analysis = _analysis("ontolint-observe-fp", "2026-12-01T10:00:00Z", "own", 3)
+    for key in ("results_count", "warning", "error"):
+        if key in changes:
+            analysis[key] = changes[key]
+    upload = {
+        "category": "ontolint-observe-fp",
+        "sarif_id": changes.get("sarif_id", "own"),
+        "outcome": changes.get("outcome", "success"),
+    }
+
+    taken = script.snapshot(FakeGh([], analyses=[analysis]), REPO, REF, upload)
+
+    assert script.upload_state(taken, 3) == state
+    assert state in script.STATES
+
+
+def test_a_snapshot_or_a_report_that_was_not_kept_is_missing_and_an_unbound_one_says_so() -> None:
+    assert script.upload_state(None, 3) == "missing"
+    assert script.upload_state(_snap(), None) == "missing"
+    assert script.upload_state(_snap(), 3) == "unbound"
 
 
 def test_the_table_shows_what_code_scanning_kept_of_each_upload_and_its_warnings(tmp_path: Path) -> None:
-    """An upload code scanning rejected or truncated makes every other figure of its row unreadable."""
+    """An upload code scanning rejected or truncated makes every other figure of its row unreadable: its state is
+    shown, and its alerts are not counted."""
     cat = "ontolint-observe-fp"
     _write(tmp_path, "before.json", _snap())
     _write(tmp_path, "fp-first.sarif", _sarif(True, True, True))
     _write(tmp_path, "fp-second.sarif", _sarif(True, True, True))
-    one = _snap([_alert(1, "R", cat)]) | {"analyses": [{"category": cat, "results_count": 3, "warning": ""}]}
-    two = _snap([_alert(1, "R", cat)]) | {
-        "analyses": [{"category": cat, "results_count": 2, "warning": "1 result | dropped"}]
-    }
-    _write(tmp_path, "fp-1.json", one)
-    _write(tmp_path, "fp-2.json", two)
+    _write(tmp_path, "fp-1.json", _bound(_snap([_alert(1, "R", cat)]), "fp", 3))
+    _write(tmp_path, "fp-2.json", _bound(_snap([_alert(1, "R", cat)]), "fp", 2, warning="1 result | dropped"))
+    _write(tmp_path, "pair-first.sarif", _sarif(True))
+    _write(tmp_path, "pair-1.json", _bound(_snap([_alert(2, "R", "ontolint-observe-pair")]), "pair", 1, error="bad"))
 
-    table = script.summarize(tmp_path, ["fp"])
+    table = script.summarize(tmp_path, ["fp", "pair"])
 
-    row = next(line for line in table.split("\n") if line.startswith("| `fp`"))
-    assert row.split("|")[3].strip() == "3 / 2"
+    rows = _rows(table)
+    assert rows["`fp`"][:3] == ["complete / truncated", "3 / 3", "3 / 2"]
+    assert rows["`fp`"][4:9] == ["1 / not read", "not read", "not read", "not read", "not read"]
+    assert rows["`pair`"][:5] == ["rejected", "1", "1", "0", "not read"]
     assert "* `fp` (upload 2): 1 result \\| dropped" in table
+    assert "* `pair` (upload 1): bad" in table
+
+
+def test_an_experiment_whose_files_were_not_kept_gets_a_row_and_the_table_is_still_written(tmp_path: Path) -> None:
+    """#376: an upload that fails stops the jobs after it.  The table must still be written, with a row that says
+    which files are missing, and the experiments that ran must still be counted."""
+    _write(tmp_path, "plain-first.sarif", _sarif(True))
+    _write(tmp_path, "plain-1.json", _bound(_snap([_alert(1, "R", "ontolint-observe-plain")]), "plain", 1))
+    _write(tmp_path, "sibling-fp-first.sarif", _sarif(True, True))
+    _write(tmp_path, "sibling-fp-1.json", _bound(_snap(), "sibling-fp", 2, outcome="failure"))
+
+    table = script.summarize(tmp_path, ["plain", "sibling-fp", "move-fp"])
+
+    rows = _rows(table)
+    assert "Alerts of the ref before the run: not recorded." in table
+    assert rows["`plain`"][:5] == ["complete", "1", "1", "0", "1"]
+    assert rows["`sibling-fp`"][:2] == ["rejected", "2"]
+    assert rows["`move-fp`"][:2] == ["missing", "missing"]
 
 
 def test_a_result_without_a_region_is_one_whose_locations_hold_no_region() -> None:
@@ -330,6 +451,25 @@ def test_check_clean_exits_with_one_and_names_the_alerts(tmp_path: Path, capsys:
     assert capsys.readouterr().err.startswith("::error::1 alert(s)")
     assert script.main(["check-clean", str(dirty)], {}) == 1
     assert capsys.readouterr().err.startswith("1 alert(s)")
+
+
+def test_snapshot_binds_the_upload_it_is_given(tmp_path: Path) -> None:
+    analysis = _analysis("ontolint-observe-line-fp", "2026-12-01T10:00:00Z", "abc", 3)
+    env = {"GITHUB_REPOSITORY": REPO, "GITHUB_REF": REF}
+    argv = ["snapshot", "--name", "line-fp", "--stage", "1", "--out", str(tmp_path)]
+
+    assert (
+        script.main([*argv, "--sarif-id", "abc", "--upload-outcome", "success"], env, FakeGh([], analyses=[analysis]))
+        == 0
+    )
+
+    upload = json.loads((tmp_path / "line-fp-1.json").read_text(encoding="utf-8"))["upload"]
+    assert upload == {
+        "category": "ontolint-observe-line-fp",
+        "sarif_id": "abc",
+        "outcome": "success",
+        "analyses": [analysis],
+    }
 
 
 def test_snapshot_writes_the_file_the_table_reads(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
@@ -362,10 +502,10 @@ def test_snapshot_needs_the_repository_and_the_ref(tmp_path: Path) -> None:
 def test_summarize_prints_the_table(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
     _write(tmp_path, "before.json", _snap())
     _write(tmp_path, "plain-first.sarif", _sarif(True))
-    _write(tmp_path, "plain-1.json", _snap([_alert(1, "R", "ontolint-observe-plain")]))
+    _write(tmp_path, "plain-1.json", _bound(_snap([_alert(1, "R", "ontolint-observe-plain")]), "plain", 1))
 
     assert script.main(["summarize", str(tmp_path), "--names", "plain"], {}) == 0
-    assert "| `plain` | 1 |  | 0 | 1 |" in capsys.readouterr().out
+    assert "| `plain` | complete | 1 | 1 | 0 | 1 |" in capsys.readouterr().out
 
 
 # --- the inputs ------------------------------------------------------------------------------------------------------
