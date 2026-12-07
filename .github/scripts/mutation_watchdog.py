@@ -11,8 +11,12 @@ copies its output to ``LOG`` and to the console (what ``tee`` did), and when the
 3. exits with status 124 (what ``timeout`` uses), so the step can tell an incomplete run from a finished one.
 
 When the supervisor itself gets SIGINT, SIGTERM or SIGHUP (the runner cancelling the job: the step's shell forwards
-it), it runs the same teardown with a short grace period, notes it in the log and exits with 128 plus the signal
-number, so a cancelled run is never reported as a hang.
+it), it runs the same teardown with a short grace period (``CANCEL_GRACE_SECONDS``: the command still gets its SIGTERM
+and that long to act on it), notes it in the log and exits with 128 plus the signal number, so a cancelled run is never
+reported as a hang.  A first signal that comes during a teardown already running (after a long silence) caps what is
+left of its grace period at that short one; a later signal of another kind sends SIGKILL at once.  The same signal again
+is taken for the same cancellation (one delivered to the step's process group, then forwarded by its shell).  GitHub
+cancels with SIGINT, then SIGTERM 7.5 seconds later, so the short grace period ends before the second signal.
 
 A registered process is one that loaded ``hang_dump/sitecustomize.py`` with this run's ``HANG_DUMP_DIR``: it holds a
 lock on ``<pid>.dump`` for as long as it lives (the lock is not inherited by a fork and is dropped by an exec), so the
@@ -42,6 +46,7 @@ from __future__ import annotations
 import contextlib
 import errno
 import fcntl
+import math
 import os
 import queue
 import signal
@@ -158,9 +163,12 @@ def end_owned(
     group: int,
     grace: float,
     reap: Callable[[], object] = lambda: None,
-    hurry: Callable[[], bool] = lambda: False,
+    cut_short: Callable[[], float] = lambda: math.inf,
 ) -> None:
-    """SIGTERM what the command owns, then SIGKILL whatever is left after ``grace`` seconds (or when ``hurry``)."""
+    """SIGTERM what the command owns, then SIGKILL whatever is left after ``grace`` seconds.
+
+    ``cut_short`` gives the latest monotonic time the SIGTERM grace may last until; it is asked again while waiting.
+    """
     groups = {group}  # dropped once seen empty, never added again: its number may then belong to someone else
     for sig in (signal.SIGTERM, signal.SIGKILL):
         groups |= _led_groups(dump_dir)
@@ -169,7 +177,7 @@ def end_owned(
                 os.killpg(target, sig)
         signal_registered(dump_dir, sig)
         deadline = time.monotonic() + (grace if sig == signal.SIGTERM else 2)
-        while time.monotonic() < deadline and not (sig == signal.SIGTERM and hurry()):
+        while time.monotonic() < (min(deadline, cut_short()) if sig == signal.SIGTERM else deadline):
             reap()  # the leader stays a zombie, and so a member of the group, until it is waited for
             groups = {g for g in groups if _group_alive(g)}
             if not groups and not registered(dump_dir):
@@ -262,18 +270,24 @@ class _Cancelled(BaseException):
 
 
 class _Cancellation:
-    """Records the first SIGINT, SIGTERM or SIGHUP, and interrupts the wait for the command when it is armed."""
+    """Records each SIGINT, SIGTERM or SIGHUP, and interrupts the wait for the command when it is armed."""
 
     def __init__(self) -> None:
         self.signum: int | None = None
+        self.arrivals: list[tuple[float, int]] = []  # (monotonic time, signal)
         self.armed = False
 
     def __call__(self, signum: int, _frame: FrameType | None) -> None:
         if self.signum is None:
             self.signum = signum
-        if self.armed:  # only the wait is interrupted; a teardown already running finishes, in a hurry
+        self.arrivals.append((time.monotonic(), signum))
+        if self.armed:  # only the wait is interrupted; a teardown already running finishes, maybe sooner
             self.armed = False
             raise _Cancelled
+
+    def grace_end(self) -> float:
+        """The latest end of a teardown's SIGTERM grace, given the signals so far."""
+        return grace_end(self.arrivals)
 
     def __bool__(self) -> bool:
         return self.signum is not None
@@ -286,6 +300,19 @@ class _Cancellation:
         finally:
             for sig, handler in previous.items():
                 signal.signal(sig, handler)
+
+
+def grace_end(arrivals: list[tuple[float, int]]) -> float:
+    """The latest end of a teardown's SIGTERM grace, given the ``(time, signal)`` arrivals of cancelling signals.
+
+    A first cancellation leaves a short grace from when it came; a later signal of another kind ends it then.  The same
+    signal again does not: delivered to the step's process group and also forwarded by the shell, it comes twice.
+    """
+    if not arrivals:
+        return math.inf
+    (first, signum), *later = arrivals
+    end = first + CANCEL_GRACE_SECONDS
+    return min([end, *(when for when, other in later if other != signum)])
 
 
 def _dump_stacks(
@@ -365,7 +392,7 @@ def _supervise(  # noqa: PLR0913
         finally:  # no failure of the diagnosis, and no cancellation, may skip the teardown
             if cancelled:
                 grace = drain = min(grace, CANCEL_GRACE_SECONDS)
-            end_owned(dump_dir, group, grace, proc.poll, hurry=cancelled.__bool__)
+            end_owned(dump_dir, group, grace, proc.poll, cut_short=cancelled.grace_end)
         with contextlib.suppress(subprocess.TimeoutExpired):
             proc.wait(timeout=CANCEL_GRACE_SECONDS if cancelled else grace)
         copier.join(CANCEL_GRACE_SECONDS if cancelled else drain)

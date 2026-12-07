@@ -35,7 +35,8 @@ stacks to the log, ends the command's group, the registered processes and the gr
 and exits with 124. A console that stops reading loses console output, never the log or the teardown. The policy step
 fails on 124 in every mode, since an incomplete run is not a run below its advisory threshold; the reports are still
 uploaded. A cancelled job is not a hang: the step's shell passes the runner's SIGINT or SIGTERM to the supervisor,
-which ends the same processes in a few seconds, says so in `mutation.log` and exits with 128 plus the signal number.
+which sends them SIGTERM, gives them 2 seconds to act on it before SIGKILL (a second signal cuts that short), says so
+in `mutation.log` and exits with 128 plus the signal number.
 Only a lock held by another process counts as a registration, and on Linux each registered process is signalled
 through a pidfd opened before the check, so a pid that changes owner after the check is not signalled. The 180 minute
 budget stays as the outer bound. The cause is not fixed by this: read the stacks of the next hang.
