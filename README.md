@@ -435,7 +435,7 @@ findings). Two of them, kept by CI as artifacts, are a *trend*; ontolint reads n
 
 ```bash
 ontolint onto.ttl --write-quality-snapshot quality.json
-ontolint onto.ttl --format json --quality-baseline quality.json   # also: --format markdown
+ontolint onto.ttl --format json --quality-baseline quality.json   # also: --format markdown, --also-write markdown=FILE
 ontolint --compare-quality last-week.json today.json              # --format text (default), json, markdown
 ```
 
@@ -762,9 +762,8 @@ ontolint once (`--format sarif --output FILE --also-write markdown=SUMMARY`), so
 exit status is that run's own, and writes both reports before the step fails, so run the upload with `!cancelled()`.
 Earlier versions of the Action ran ontolint twice, once per format, which cost a whole second run and could make the
 two reports disagree under `--max-validation-seconds` (`docs/action-run-cost.md`). A tool failure (exit `2`) can leave
-no SARIF file, hence the `hashFiles` guard above. `--quality-baseline` in `args` needs a policy with a delta budget:
-without one the report format must be json or Markdown, the Action's is SARIF, so the run stops with exit `2` before
-linting and leaves no summary (#367).
+no SARIF file, hence the `hashFiles` guard above. `--quality-baseline` in `args` shows the comparison in the summary:
+the CLI accepts a baseline when any report of the run is json or Markdown, and the Action's summary is (#367).
 
 What the Action does and does not do:
 
