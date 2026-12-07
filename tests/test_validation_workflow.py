@@ -122,4 +122,6 @@ def test_a_cancelled_step_passes_the_signal_to_the_supervisor_and_records_its_st
         shell.wait()
     assert (tmp_path / "github_env").read_text(encoding="utf-8") == f"PYTEST_STATUS={128 + signal.SIGTERM}\n"
     assert _gone(worker)
-    assert "the supervisor got SIGTERM" in (tmp_path / "mutation.log").read_text(encoding="utf-8")
+    log = (tmp_path / "mutation.log").read_text(encoding="utf-8")
+    assert "the supervisor got SIGTERM" in log
+    assert log.endswith(f"mutation command exit status: {128 + signal.SIGTERM}\n"), "the artifact holds the status"

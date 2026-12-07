@@ -164,6 +164,8 @@ jobs:
             wait "$supervisor"
             status=$?
           done
+          # The artifact holds the status too, so a run can be read from mutation.log alone (scripts/mutation_runs.py).
+          echo "mutation command exit status: $status" >> mutation.log
           echo "PYTEST_STATUS=$status" >> "$GITHUB_ENV"
 
       - name: Enforce mutation policy
