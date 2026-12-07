@@ -41,6 +41,41 @@ Only a lock held by another process counts as a registration, and on Linux each 
 through a pidfd opened before the check, so a pid that changes owner after the check is not signalled. The 180 minute
 budget stays as the outer bound. The cause is not fixed by this: read the stacks of the next hang.
 
+### Reading the runs (#357, #365)
+
+`scripts/mutation_runs.py` reads what each run of the job came to, from the job's steps, its log and the
+`mutation-reports` artifact, and prints a Markdown table to paste into the issue:
+
+```bash
+uv run python scripts/mutation_runs.py --since 2026-12-07T16:43:49Z     # the runs since the supervisor merged
+uv run python scripts/mutation_runs.py 47833940334 46433430634         # or named runs
+```
+
+Each run gets one verdict: *finished* (pytest-gremlins exited 0 or 1 and wrote `gremlins.json`), *hang ended by the
+supervisor* (exit 124, with the innermost frame of each dumped stack), *cancelled, the supervisor ended the command*,
+*hung before the supervisor* (cut with the log ending on `Progress N/N`, the runs of #357), *cancelled*, *no evidence*
+or *failed*. It also checks, per run, what #365 item 1 asks: the artifact was uploaded, `mutation.log` ends with the
+step's exit status (`mutation command exit status: N`, written by the step since #365), the policy step judged that
+status (124 fails it in every mode, as decided on #365: a hang is a run without a verdict, and a red advisory job is
+the signal that is read), and the runner ended no orphan of the command. The last line counts the consecutive
+*finished* runs from the newest: #357 closes at ten, or when the cause is named and fixed.
+
+What the maintainer runs (the token of an automated session cannot dispatch):
+
+1. One narrowed dispatch, `gh workflow run validation.yml -f paths=src/ontolint/imports.py`: the table must show
+   *finished* with every check passing.
+2. One narrowed dispatch cancelled while the mutants run (`gh run cancel RUN`): *cancelled, the supervisor ended
+   the command*, the artifact uploaded, and no orphan.
+3. Ten full dispatches (`gh workflow run validation.yml`), one after the other: the streak must reach 10. A
+   *hang ended by the supervisor* names where the processes sat; that is the cause #357 asks for.
+
+Read on 2026-12-07, before any supervised run: every full run since 2026-11-28 (3104 to 3158 mutants: 46122669870,
+46181587181, 46247844605, 46433430634 and the scheduled 47833940334, on f7ed898, which predates the supervisor) hung
+after its last mutant until the 180 minute limit, and the runner ended processes of the command (`pytest` and
+worker `python` processes among them) as orphans. The two runs that finished were narrowed (46162515303: 101 mutants;
+46262810575: 338). So the hang has only been seen on a full run; a narrowed dispatch checks the supervisor, not the
+hang.
+
 To measure a few modules, dispatch with `paths` (for example
 `src/ontolint/imports.py,src/ontolint/worker.py`). `.github/scripts/mutation_targets.py` checks it after the
 checkout and before anything is installed, and names the bad item: at most 20 items and 500 characters, each

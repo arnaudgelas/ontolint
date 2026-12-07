@@ -1,0 +1,203 @@
+"""``scripts/mutation_runs.py``: what each run of the mutation job came to (#357, #365).
+
+The runs cannot be made in a test.  What is tested is the reading of the evidence a run leaves (the job's steps, its
+log, ``mutation.log`` and ``gremlins.json``), on samples shaped as the supervisor and the runner write them.
+"""
+
+# ruff: noqa: PLR2004
+
+from __future__ import annotations
+
+import importlib.util
+import json
+import sys
+from collections.abc import Sequence
+from pathlib import Path
+from types import ModuleType
+from typing import Any
+
+import pytest
+
+ROOT = Path(__file__).parent.parent
+
+
+def _script() -> ModuleType:
+    spec = importlib.util.spec_from_file_location("mutation_runs", ROOT / "scripts" / "mutation_runs.py")
+    assert spec is not None
+    assert spec.loader is not None
+    module = importlib.util.module_from_spec(spec)
+    sys.modules["mutation_runs"] = module
+    spec.loader.exec_module(module)
+    return module
+
+
+script = _script()
+
+PROGRESS = "Progress 3157/3158\nProgress 3158/3158\n"
+FINISHED_LOG = PROGRESS + "== gremlins: 2900 zapped, 258 survived ==\nmutation command exit status: 1\n"
+HANG_LOG = (
+    PROGRESS + "::error::no output for 25 minutes; dumping 2 processes\n"
+    "--- stacks of process 4242 ---\n"
+    'Thread 0x1 (most recent call first):\n  File "/usr/lib/python3.13/threading.py", line 359 in wait\n'
+    '  File "/w/pytest_gremlins/worker.py", line 80 in run\n'
+    "--- stacks of process 4300 ---\n"
+    'Thread 0x2 (most recent call first):\n  File "/w/xdist/remote.py", line 12 in serve\n'
+    "::error::the command was ended after 25 silent minutes\nmutation command exit status: 124\n"
+)
+CANCELLED_LOG = PROGRESS + "::error::the supervisor got SIGTERM and ended the command; this is not a hang\n"
+
+
+def _job(conclusion: str = "success", **steps: str) -> dict[str, Any]:
+    names = {"run": "Run mutation tests", "policy": "Enforce mutation policy", "upload": "Upload mutation reports"}
+    values = {"run": "success", "policy": "success", "upload": "success"} | steps
+    return {
+        "name": "Mutation testing",
+        "databaseId": 7,
+        "conclusion": conclusion,
+        "steps": [{"name": names[k], "conclusion": v} for k, v in values.items()],
+    }
+
+
+def _evidence(log: str | None, job: dict[str, Any] | None = None, report: bool = True, job_log: str = "") -> Any:
+    run = {"databaseId": 1, "createdAt": "2026-12-08T00:00:00Z", "event": "workflow_dispatch", "headSha": "abcdef12"}
+    return script.Evidence(run, job or _job(), job_log, log, {"results": []} if report else None)
+
+
+@pytest.mark.parametrize(
+    ("log", "job", "report", "verdict"),
+    [
+        (FINISHED_LOG, _job(), True, "finished"),
+        (FINISHED_LOG.replace("status: 1", "status: 0"), _job(), True, "finished"),
+        (PROGRESS, _job(), True, "finished"),  # before #365 the status was not in the log: the step's success says it
+        (FINISHED_LOG, _job("failure", policy="failure"), False, "failed"),  # no gremlins.json: not a finished run
+        (HANG_LOG, _job("failure", run="success", policy="failure"), False, "hang ended by the supervisor"),
+        (CANCELLED_LOG, _job("cancelled", run="cancelled"), False, "cancelled, the supervisor ended the command"),
+        (PROGRESS, _job("cancelled", run="cancelled"), False, "hung before the supervisor"),
+        ("collecting ...\n", _job("cancelled", run="cancelled"), False, "cancelled"),
+        (None, _job("cancelled"), False, "no evidence"),
+    ],
+)
+def test_each_run_gets_one_verdict(log: str | None, job: dict[str, Any], report: bool, verdict: str) -> None:
+    assert script.classify(_evidence(log, job, report)) == verdict
+    assert verdict in script.VERDICTS
+
+
+def test_only_a_finished_run_counts_and_a_hang_resets_the_streak() -> None:
+    def reading(day: int, verdict: str) -> Any:
+        return script.Reading(day, f"2026-12-{day:02d}", "schedule", "abc", verdict, None, "")
+
+    older = [reading(1, "finished"), reading(2, "finished"), reading(3, "hang ended by the supervisor")]
+    newer = [reading(4, "finished"), reading(5, "finished"), reading(6, "finished")]
+
+    assert script.clean_streak([*newer, *older]) == 3
+    assert script.clean_streak([*older, *newer[:0]]) == 0
+    assert script.clean_streak([reading(d, "finished") for d in range(1, 11)]) == 10
+
+
+def test_the_stacks_name_where_each_dumped_process_sat() -> None:
+    assert script.stacks(HANG_LOG) == ["4242: threading.py:359 in wait", "4300: remote.py:12 in serve"]
+    assert script.stacks(FINISHED_LOG) == []
+    assert script.stacks("--- stacks of process 9 ---\nnothing\n") == ["9: no frame"]
+
+
+def test_the_exit_status_and_the_last_progress_are_read_from_the_end_of_the_log() -> None:
+    assert script.exit_status(HANG_LOG) == 124
+    assert script.exit_status(PROGRESS) is None
+    assert script.exit_status(None) is None
+    assert script.last_progress(HANG_LOG) == "3158/3158"
+    assert script.last_progress("") == ""
+
+
+def test_the_checks_of_365_hold_for_a_supervised_run_whose_status_the_policy_judged() -> None:
+    finished = script.checks(_evidence(FINISHED_LOG))
+    assert finished == {
+        "artifact uploaded": True,
+        "exit status in the log": True,
+        "policy judged that status": True,
+        "no orphan left": True,
+    }
+    hang = script.checks(_evidence(HANG_LOG, _job("failure", policy="failure"), report=False))
+    assert hang["policy judged that status"], "124 fails the policy in every mode"
+    passed_a_hang = script.checks(_evidence(HANG_LOG, _job(), report=False))
+    assert not passed_a_hang["policy judged that status"], "a 124 the policy let pass is a defect"
+    orphan = "Cleaning up orphan processes\nTerminate orphan process: pid (3048) (pytest)\n"
+    assert not script.checks(_evidence(FINISHED_LOG, job_log=orphan))["no orphan left"]
+    assert not script.checks(_evidence(None))["artifact uploaded"]
+
+
+def test_the_table_names_each_run_the_streak_and_the_stacks() -> None:
+    hang = script.read(
+        _evidence(
+            HANG_LOG, _job("failure", policy="failure"), report=False, job_log="Terminate orphan process: pid (5) (uv)"
+        )
+    )
+
+    text = script.render([hang])
+
+    assert (
+        "| 1 | 2026-12-08T00:00:00Z | workflow_dispatch | abcdef1 | hang ended by the supervisor | 124 | 3158/3158 |"
+        in text
+    )
+    assert "Consecutive finished runs, newest first: 0 (#357 asks for 10)." in text
+    assert "* stack of 4242: threading.py:359 in wait" in text
+    assert "* orphan ended by the runner: 5 (uv)" in text
+
+
+class FakeGh:
+    """``gh`` for one run: its jobs, the mutation job's log, and an artifact (or none)."""
+
+    def __init__(self, job: dict[str, Any] | None, files: dict[str, str] | None, failing: Sequence[str] = ()) -> None:
+        self.job, self.files, self.failing = job, files, failing
+        self.calls: list[list[str]] = []
+
+    def __call__(self, argv: Sequence[str]) -> str:
+        self.calls.append(list(argv))
+        if any(word in argv for word in self.failing):
+            raise RuntimeError("HTTP 502")
+        if argv[:3] == ["gh", "run", "list"]:
+            return json.dumps([{"databaseId": 1, "status": "completed", "createdAt": "2026-12-08T00:00:00Z"}])
+        if "--log" in argv:
+            return "Terminate orphan process: pid (3) (python)\n"
+        if "download" in argv:
+            if self.files is None:
+                raise RuntimeError("no artifact")
+            target = Path(argv[argv.index("--dir") + 1])
+            for name, text in self.files.items():
+                (target / name).parent.mkdir(parents=True, exist_ok=True)
+                (target / name).write_text(text, encoding="utf-8")
+            return ""
+        return json.dumps({"jobs": [] if self.job is None else [self.job]})
+
+
+def test_the_evidence_is_the_job_its_log_and_the_files_of_its_artifact(tmp_path: Path) -> None:
+    files = {"mutation.log": FINISHED_LOG, "coverage/gremlins/gremlins.json": '{"results": []}'}
+
+    evidence = script.fetch(FakeGh(_job(), files), {"databaseId": 1}, tmp_path)
+
+    assert evidence.mutation_log == FINISHED_LOG and evidence.report == {"results": []}
+    assert "orphan" in evidence.job_log
+    assert script.classify(evidence) == "finished"
+
+
+def test_a_run_without_the_mutation_job_is_left_out_and_one_without_an_artifact_has_no_evidence(tmp_path: Path) -> None:
+    assert script.fetch(FakeGh(None, {}), {"databaseId": 1}, tmp_path) is None
+    assert script.fetch(FakeGh(_job("skipped"), {}), {"databaseId": 1}, tmp_path) is None
+    evidence = script.fetch(FakeGh(_job("cancelled"), None), {"databaseId": 1}, tmp_path)
+    assert evidence is not None and script.classify(evidence) == "no evidence"
+
+
+def test_main_reads_the_latest_runs_and_names_one_it_cannot_read(capsys: pytest.CaptureFixture[str]) -> None:
+    files = {"mutation.log": FINISHED_LOG, "coverage/gremlins/gremlins.json": "{}"}
+    assert script.main(["--limit", "5"], FakeGh(_job(), files)) == 0
+    out = capsys.readouterr().out
+    assert "| finished | 1 | 3158/3158 |" in out and "Consecutive finished runs, newest first: 1" in out
+
+    assert script.main(["--limit", "5"], FakeGh(_job(), files, failing=["view"])) == 0
+    captured = capsys.readouterr()
+    assert "run 1 not read: HTTP 502" in captured.err
+    assert "Verdicts: none." in captured.out
+
+
+def test_since_keeps_the_runs_of_the_supervisor(capsys: pytest.CaptureFixture[str]) -> None:
+    assert script.main(["--since", "2026-12-09"], FakeGh(_job(), {"mutation.log": FINISHED_LOG})) == 0
+    assert "Verdicts: none." in capsys.readouterr().out
