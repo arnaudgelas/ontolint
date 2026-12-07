@@ -34,7 +34,10 @@ def _load() -> Any:
 watchdog = None if sys.platform == "win32" else _load()  # not at collection on Windows, where fcntl does not exist
 
 STATUS = 3
-BUDGET = 8
+BUDGET = 30
+"""How long a supervisor that does its job may take, here and in the waits for a child to get ready.  Each such
+check guards against waiting for a command that sleeps 600 s, so 30 s is 20 times short of the failure and leaves a
+busy machine room (#379: no wall-clock limit under 10 s outside ``assert_linear``)."""
 FAST = {"poll": 0.2, "dump_wait": 1.0, "grace": 1.0, "drain": 2.0}
 
 
@@ -395,6 +398,9 @@ def test_a_second_signal_cuts_the_cancellation_grace_short(tmp_path: Path) -> No
     command = [sys.executable, str(SCRIPTS / "mutation_watchdog.py"), str(log), "600", "--", sys.executable, "-c", code]
     status, took = _cancel_after_ready(command, ready, [(0, signal.SIGINT), (0.3, signal.SIGTERM)])
     assert status == 128 + signal.SIGINT  # the first signal names the cancellation
+    # Must stay a wall-clock limit (#379): the property is a duration, shorter than the supervisor's own grace, between
+    # real signals and a real exit.  grace_end is checked without a clock in
+    # test_the_grace_ends_after_a_first_cancellation_and_at_once_after_another_signal; this checks the wiring.
     assert took < watchdog.CANCEL_GRACE_SECONDS - 0.2  # the TERM-ignoring command did not keep its whole grace
 
 
@@ -426,6 +432,8 @@ def test_a_cancellation_during_a_long_teardown_caps_its_grace(tmp_path: Path) ->
     )
     status, took = _cancel_after_ready([sys.executable, "-c", wrapper], ready, [(0.3, signal.SIGTERM)])
     assert status == watchdog.TIMED_OUT  # still a hang: the cancellation came after it was found
+    # Must stay a wall-clock limit (#379): what is checked is that the 60 s grace of the teardown was cut to the short
+    # one, a duration between real processes; 5 s against 60 s leaves a busy machine room.
     assert took < watchdog.CANCEL_GRACE_SECONDS + 3  # not the 60 s grace of the hang's teardown
     assert "also cancelled during that teardown" in log.read_text(encoding="utf-8")
 

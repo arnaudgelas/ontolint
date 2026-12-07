@@ -416,18 +416,31 @@ def test_term_expansion_default_limit_and_restoration_after_an_error() -> None:
     assert Context._rec_expand is original  # noqa: SLF001
 
 
-def test_cyclic_jsonld_context_fails_fast(tmp_path: Path) -> None:
-    import time  # noqa: PLC0415
+def test_cyclic_jsonld_context_fails_fast(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """The cap of :func:`loader.term_expansion_bounded` stops a cyclic definition after its limit of nested expansions,
+    instead of the ~1000 Python allows, each of which copies the long value.  Counted, not timed (#379): a wall-clock
+    limit fails a correct change on a busy machine, and the count is what makes it fast."""
+    from rdflib.plugins.shared.jsonld import context as jsonld_context  # noqa: PLC0415
 
+    calls = 0
+    expand = jsonld_context.Context._rec_expand  # noqa: SLF001
+
+    def counted(self: Any, *args: Any) -> Any:
+        nonlocal calls
+        calls += 1
+        return expand(self, *args)
+
+    monkeypatch.setattr(jsonld_context.Context, "_rec_expand", counted)  # the loader's cap wraps this one
     long_value = "http://e/" * 2000
     doc = f'{{"@context": {{"a": "b:{long_value}", "b": "a:y"}}, "a": "x"}}'
     (tmp_path / "c.jsonld").write_text(doc, encoding="utf-8")
-    started = time.monotonic()
     with pytest.raises(loader.ParseFailure) as info:
         load_graph(resolve_inputs(["c.jsonld"], tmp_path)[0], Policy(), tmp_path)
     assert info.value.cause_type == "RecursionError"
     assert "nested too deeply" in info.value.detail
-    assert time.monotonic() - started < 2
+    limit = loader.MAX_TERM_EXPANSION_DEPTH
+    assert str(info.value.__cause__) == f"JSON-LD term expansion is nested more than {limit} levels", "the cap fired"
+    assert calls == limit, "one expansion per level, and none past the cap"
 
 
 def test_ordinary_prefixed_jsonld_terms_still_expand(tmp_path: Path) -> None:
