@@ -280,11 +280,12 @@ def test_a_registered_process_is_signalled(tmp_path: Path) -> None:
         live.wait()
 
 
-@pytest.mark.parametrize("sig", [signal.SIGTERM, signal.SIGINT, signal.SIGHUP])
+@pytest.mark.parametrize("name", ["SIGTERM", "SIGINT", "SIGHUP"])  # names: Windows has no SIGHUP to collect
 def test_a_cancelled_supervisor_ends_what_the_command_started_and_says_it_was_cancelled(
-    tmp_path: Path, sig: signal.Signals
+    tmp_path: Path, name: str
 ) -> None:
     """Signalling the supervisor while it waits is not a hang, and leaves nothing running (review of #360)."""
+    sig = signal.Signals[name]
     log, pidfile = tmp_path / "mutation.log", tmp_path / "pids"
     code = textwrap.dedent(
         f"""\
@@ -316,3 +317,24 @@ def test_a_cancelled_supervisor_ends_what_the_command_started_and_says_it_was_ca
     text = log.read_text(encoding="utf-8")
     assert f"the supervisor got {sig.name} and ended the command" in text
     assert "silent minutes" not in text
+
+
+def test_this_module_is_collected_where_signal_and_fcntl_are_those_of_windows() -> None:
+    """Both Windows smoke jobs collect this module: nothing at module scope may need a POSIX name (review of #360)."""
+    windows_signals = {"SIGABRT", "SIGBREAK", "SIGFPE", "SIGILL", "SIGINT", "SIGSEGV", "SIGTERM"}
+    code = textwrap.dedent(
+        f"""\
+        import errno, importlib.util, os, signal, subprocess, sys, textwrap, time, pathlib, typing
+        import pytest
+        for name in [n for n in vars(signal) if n.startswith("SIG") and not n.startswith("SIG_")]:
+            if name not in {sorted(windows_signals)!r}:
+                delattr(signal, name)
+        sys.modules["fcntl"] = None
+        sys.platform = "win32"
+        spec = importlib.util.spec_from_file_location("collected", {str(Path(__file__))!r})
+        spec.loader.exec_module(importlib.util.module_from_spec(spec))
+        print("collected")
+        """
+    )
+    done = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, check=False)  # noqa: S603
+    assert done.stdout.strip() == "collected", done.stderr
