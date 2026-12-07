@@ -8,6 +8,7 @@ import os
 import re
 from collections.abc import Callable
 from pathlib import Path
+from typing import Any
 
 import pytest
 from hypothesis import given, settings
@@ -252,7 +253,9 @@ def test_a_prefixed_name_spelled_like_a_directive_keyword_is_still_located(tmp_p
 
 
 @pytest.mark.parametrize("suffix", ["ttl", "trig"])
-def test_the_scan_is_linear_on_a_long_word_outside_strings(tmp_path: Path, suffix: str) -> None:
+def test_the_scan_is_linear_on_a_long_word_outside_strings(
+    tmp_path: Path, suffix: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
     # A run of name characters with no ':' (here a 200 000-letter language tag) used to be retried as a prefixed
     # name at each of its letters: about 5 s at 50 000 letters, four times longer when it doubles.
     def source(letters: int) -> str:
@@ -260,13 +263,26 @@ def test_the_scan_is_linear_on_a_long_word_outside_strings(tmp_path: Path, suffi
         return text.replace("{ ", "").replace(" }", "") if suffix == "ttl" else text
 
     def index(name: str, text: str) -> Callable[[], object]:
-        # Loaded once outside the timer, so only the source index is timed, not the file write and the parse.
+        # Loaded once outside the timer, so only the source index is timed, not the file write and the parse. The
+        # index computes nothing until its positions are read: the timed call reads them, on a fresh index each time.
         graph = _document(tmp_path, name, text).graph
         data, fmt, uri = text.encode(), "trig" if suffix == "trig" else "turtle", (tmp_path / name).as_uri()
-        return lambda: source_locations.build_source_index(data, fmt, uri, graph)
+        return lambda: source_locations.build_source_index(data, fmt, uri, graph).locations
 
+    small = index(f"small.{suffix}", source(200_000 // SIZE_FACTOR))
+    with monkeypatch.context() as patched:  # the timed call runs the scan, once: the guard is not of an empty call
+        scans: list[str] = []
+        scan = source_locations._scan  # noqa: SLF001
+
+        def counted(text: str, *rest: Any) -> dict[Node, Location]:  # noqa: ANN401 -- passed through unchanged
+            scans.append(text)
+            return scan(text, *rest)
+
+        patched.setattr(source_locations, "_scan", counted)
+        small()
+    assert len(scans) == 1
     text = source(200_000)
-    assert_linear(index(f"small.{suffix}", source(200_000 // SIZE_FACTOR)), index(f"a.{suffix}", text))
+    assert_linear(small, index(f"a.{suffix}", text))
     locations = _document(tmp_path, f"a.{suffix}", text).source_index.locations
     column = text.split("\n")[1].index("ex:B") + 1
     assert locations[URIRef("https://example.test/B")] == Location(2, column, 2, column + 4)
