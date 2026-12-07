@@ -1377,20 +1377,20 @@ moves from `proposed` merely because it has an attractive title.
   chain, status, negotiated type, time), because a DNS or HTTP failure is an observation, not proof
   that an ontology is not FAIR. Registry absence (FAIR005) is not a defect for an internal
   ontology; it belongs in an opt-in profile.
-- [ ] **Modular ontologies: finish what stages 1-4 left open.** Stages 1-4 are built: offline resolution, per-module provenance, closure semantics and SHACL with the ontology
-  as background. Left:
-  - *Validation on a public corpus:* started on 2026-11-09, see "Real-world ontologies". The import root and ownership (0.8.0) and Functional Syntax (`--convert-with-robot`,
-    0.9.0) no longer block it: CCO and EMMO lint as closures, and the automatce edit file with its
-    12 imports. What is left is the maintainers' false-positive review below.
-  - *Memory:* each module's source index keeps its graph alive, so a closure holds its triples
-    twice. Bounded by `max_triples`, but measure a large closure and drop the per-module graphs if
-    it matters.
-  - *A per-module header policy:* modules inherit the root's metadata; a project that wants each
-    module to carry its own license or version has to lint the modules one by one. Add a policy key
-    only if someone asks.
-  - *CQ (competency questions):* the decision gate above can now build on the closure.
-  *Done when:* CCO, EMMO and the automatce source lint as closures with no finding their
-  maintainers would call a false positive, and the memory measurement is either fine or fixed.
+- [x] **Modular ontologies: finish what stages 1-4 left open.** Done (epic #39, closed for 0.19.0). Stages 1-4 were
+  built before: offline resolution, per-module provenance, closure semantics and SHACL with the ontology as background.
+  What the epic left, each closed on its own:
+  - *Validation on a public corpus:* EMMO and the automatce edit file are pinned and their closure runs recorded with
+    CCO's (#327, PR #334); every finding class of those runs is classified, and the one rule defect they showed (a
+    closure root that only borrows annotation properties decided what the run owns) is fixed (#328, PR #335). The three
+    choices that review named are decision gates of their own: #339 (OWL005/OWL006 and an inherited domain or range),
+    #340 (IRI004 beside the ontology IRI), #341 (LEX015 and `skos:hiddenLabel`).
+  - *Memory:* measured, and each module of a closure is now kept once, as a tuple of triples, not as a second graph
+    (#329, PR #333).
+  - *The maintainers' false-positive review* is optional and blocks nothing: #330, in v0.20.0.
+  - *A per-module header policy:* modules inherit the root's metadata; a project that wants each module to carry its
+    own license or version lints the modules one by one. No issue until someone asks.
+  - *CQ (competency questions):* the decision gate above can build on the closure; nothing to do here.
 
 ## Explicitly deferred
 
