@@ -818,7 +818,9 @@ the Action's `sarif-fingerprints: true`) writes `partialFingerprints` on every r
   shape code scanning writes itself: the first sixteen digits of the [baseline](#policy-and-baselines) version 2 identity of
   the finding (rule, focus and subject, never the message), and the finding's rank `n` among the findings of the same file
   that share that identity (1 for nearly every finding; the rank follows the message, never the line, so a finding of the
-  same identity that comes or goes can take over another one's value);
+  same identity that comes or goes can take over another one's value: if code scanning keeps an alert by this value, that
+  alert then names the other finding. This is accepted for the opt-in flag, as the cost of keeping such findings apart
+  without the line, issue #368);
 * `ontolintIdentity/v2`: the full version 2 identity, the same value in a one-file and a multi-file run;
 * `ontolintFingerprint/v1`: the version 1 baseline hash, without the path, only on a result whose identity another
   result of the same file shares, so those results stay apart.
