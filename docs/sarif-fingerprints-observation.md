@@ -92,7 +92,7 @@ The table reads, per experiment:
 | `adopt`: the second upload has new alerts and the first ones are no longer open | adopting the flag re-opens the alerts | turn the README's "may re-open" into what was observed (how many, once), in the README and the upgrade note |
 | `line-plain` has fewer alerts than results, `line-fp` as many as results | without the flag GitHub merges results of one rule on one line, and the flag keeps them apart | the case for the flag, with the observation to cite |
 | `sibling-*` or `move-*`: kept = alerts, another finding = 0, new = 0 for `-fp` and not for `-plain` | the flag survives what moves lines and what comes to a line | the case for the flag |
-| `handoff-fp` or `handback-fp`: kept > 0 and another finding > 0 | code scanning keeps an alert by the value, and the value was handed to the sibling of its identity (the rank orders by a hash of the message; pinned by `test_the_handoff_inputs_hand_the_incumbent_s_value_to_a_sibling_that_ranks_first`), so an alert that kept its number now names another finding | not a pass. The `sibling-*` inputs share no identity and cannot show this, which is why these exist. Decide on #368 whether that reassignment is acceptable for an opt-in and must be documented as such, or whether the rank must change; a default needs that decision |
+| `handoff-fp` or `handback-fp`: kept > 0 and another finding > 0 | code scanning keeps an alert by the value, and the value was handed to the sibling of its identity (the rank orders by a hash of the message; pinned by `test_the_handoff_inputs_hand_the_incumbent_s_value_to_a_sibling_that_ranks_first`), so an alert that kept its number now names another finding | the cost #368 accepted for the opt-in, now observed: record how many alerts, and state it in the README and in the upgrade note of any default change. The `sibling-*` inputs share no identity and cannot show this, which is why these exist. Not a reason by itself to change the rank (see "The rank and a sibling") |
 | `handoff-fp` or `handback-fp`: another finding = 0 and new > 0 | code scanning did not keep an alert by a value that moved to another finding | the handoff costs a re-opened alert, not a wrong one; document it |
 | `sibling-*` or `move-*`: new > 0 for `-fp` | an alert is not tracked by the keys ontolint writes | not a default: read the instances of the new alerts and write `primaryLocationLineHash` (#289) |
 
@@ -109,7 +109,7 @@ decisions, and why:
 | Decision | Choice | Why |
 | --- | --- | --- |
 | The value | `<first 16 hex digits of the version 2 identity>:<n>`, `n` the 1-based rank among the findings of the file that share the identity | the shape code scanning writes its own (`<hash>:<occurrence>`); the identity holds no message and no line, so a moved line or a re-serialized file keeps the value (whether GitHub then keeps the alert is the unobserved hypothesis); the rank keeps results that share an identity apart |
-| The order of the rank | the path-free version 1 fingerprint (the message), then report order | never the line or the place in the report, which a re-serialization changes; findings equal in every compared field cannot be told apart; the rank is by design unstable when a sibling that shares the identity is inserted or removed, or its message changes (the alerts after it in message order shift by one): that is the price of keeping results of one identity apart without the line |
+| The order of the rank | the path-free version 1 fingerprint (the message), then report order | never the line or the place in the report, which a re-serialization changes; findings equal in every compared field cannot be told apart; the rank is by design unstable when a sibling that shares the identity is inserted or removed, or its message changes (the alerts after it in message order shift by one): that is the price of keeping results of one identity apart without the line. **Kept for the opt-in (#368, 2026-12-07)**, see "The rank and a sibling" below |
 | The switch | the existing `--sarif-fingerprints` and the Action's `sarif-fingerprints` | a second switch would leave the first one doing nothing useful; a user who already enabled the flag may see one more re-opening of their alerts, which the flag has always warned of (not observed) |
 | `ontolintIdentity/v2` and `ontolintFingerprint/v1` | both stay | code scanning ignores them (observed), but removing a documented key is a break, and the full identity is useful to a consumer of the report; revisit after the second observation |
 | A result without a region | it gets the key too, and may become an alert at line 1 | alerts existed for the three results of the kitchen sink (31, 109 and 138) in a run that started from open alerts, so the first clean observation must confirm it; they describe the ontology as a whole; the README and the upgrade note say so |
@@ -118,6 +118,29 @@ decisions, and why:
 
 The default SARIF report, and the goldens `sarif_default`, `sarif_shapes` and `multi_file_sarif`, did not change; the two goldens
 `sarif_fingerprints` and `multi_file_sarif_fingerprints` pin the bytes of the flag.
+
+### The rank and a sibling
+
+Decided on #368 (2026-12-07): the rank stays ordered by the version 1 fingerprint, and the flag stays opt-in with that cost
+written down. Within one identity (one rule, one focus, one subject), a sibling whose message ranks first takes `:1` from the
+finding that had it alone (`test_a_sibling_that_ranks_first_takes_over_the_hash_the_other_result_had_alone`). If code
+scanning keeps alerts by this value, the alert that kept its number then names the other finding.
+
+Why the rank is kept:
+
+* **It only reaches findings that share an identity.** A finding whose identity is its own always ranks 1, whatever comes
+  or goes beside it (`test_a_sibling_that_comes_leaves_the_hash_of_an_unrelated_result_alone`). A shared identity means a
+  rule's subject is incomplete; the only real source found so far is SHACL001 on a SPARQL constraint without `?value`
+  (#375); a fuller subject there would give each finding an identity of its own, and no value to hand over.
+* **Each alternative is worse.** Ordering by the line comes back to what the key exists to avoid: a moved line or a
+  re-serialized file reshuffles the values. Giving every finding of one identity the same value (`:1`, no rank) hands code
+  scanning one location fingerprint for two results, which it may show as one alert: the defect the rank exists to remove.
+  Ordering by report order depends on the rule's iteration order, which nothing fixes.
+* **The cost is visible.** The observation records the finding behind each kept alert number (*Other finding*) and lists
+  every reassignment, so the first hosted run counts it instead of assuming it.
+
+What would reopen it: a hosted run that shows reassignments outside a shared identity, or a rule that is found to produce
+shared identities on ordinary ontologies. Either changes condition 4 of "Promotion to the default" from a note into a fix.
 
 **Observing it** needs a release that carries the key: the Action under test installs the ontolint release `pyproject.toml`
 names from PyPI, so run `observe-sarif-fingerprints.yml` (from a new branch, see "Observe") on a commit whose `pyproject.toml`
@@ -136,8 +159,9 @@ upgrade note that says what adoption was observed to cost, the Action input defa
    report, and no analysis warning;
 2. `fp` (re-serialized), `move-fp` and `sibling-fp`: kept = the alerts, another finding = 0, new = 0;
 3. `pair`: two alerts; `line-fp`: as many alerts as results;
-4. `handoff-fp` and `handback-fp`: read, and the decision of #368 on the rank taken and written here (a reassignment
-   accepted and documented, or the rank changed and observed again);
+4. `handoff-fp` and `handback-fp`: read, and what they cost (alerts that kept a number and now name another finding, or
+   re-opened) stated in the upgrade note; #368 accepted that reassignment for the opt-in, and the default carries it too
+   unless this reading shows it more often than within one identity;
 5. `adopt`: observed, and the README and the upgrade note say what it cost;
 6. the results without a region: whether each became an alert, and where, observed on the clean branch and documented.
 
