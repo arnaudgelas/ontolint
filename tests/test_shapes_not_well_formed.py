@@ -495,12 +495,20 @@ def test_a_blank_shape_is_named_by_its_content_not_its_parser_label() -> None:
 
 
 def test_the_cost_is_linear_in_the_number_of_results() -> None:
-    def raised(count: int) -> Callable[[], object]:
-        shapes = PREFIXES + "".join(f":P{i} a sh:PropertyShape ; sh:minCount 1 .\n" for i in range(count))
-        return lambda: _raised(shapes)
+    """What ontolint does with the results (naming, sorting, capping) is timed alone, on a MetaSHACL report made once
+    outside the timer: pySHACL's validation is not the code this guards, and its cost would dilute ours (#361)."""
+    from pyshacl.entrypoints import meta_validate  # noqa: PLC0415 -- what _metashacl_verdict calls
 
-    raised(5)()  # warm the SHACL-SHACL graph
-    assert_linear(raised(240 // SIZE_FACTOR), raised(240))
+    def lines(count: int) -> Callable[[], tuple[str, ...]]:
+        sg = _graph(PREFIXES + "".join(f":P{i} a sh:PropertyShape ; sh:minCount 1 .\n" for i in range(count)))
+        conforms, report, _ = meta_validate(sg, inference="none", advanced=True, abort_on_first=False)
+        assert not conforms and isinstance(report, Graph)
+        return lambda: shacl._metashacl_lines(report, sg)  # noqa: SLF001
+
+    assert_linear(lines(240 // SIZE_FACTOR), lines(240))
+    count = 240
+    shapes = PREFIXES + "".join(f":P{i} a sh:PropertyShape ; sh:minCount 1 .\n" for i in range(count))
+    assert lines(count)() == _raised(shapes).results, "the timed call is the one that builds the failure"
 
 
 def test_the_execution_dict_has_a_results_key_only_when_there_are_results() -> None:

@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import ast
 import io
+import re
 import sys
 from collections.abc import Callable
 from functools import partial
@@ -17,6 +18,7 @@ from pathlib import Path
 import pytest
 from timing_support import SIZE_FACTOR, assert_linear
 
+from ontolint import redaction
 from ontolint.redaction import (
     REDACTED_USERINFO,
     RedactingStream,
@@ -444,6 +446,36 @@ def test_the_stream_holds_lines_behind_an_open_authority_in_linear_time() -> Non
     assert_linear(lambda: held(100_000 // SIZE_FACTOR), lambda: held(100_000))
     target = held(100_000)
     assert target.getvalue().startswith("see https://example.test\na note") and target.getvalue().endswith("/x\n")
+
+
+def test_the_stream_scans_each_held_line_a_bounded_number_of_times(monkeypatch: pytest.MonkeyPatch) -> None:
+    """An operation count, not a clock (#361): the timed test above cannot see a rescan whose cost is a small share of
+    the linear work.  Every character the stream gives to ``_complete_lines`` or to the search for the end of an
+    authority is counted: a stream that rescanned what it holds on every write would count about lines^2 / 2 lines,
+    here at most three times the text written."""
+    scanned = [0]
+    complete, end = redaction._complete_lines, redaction._AUTHORITY_END  # noqa: SLF001
+
+    def counted_lines(text: str) -> tuple[int, bool]:
+        scanned[0] += len(text)
+        return complete(text)
+
+    class CountedEnd:
+        def search(self, text: str) -> re.Match[str] | None:
+            scanned[0] += len(text)
+            return end.search(text)
+
+    monkeypatch.setattr(redaction, "_complete_lines", counted_lines)
+    monkeypatch.setattr(redaction, "_AUTHORITY_END", CountedEnd())
+    target = io.StringIO()
+    stream = RedactingStream(target)
+    texts = ["see https://example.test\n", *["a note without an end of authority\n"] * 2_000, "/x\n"]
+    for text in texts:
+        stream.write(text)
+
+    written = sum(map(len, texts))
+    assert target.getvalue() == "".join(texts)
+    assert written <= scanned[0] <= 3 * written
 
 
 @pytest.mark.parametrize(
