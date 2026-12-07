@@ -1156,6 +1156,12 @@ uv run pytest -q -p no:randomly
 # instead of holding the run. Raise it for one test with @pytest.mark.timeout(N), or for a run with --timeout=N
 uv run pytest -q --timeout=60
 
+# The linear-time tests under load (#362): the suite twice at once beside CPU-bound loops. Run it after changing
+# tests/timing_support.py or a test that calls assert_linear, and paste its table into the pull request; it is local
+# on purpose, since a hosted runner's neighbours would be measured as much as the tests
+uv run python scripts/contention_check.py                 # two full suites, one hog per two cores
+uv run python scripts/contention_check.py --timing-only   # only the files that call assert_linear
+
 # The package's layering (pytest-archon): rule modules never import the CLI, and so on
 uv run pytest -q --no-cov tests/test_architecture.py
 
