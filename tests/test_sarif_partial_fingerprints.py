@@ -8,6 +8,7 @@ GitHub does with the keys is not tested here: it needs an upload (the issue's Do
 from __future__ import annotations
 
 import json
+import random
 import re
 from collections import Counter, defaultdict
 from collections.abc import Callable
@@ -18,6 +19,7 @@ import pytest
 from jsonschema.validators import validator_for
 from rdflib import Graph
 
+from ontolint import reporting
 from ontolint.cli import main
 from ontolint.models import Finding
 from ontolint.reporting import (
@@ -29,6 +31,8 @@ from ontolint.reporting import (
     RunReport,
     fingerprint,
     identity,
+    occurrence_indexes,
+    sarif_fingerprints,
     to_sarif_report,
 )
 
@@ -286,6 +290,70 @@ def test_two_identities_that_share_the_prefix_in_one_file_still_get_two_values(m
     hashes = [_line_hash(r) for r in _constructed(*findings)]
 
     assert len(set(hashes)) == len(hashes)
+
+
+def _counted(monkeypatch: pytest.MonkeyPatch, name: str) -> Counter[str]:
+    """Count the calls of ``ontolint.reporting.<name>`` (which keeps working) by the identity or message hashed."""
+    calls: Counter[str] = Counter()
+    real = getattr(reporting, name)
+
+    def counting(f: Finding, *args: Any) -> str:
+        calls[f.message] += 1
+        return real(f, *args)
+
+    monkeypatch.setattr(reporting, name, counting)
+    return calls
+
+
+def test_a_report_of_unique_identities_hashes_each_once_and_never_the_message(monkeypatch: pytest.MonkeyPatch) -> None:
+    """#374: the rank and the version 1 decision share one identity per finding, and a finding whose prefix is its own
+    ranks 1 without a sort key, so the version 1 fingerprint (a hash of the message) is never computed."""
+    findings = [_finding(f"Missing label {n}.", focus=f"https://example.test/{n}") for n in range(50)]
+    expected = sarif_fingerprints(FileReport("a.ttl", "file:///a.ttl", tuple(findings)))
+    identities, fingerprints = _counted(monkeypatch, "identity"), _counted(monkeypatch, "fingerprint")
+
+    written = sarif_fingerprints(FileReport("a.ttl", "file:///a.ttl", tuple(findings)))
+
+    assert written == expected
+    assert all(value[LINE_HASH_KEY].endswith(":1") for value in written)
+    assert identities == Counter(f.message for f in findings), "one identity per finding"
+    assert not fingerprints
+
+
+def test_a_shared_identity_hashes_the_message_of_its_findings_only(monkeypatch: pytest.MonkeyPatch) -> None:
+    alone = _finding("Alone.", focus="https://example.test/B")
+    shared = [_finding("First."), _finding("Second.")]
+    fingerprints = _counted(monkeypatch, "fingerprint")
+
+    sarif_fingerprints(FileReport("a.ttl", "file:///a.ttl", (shared[0], alone, shared[1])))
+
+    assert set(fingerprints) == {"First.", "Second."}
+
+
+def _ranks_by_one_sort(findings: list[Finding], ids: list[str], digits: int) -> list[int]:
+    """The rank as #289 first computed it: every finding sorted by identity and version 1 fingerprint, then counted
+    per prefix.  #374 must give the same ranks without sorting or hashing the findings of a unique prefix."""
+    order = sorted(range(len(ids)), key=lambda i: (ids[i], fingerprint(findings[i])))
+    seen: Counter[str] = Counter()
+    ranks = [0] * len(ids)
+    for i in order:
+        seen[ids[i][:digits]] += 1
+        ranks[i] = seen[ids[i][:digits]]
+    return ranks
+
+
+@pytest.mark.parametrize("seed", range(20))
+def test_the_rank_is_the_rank_of_one_sort_of_every_finding(monkeypatch: pytest.MonkeyPatch, seed: int) -> None:
+    """Prefixes of one digit, so most findings share one, with equal identities, equal findings and unique ones."""
+    rng = random.Random(seed)  # noqa: S311 -- a reproducible test input, not a secret
+    monkeypatch.setattr(reporting, "LINE_HASH_DIGITS", 1)
+    findings = [
+        _finding(rng.choice(["A.", "B.", "C."]), focus=f"https://example.test/{rng.randrange(25)}") for _ in range(60)
+    ]
+    report = FileReport("a.ttl", "file:///a.ttl", tuple(findings))
+    ids = [identity(f) for f in findings]
+
+    assert occurrence_indexes(report) == occurrence_indexes(report, ids) == _ranks_by_one_sort(findings, ids, 1)
 
 
 def test_the_index_counts_per_file_so_the_same_finding_in_two_files_has_one_value() -> None:
