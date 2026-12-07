@@ -35,7 +35,8 @@ Every upload is a job of its own (`plain`, `fp`, `reserialized`, `pair`, and one
 because `github/codeql-action/upload-sarif` accepts **one upload per category per job** ("only one run of the codeql/analyze or
 codeql/upload-sarif actions is allowed per job per tool/category"): the experiment re-uploads to a category to see whether its
 alerts stay, and closes each category it opened, which no single job can do. The last job, `cleanup`, closes every category with
-an empty report, one matrix entry each. It runs after a failed job too (`!cancelled()` is a status check, so no implicit
+an empty report, one matrix entry each. After a failed upload, the steps that keep the report and the snapshot still run, and
+so does `summarize`, which gives an experiment whose files are missing a row of its own (#376). `cleanup` runs after a failed job too (`!cancelled()` is a status check, so no implicit
 `success()` applies) and is skipped when the run is cancelled, when `cleanup` is `false`, or when `preflight` refused the start.
 After a cancellation, close the alerts by hand as above, or re-run the workflow from the same branch with `cleanup` left on.
 
@@ -70,9 +71,15 @@ reports and the snapshots kept as an artifact for 30 days:
 
 The table reads, per experiment:
 
+* what each **upload** came to, one state each (#376): *complete*, *truncated* (code scanning kept fewer results than the
+  report holds, or warned), *no analysis found*, *rejected* (the upload step failed, or the analysis has an `error`), *not
+  uploaded* (the step did not run), *unbound* or *missing* (no snapshot of that upload was kept). An upload is read from
+  its own analysis, the one whose `sarif_id` is the id the upload step returned, never from the latest analysis of its
+  category, which can be an earlier run's or a cleanup upload's. Only a *complete* upload is counted in the alert columns;
+  the others read *not read*;
 * the results of each upload, and how many have no region (ONT002, LEX007 and SEC007 in the fixture: 3);
-* how many results code scanning **kept** of each upload (the `results_count` of the category's latest analysis), and the
-  analysis warnings: an upload it rejected or truncated makes the other figures of its row unreadable;
+* how many results code scanning **kept** of each upload (the `results_count` of that upload's analysis), and its errors
+  and warnings;
 * the alerts in the category after each upload, and how many of them **kept** their number, are **new** or are **no longer open**;
 * of the kept numbers, how many hold **another finding** after the second upload (the rule or the message of the alert's instance
   in the category changed), each listed with its message before and after. A kept number is not evidence that its finding kept it;
@@ -165,8 +172,8 @@ upgrade note that says what adoption was observed to cost, the Action input defa
 (`--no-sarif-fingerprints`, `sarif-fingerprints: "false"`) that restores today's bytes, and the goldens `sarif_default`,
 `sarif_shapes` and `multi_file_sarif` changed in the same commit) only when one clean run shows **all** of:
 
-1. every upload accepted whole: for each experiment and upload, the results kept by code scanning equal the results of the
-   report, and no analysis warning;
+1. every upload accepted whole: for each experiment and upload, the state is *complete* (the results kept by code scanning
+   equal the results of the report, and its analysis has no error and no warning);
 2. `fp` (re-serialized), `move-fp` and `sibling-fp`: kept = the alerts, another finding = 0, new = 0;
 3. `pair`: two alerts; `line-fp`: as many alerts as results;
 4. `handoff-fp` and `handback-fp`: read, with the number of alerts that kept a number and now name another finding, or

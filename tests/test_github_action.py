@@ -919,6 +919,37 @@ def test_the_cleanup_job_runs_after_a_failure_but_not_after_a_cancellation_or_a_
     assert OBSERVE.count("inputs.cleanup") == 1, "nothing before the cleanup is conditional on it"
 
 
+def test_each_observation_snapshot_is_bound_to_its_upload_and_kept_after_a_failure() -> None:
+    """#376: the snapshot after an upload reads the analysis of that upload (its ``sarif-id``) and the step's outcome,
+    and the steps that keep the report and the snapshot, and the summary, run when an upload failed.  Read as YAML."""
+    jobs = yaml.safe_load(OBSERVE)["jobs"]
+    uploading = [
+        name
+        for name in jobs
+        if name != "cleanup"
+        and any(
+            str(step.get("uses", "")).startswith("github/codeql-action/upload-sarif") for step in jobs[name]["steps"]
+        )
+    ]
+    assert sorted(uploading) == ["fp", "pair", "plain", "probe-first", "probe-second", "reserialized"]
+    for name in uploading:
+        steps = jobs[name]["steps"]
+        [index] = [i for i, s in enumerate(steps) if str(s.get("uses", "")).startswith("github/codeql-action/upload")]
+        upload, record, keep = steps[index : index + 3]
+        assert upload["id"] == "upload" and "if" not in upload, name
+        assert record["name"] == "Record the alerts" and record["if"] == "${{ !cancelled() }}", name
+        assert record["env"] == {
+            "SARIF_ID": "${{ steps.upload.outputs.sarif-id }}",
+            "UPLOAD_OUTCOME": "${{ steps.upload.outcome }}",
+        }, name
+        assert '--sarif-id "$SARIF_ID" --upload-outcome "$UPLOAD_OUTCOME"' in record["run"], name
+        assert keep["name"] == "Keep the report and the alerts" and keep["if"] == "${{ !cancelled() }}", name
+    summarize = jobs["summarize"]
+    assert summarize["if"] == "${{ !cancelled() && needs.preflight.result == 'success' }}"
+    assert "preflight" in summarize["needs"]
+    assert not any("if" in step for step in summarize["steps"])
+
+
 def test_no_expression_is_interpolated_into_a_shell_script_of_the_observation() -> None:
     blocks = re.findall(r"^ +run: \|\n((?:(?: {10,}).*\n|\n)+)", OBSERVE, re.MULTILINE)
     assert blocks

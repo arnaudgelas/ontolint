@@ -156,15 +156,23 @@ jobs:
           sarif-file: plain-first.sarif
           summary: "false"
       - name: Upload without fingerprints
+        id: upload
         uses: github/codeql-action/upload-sarif@33d7b85da1a04171e211befe2c739303b9a4c066 # v4.39.3
         with:
           sarif_file: plain-first.sarif
           category: ontolint-observe-plain
       - name: Record the alerts
+        # Also after a failed upload, bound to this upload's analysis, so that the table says what it came to (#376).
+        if: ${{ !cancelled() }}
+        env:
+          SARIF_ID: ${{ steps.upload.outputs.sarif-id }}
+          UPLOAD_OUTCOME: ${{ steps.upload.outcome }}
         run: |
           set -euo pipefail
-          python3 scripts/observe_sarif_alerts.py snapshot --name plain --stage 1 --out snapshots
+          python3 scripts/observe_sarif_alerts.py snapshot --name plain --stage 1 --out snapshots \
+            --sarif-id "$SARIF_ID" --upload-outcome "$UPLOAD_OUTCOME"
       - name: Keep the report and the alerts
+        if: ${{ !cancelled() }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: sarif-plain
@@ -205,15 +213,23 @@ jobs:
           sarif-fingerprints: "true"
           summary: "false"
       - name: Upload with fingerprints
+        id: upload
         uses: github/codeql-action/upload-sarif@33d7b85da1a04171e211befe2c739303b9a4c066 # v4.39.3
         with:
           sarif_file: fp-first.sarif
           category: ontolint-observe-fp
       - name: Record the alerts
+        # Also after a failed upload, bound to this upload's analysis, so that the table says what it came to (#376).
+        if: ${{ !cancelled() }}
+        env:
+          SARIF_ID: ${{ steps.upload.outputs.sarif-id }}
+          UPLOAD_OUTCOME: ${{ steps.upload.outcome }}
         run: |
           set -euo pipefail
-          python3 scripts/observe_sarif_alerts.py snapshot --name fp --stage 1 --out snapshots
+          python3 scripts/observe_sarif_alerts.py snapshot --name fp --stage 1 --out snapshots \
+            --sarif-id "$SARIF_ID" --upload-outcome "$UPLOAD_OUTCOME"
       - name: Keep the report and the alerts
+        if: ${{ !cancelled() }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: sarif-fp
@@ -256,15 +272,23 @@ jobs:
           sarif-fingerprints: "true"
           summary: "false"
       - name: Upload the re-serialized file
+        id: upload
         uses: github/codeql-action/upload-sarif@33d7b85da1a04171e211befe2c739303b9a4c066 # v4.39.3
         with:
           sarif_file: fp-second.sarif
           category: ontolint-observe-fp
       - name: Record the alerts
+        # Also after a failed upload, bound to this upload's analysis, so that the table says what it came to (#376).
+        if: ${{ !cancelled() }}
+        env:
+          SARIF_ID: ${{ steps.upload.outputs.sarif-id }}
+          UPLOAD_OUTCOME: ${{ steps.upload.outcome }}
         run: |
           set -euo pipefail
-          python3 scripts/observe_sarif_alerts.py snapshot --name fp --stage 2 --out snapshots
+          python3 scripts/observe_sarif_alerts.py snapshot --name fp --stage 2 --out snapshots \
+            --sarif-id "$SARIF_ID" --upload-outcome "$UPLOAD_OUTCOME"
       - name: Keep the report and the alerts
+        if: ${{ !cancelled() }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: sarif-reserialized
@@ -306,15 +330,23 @@ jobs:
           sarif-fingerprints: "true"
           summary: "false"
       - name: Upload the pair
+        id: upload
         uses: github/codeql-action/upload-sarif@33d7b85da1a04171e211befe2c739303b9a4c066 # v4.39.3
         with:
           sarif_file: pair-first.sarif
           category: ontolint-observe-pair
       - name: Record the alerts
+        # Also after a failed upload, bound to this upload's analysis, so that the table says what it came to (#376).
+        if: ${{ !cancelled() }}
+        env:
+          SARIF_ID: ${{ steps.upload.outputs.sarif-id }}
+          UPLOAD_OUTCOME: ${{ steps.upload.outcome }}
         run: |
           set -euo pipefail
-          python3 scripts/observe_sarif_alerts.py snapshot --name pair --stage 1 --out snapshots
+          python3 scripts/observe_sarif_alerts.py snapshot --name pair --stage 1 --out snapshots \
+            --sarif-id "$SARIF_ID" --upload-outcome "$UPLOAD_OUTCOME"
       - name: Keep the report and the alerts
+        if: ${{ !cancelled() }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: sarif-pair
@@ -401,15 +433,23 @@ jobs:
           args: ${{ matrix.args }}
           summary: "false"
       - name: Upload the first version
+        id: upload
         uses: github/codeql-action/upload-sarif@33d7b85da1a04171e211befe2c739303b9a4c066 # v4.39.3
         with:
           sarif_file: ${{ matrix.name }}-first.sarif
           category: ontolint-observe-${{ matrix.name }}
       - name: Record the alerts
+        # Also after a failed upload, bound to this upload's analysis, so that the table says what it came to (#376).
+        if: ${{ !cancelled() }}
+        env:
+          SARIF_ID: ${{ steps.upload.outputs.sarif-id }}
+          UPLOAD_OUTCOME: ${{ steps.upload.outcome }}
         run: |
           set -euo pipefail
-          python3 scripts/observe_sarif_alerts.py snapshot --name "$NAME" --stage 1 --out snapshots
+          python3 scripts/observe_sarif_alerts.py snapshot --name "$NAME" --stage 1 --out snapshots \
+            --sarif-id "$SARIF_ID" --upload-outcome "$UPLOAD_OUTCOME"
       - name: Keep the report and the alerts
+        if: ${{ !cancelled() }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: sarif-probe-${{ matrix.name }}-1
@@ -492,15 +532,23 @@ jobs:
           args: ${{ matrix.args }}
           summary: "false"
       - name: Upload the second version
+        id: upload
         uses: github/codeql-action/upload-sarif@33d7b85da1a04171e211befe2c739303b9a4c066 # v4.39.3
         with:
           sarif_file: ${{ matrix.name }}-second.sarif
           category: ontolint-observe-${{ matrix.name }}
       - name: Record the alerts
+        # Also after a failed upload, bound to this upload's analysis, so that the table says what it came to (#376).
+        if: ${{ !cancelled() }}
+        env:
+          SARIF_ID: ${{ steps.upload.outputs.sarif-id }}
+          UPLOAD_OUTCOME: ${{ steps.upload.outcome }}
         run: |
           set -euo pipefail
-          python3 scripts/observe_sarif_alerts.py snapshot --name "$NAME" --stage 2 --out snapshots
+          python3 scripts/observe_sarif_alerts.py snapshot --name "$NAME" --stage 2 --out snapshots \
+            --sarif-id "$SARIF_ID" --upload-outcome "$UPLOAD_OUTCOME"
       - name: Keep the report and the alerts
+        if: ${{ !cancelled() }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: sarif-probe-${{ matrix.name }}-2
@@ -512,7 +560,10 @@ jobs:
   summarize:
     name: Summarize what GitHub did
     needs:
+      - preflight
       - probe-second
+    # After a failed upload too: the table says which upload failed and what the others did, instead of nothing (#376).
+    if: ${{ !cancelled() && needs.preflight.result == 'success' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
