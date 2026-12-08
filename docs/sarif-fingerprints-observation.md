@@ -121,15 +121,17 @@ The default SARIF report, and the goldens `sarif_default`, `sarif_shapes` and `m
 
 ### The rank and a sibling
 
-Decided on #368 (2026-12-07): the rank stays ordered by the version 1 fingerprint, and the flag stays opt-in with that cost
-written down. Within one identity (one rule, one focus, one subject), a sibling whose message ranks first takes `:1` from the
+Decided on #368 (2026-12-07), for the opt-in only: the rank stays ordered by the version 1 fingerprint, and the flag stays
+opt-in with that cost written down. The decision for a default is not taken here: it waits for the hosted reading of
+`handoff-*` and `handback-*`, which measures the cost this section only names. Within one identity (one rule, one focus, one subject), a sibling whose message ranks first takes `:1` from the
 finding that had it alone (`test_a_sibling_that_ranks_first_takes_over_the_hash_the_other_result_had_alone`). If code
 scanning keeps alerts by this value, the alert that kept its number then names the other finding.
 
 Why the rank is kept:
 
-* **It only reaches findings that share an identity.** A finding whose identity is its own always ranks 1, whatever comes
-  or goes beside it (`test_a_sibling_that_comes_leaves_the_hash_of_an_unrelated_result_alone`). A shared identity means a
+* **It only reaches findings that share an identity.** A finding whose sixteen-digit prefix is its own always ranks 1,
+  whatever comes or goes beside it (two distinct full identities that share a prefix share a bucket too; the odds are low,
+  and the observation records rule and message, so it cannot tell that case from a shared identity) (`test_a_sibling_that_comes_leaves_the_hash_of_an_unrelated_result_alone`). A shared identity means a
   rule's subject is incomplete; the only real source found so far is SHACL001 on a SPARQL constraint without `?value`
   (#375); a fuller subject there would give each finding an identity of its own, and no value to hand over.
 * **Each alternative is worse.** Ordering by the line comes back to what the key exists to avoid: a moved line or a
@@ -141,6 +143,7 @@ Why the rank is kept:
 
 What would reopen it: a hosted run that shows reassignments outside a shared identity, or a rule that is found to produce
 shared identities on ordinary ontologies. Either changes condition 4 of "Promotion to the default" from a note into a fix.
+Accepting the same cost for every user of a default is a separate decision, taken after that reading.
 
 **Observing it** needs a release that carries the key: the Action under test installs the ontolint release `pyproject.toml`
 names from PyPI, so run `observe-sarif-fingerprints.yml` (from a new branch, see "Observe") on a commit whose `pyproject.toml`
@@ -159,9 +162,9 @@ upgrade note that says what adoption was observed to cost, the Action input defa
    report, and no analysis warning;
 2. `fp` (re-serialized), `move-fp` and `sibling-fp`: kept = the alerts, another finding = 0, new = 0;
 3. `pair`: two alerts; `line-fp`: as many alerts as results;
-4. `handoff-fp` and `handback-fp`: read, and what they cost (alerts that kept a number and now name another finding, or
-   re-opened) stated in the upgrade note; #368 accepted that reassignment for the opt-in, and the default carries it too
-   unless this reading shows it more often than within one identity;
+4. `handoff-fp` and `handback-fp`: read, with the number of alerts that kept a number and now name another finding, or
+   were re-opened, and which rules produced them; the maintainer then decides, on that reading, whether a default may carry
+   the cost (#368 accepted it for the opt-in only), and the upgrade note states it;
 5. `adopt`: observed, and the README and the upgrade note say what it cost;
 6. the results without a region: whether each became an alert, and where, observed on the clean branch and documented.
 
