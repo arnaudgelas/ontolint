@@ -218,7 +218,9 @@ def unique_identities(report: FileReport) -> list[tuple[Finding, str, bool]]:
     return [(f, i, counts[i] == 1) for f, i in pairs]
 
 
-def occurrence_indexes(report: FileReport, ids: Sequence[str] | None = None) -> list[int]:
+def occurrence_indexes(
+    report: FileReport, ids: Sequence[str] | None = None, fingerprints: Mapping[int, str] | None = None
+) -> list[int]:
     """For each finding of ``report``, its 1-based rank among the findings of the file that share its identity.
 
     The rank follows the path-free version 1 :func:`fingerprint` (the message), never the line or the place in the
@@ -228,16 +230,21 @@ def occurrence_indexes(report: FileReport, ids: Sequence[str] | None = None) -> 
 
     ``ids`` are the findings' :func:`identity` values when the caller has them already (#374).  Only the findings of a
     shared prefix are sorted, and only they have their version 1 fingerprint computed: a unique prefix ranks 1.
+    ``fingerprints`` maps a finding's position to its version 1 fingerprint when the caller has it already, so the
+    sort does not hash that message a second time.
     """
     findings = report.findings
     ids = [identity(f) for f in findings] if ids is None else ids
+    if len(ids) != len(findings):
+        raise ValueError(f"{len(ids)} identities for {len(findings)} findings")
+    known = fingerprints or {}
     by_prefix: dict[str, list[int]] = {}
     for i, ident in enumerate(ids):
         by_prefix.setdefault(ident[:LINE_HASH_DIGITS], []).append(i)
     ranks = [1] * len(ids)
     for members in by_prefix.values():
         if len(members) > 1:  # in report order, and the sort is stable: equal keys keep it
-            members.sort(key=lambda i: (ids[i], fingerprint(findings[i])))
+            members.sort(key=lambda i: (ids[i], known[i] if i in known else fingerprint(findings[i])))
             for rank, i in enumerate(members, 1):
                 ranks[i] = rank
     return ranks
@@ -259,15 +266,19 @@ def sarif_fingerprints(report: FileReport) -> list[dict[str, str]]:
     version 1 :func:`fingerprint` under :data:`FINGERPRINT_KEY`.  Both stay as documented in 0.17.0; code scanning
     was observed to ignore them.
 
-    Each identity is computed once, for both the rank and the version 1 decision (#374).
+    Each identity is computed once, for both the rank and the version 1 decision, and the message of a shared identity
+    is hashed once, for the sort and for the key (#374).
     """
     ids = [identity(f) for f in report.findings]
     counts = Counter(ids)
-    ranks = occurrence_indexes(report, ids)
+    shared = {
+        i: fingerprint(f) for i, (f, ident) in enumerate(zip(report.findings, ids, strict=True)) if counts[ident] > 1
+    }
+    ranks = occurrence_indexes(report, ids, shared)
     return [
         {LINE_HASH_KEY: f"{ident[:LINE_HASH_DIGITS]}:{rank}", IDENTITY_KEY: ident}
-        | ({} if counts[ident] == 1 else {FINGERPRINT_KEY: fingerprint(f)})
-        for f, ident, rank in zip(report.findings, ids, ranks, strict=True)
+        | ({FINGERPRINT_KEY: shared[i]} if i in shared else {})
+        for i, (ident, rank) in enumerate(zip(ids, ranks, strict=True))
     ]
 
 

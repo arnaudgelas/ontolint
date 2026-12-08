@@ -327,7 +327,14 @@ def test_a_shared_identity_hashes_the_message_of_its_findings_only(monkeypatch: 
 
     sarif_fingerprints(FileReport("a.ttl", "file:///a.ttl", (shared[0], alone, shared[1])))
 
-    assert set(fingerprints) == {"First.", "Second."}
+    assert fingerprints == Counter({"First.": 1, "Second.": 1}), "each shared message is hashed once, for sort and key"
+
+
+def test_identities_that_do_not_match_the_findings_are_refused() -> None:
+    report = FileReport("a.ttl", "file:///a.ttl", (_finding(), _finding("Other.")))
+
+    with pytest.raises(ValueError, match="1 identities for 2 findings"):
+        occurrence_indexes(report, [identity(report.findings[0])])
 
 
 def _ranks_by_one_sort(findings: list[Finding], ids: list[str], digits: int) -> list[int]:
