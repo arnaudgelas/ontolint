@@ -12,7 +12,7 @@ the script reports each suite's outcome and every failed test, the timing tests 
 It is a local check, not a scheduled one (decided on #362): run it after changing ``tests/timing_support.py``, a test
 that calls ``assert_linear`` or the size of one, and paste its table into the pull request.  Hosted runners share
 their cores with other jobs in ways a run cannot control, so a scheduled run would measure the runner as much as the
-tests.  It exits 1 when a suite fails.
+tests.  It exits 1 when a suite fails or leaves no usable report (a missing, malformed or empty one).
 """
 
 # ruff: noqa: S603, S607 -- runs the project's own pytest through uv.
@@ -44,6 +44,7 @@ class Outcome:
     tests: int = 0
     failed: list[str] = field(default_factory=list)
     skipped: int = 0
+    problem: str = ""  # why the suite's report cannot be trusted; empty when it can
 
 
 def timing_files(root: Path = ROOT) -> list[Path]:
@@ -56,11 +57,22 @@ def timing_files(root: Path = ROOT) -> list[Path]:
 
 
 def read_junit(path: Path) -> tuple[int, list[str], int]:
-    """The test count, the failed test ids (``file::name``) and the skipped count of a JUnit XML report."""
+    """The test count, the failed test ids (``file::name``) and the skipped count of a JUnit XML report.
+
+    Raises ``ValueError`` when the report is missing, malformed or holds no test: a suite that ran nothing proves nothing.
+    """
     if not path.is_file():
-        return 0, [], 0
-    root = ET.parse(path).getroot()  # noqa: S314 -- written by our own pytest a moment ago
+        msg = "no JUnit report was written"
+        raise ValueError(msg)
+    try:
+        root = ET.parse(path).getroot()  # noqa: S314 -- written by our own pytest a moment ago
+    except ET.ParseError as error:
+        msg = f"the JUnit report is malformed ({error})"
+        raise ValueError(msg) from error
     cases = list(root.iter("testcase"))
+    if not cases:
+        msg = "the JUnit report holds no test"
+        raise ValueError(msg)
     failed = [
         f"{c.get('classname', '').replace('.', '/')}.py::{c.get('name', '')}"
         for c in cases
@@ -112,8 +124,13 @@ def run_side_by_side(command: Command, suites: int, hogs: int, limit: float) -> 
             outcomes = []
             for proc, report in zip(running, reports, strict=True):
                 code = proc.wait()
-                tests, failed, skipped = read_junit(report)
-                outcomes.append(Outcome(code, time.monotonic() - started, tests, failed, skipped))
+                seconds = time.monotonic() - started
+                try:
+                    tests, failed, skipped = read_junit(report)
+                except ValueError as error:
+                    outcomes.append(Outcome(code, seconds, problem=str(error)))
+                else:
+                    outcomes.append(Outcome(code, seconds, tests, failed, skipped))
             return outcomes
     finally:
         for p in spinners:
@@ -127,7 +144,7 @@ def render(outcomes: Sequence[Outcome], hogs: int, timing: Sequence[Path], scope
         f"{len(outcomes)} suites ({scope}) side by side, each with `-n auto -W error`, beside {hogs} CPU-bound "
         f"process(es), on {os.cpu_count()} cores.",
         "",
-        "| Suite | Exit | Tests | Skipped | Failed | Failed timing tests | Wall time |",
+        "| Suite | Exit | Tests | Skipped | Failed | Failed tests in timing files | Wall time |",
         "| --- | --- | --- | --- | --- | --- | --- |",
     ]
     for n, o in enumerate(outcomes, 1):
@@ -136,8 +153,14 @@ def render(outcomes: Sequence[Outcome], hogs: int, timing: Sequence[Path], scope
             f"| {n} | {o.code} | {o.tests} | {o.skipped} | {len(o.failed)} | {len(timed)} | {o.seconds:.0f} s |"
         )
     failed = sorted({t for o in outcomes for t in o.failed}, key=lambda t: (not is_timing(t, timing), t))
-    lines += ["", "Failed tests, the timing tests first:" if failed else "No test failed."]
-    lines += [f"* `{t}`" for t in failed]
+    problems = [f"* Suite {n}: {o.problem}" for n, o in enumerate(outcomes, 1) if o.problem]
+    if problems:
+        lines += ["", "INCOMPLETE, this run proves nothing:", *problems]
+    elif not failed:
+        lines += ["", "No test failed."]
+    if failed:
+        lines += ["", "Failed tests, the timing tests first:"]
+        lines += [f"* `{t}`" for t in failed]
     return "\n".join(lines) + "\n"
 
 
@@ -149,11 +172,17 @@ def main(argv: Sequence[str] | None = None, command: Command | None = None) -> i
     parser.add_argument("--timing-only", action="store_true", help="only the files that call assert_linear")
     parser.add_argument("--limit", type=float, default=3600, help="seconds after which the hogs stop")
     args = parser.parse_args(argv)
+    if args.suites < 1:
+        parser.error("--suites must be at least 1")
+    if args.hogs < 0:
+        parser.error("--hogs must not be negative")
+    if args.limit <= 0:
+        parser.error("--limit must be positive")
     timing = timing_files()
     paths = [str(p.relative_to(ROOT)) for p in timing] if args.timing_only else []
     outcomes = run_side_by_side(command or pytest_command(paths), args.suites, args.hogs, args.limit)
     print(render(outcomes, args.hogs, timing, "the timing files" if args.timing_only else "the full suite"), end="")
-    return 1 if any(o.code != 0 for o in outcomes) else 0
+    return 1 if any(o.code != 0 or o.problem for o in outcomes) else 0
 
 
 if __name__ == "__main__":

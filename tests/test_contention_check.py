@@ -55,7 +55,22 @@ def test_a_junit_report_gives_the_count_the_failures_and_the_skips(tmp_path: Pat
         ["tests/test_redaction.py::test_the_scan_is_linear[scheme-run]", "tests/test_cli.py::test_help"],
         1,
     )
-    assert script.read_junit(tmp_path / "missing.xml") == (0, [], 0), "a suite that died before writing it"
+
+
+@pytest.mark.parametrize(
+    ("text", "why"),
+    [
+        (None, "no JUnit report"),
+        ("<testsuites", "malformed"),
+        ('<testsuites><testsuite name="pytest" tests="0"/></testsuites>', "no test"),
+    ],
+)
+def test_a_missing_malformed_or_empty_report_is_refused(tmp_path: Path, text: str | None, why: str) -> None:
+    report = tmp_path / "r.xml"
+    if text is not None:
+        report.write_text(text, encoding="utf-8")
+    with pytest.raises(ValueError, match=why):
+        script.read_junit(report)
 
 
 def test_the_table_lists_the_failed_timing_tests_first() -> None:
@@ -67,6 +82,7 @@ def test_the_table_lists_the_failed_timing_tests_first() -> None:
 
     text = script.render(outcomes, 4, timing, "the full suite")
 
+    assert "Failed tests in timing files" in text
     assert "| 1 | 1 | 10 | 1 | 2 | 1 | 120 s |" in text
     assert "| 2 | 0 | 10 | 1 | 0 | 0 | 118 s |" in text
     assert text.index("test_redaction.py::test_x") < text.index("test_cli.py::test_help")
@@ -98,3 +114,16 @@ def test_the_default_command_runs_the_whole_suite_or_the_timing_files() -> None:
     assert whole[:3] == ["uv", "run", "pytest"] and "-W" in whole and "--junitxml=r.xml" in whole
     assert whole[-1] == "--junitxml=r.xml", "no path: the whole suite"
     assert script.pytest_command(["tests/test_syntax.py"])(Path("r.xml"))[-1] == "tests/test_syntax.py"
+
+
+def test_a_suite_that_exits_zero_without_a_report_fails_the_check(capsys: pytest.CaptureFixture[str]) -> None:
+    quiet = lambda _junit: [sys.executable, "-c", "pass"]  # noqa: E731 -- exits 0 and writes nothing
+    assert script.main(["--suites", "1", "--hogs", "0", "--limit", "5"], quiet) == 1
+    out = capsys.readouterr().out
+    assert "INCOMPLETE" in out and "no JUnit report" in out and "No test failed." not in out
+
+
+def test_the_counts_must_make_sense() -> None:
+    for bad in (["--suites", "0"], ["--hogs", "-1"], ["--limit", "0"]):
+        with pytest.raises(SystemExit):
+            script.main(bad, _fake_suite(JUNIT, 0))
