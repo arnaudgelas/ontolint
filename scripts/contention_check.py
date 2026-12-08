@@ -20,8 +20,9 @@ tests.  It exits 1 when a suite fails or leaves no usable report (a missing, mal
 from __future__ import annotations
 
 import argparse
-import multiprocessing
+import contextlib
 import os
+import signal
 import subprocess
 import sys
 import tempfile
@@ -59,7 +60,8 @@ def timing_files(root: Path = ROOT) -> list[Path]:
 def read_junit(path: Path) -> tuple[int, list[str], int]:
     """The test count, the failed test ids (``file::name``) and the skipped count of a JUnit XML report.
 
-    Raises ``ValueError`` when the report is missing, malformed or holds no test: a suite that ran nothing proves nothing.
+    Raises ``ValueError`` when the report is missing, malformed or holds no test:
+    a suite that ran nothing proves nothing.
     """
     if not path.is_file():
         msg = "no JUnit report was written"
@@ -87,12 +89,7 @@ def is_timing(test: str, timing: Sequence[Path]) -> bool:
     return any(test.startswith(f"tests/{p.name}::") or f"/{p.name}::" in test for p in timing)
 
 
-def spin(stop_at: float) -> None:
-    """Keep one core busy until ``stop_at`` (``time.monotonic``)."""
-    total = 0
-    while time.monotonic() < stop_at:
-        for i in range(10_000):
-            total += i * i
+SPIN = "while True:\n    sum(i * i for i in range(10_000))"
 
 
 Command = Callable[[Path], list[str]]
@@ -107,35 +104,85 @@ def pytest_command(paths: Sequence[str]) -> Command:
     return command
 
 
-def run_side_by_side(command: Command, suites: int, hogs: int, limit: float) -> list[Outcome]:
-    """Start ``suites`` copies of ``command`` and ``hogs`` spinning processes, and wait for the suites."""
-    stop_at = time.monotonic() + limit
-    spinners = [multiprocessing.Process(target=spin, args=(stop_at,), daemon=True) for _ in range(hogs)]
-    for p in spinners:
-        p.start()
+def _kill(proc: subprocess.Popen[bytes]) -> None:
+    """Stop a suite and every process it started (pytest-xdist workers), then reap it."""
+    if proc.poll() is None:
+        with contextlib.suppress(ProcessLookupError, PermissionError):
+            os.killpg(proc.pid, signal.SIGKILL)
+    proc.wait()
+
+
+def _tail(path: Path, lines: int = 5) -> str:
+    """The last lines of a suite's output, to say why it left no report."""
     try:
+        text = path.read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        return ""
+    return " / ".join(text.strip().splitlines()[-lines:])
+
+
+def _wait(running: Sequence[subprocess.Popen[bytes]], started: float, limit: float) -> dict[int, tuple[int, float]]:
+    """Each suite's exit code and the time it exited, by index; a suite still running at ``limit`` is left out."""
+    codes: dict[int, tuple[int, float]] = {}
+    while len(codes) < len(running) and time.monotonic() - started <= limit:
+        for n, proc in enumerate(running):
+            if n not in codes and (code := proc.poll()) is not None:
+                codes[n] = (code, time.monotonic() - started)
+        time.sleep(0.2)
+    return codes
+
+
+def _outcome(done: tuple[int, float] | None, report: Path, log: Path, abandoned: str, started: float) -> Outcome:
+    """One suite's outcome from its exit (``None``: it never exited) and its JUnit report."""
+    code, seconds = done or (-1, time.monotonic() - started)
+    problem = "" if done else abandoned
+    try:
+        tests, failed, skipped = read_junit(report)
+    except ValueError as error:
+        detail = _tail(log)
+        return Outcome(code, seconds, problem=problem or f"{error}" + (f"; output ended: {detail}" if detail else ""))
+    return Outcome(code, seconds, tests, failed, skipped, problem)
+
+
+def run_side_by_side(command: Command, suites: int, hogs: int, limit: float) -> list[Outcome]:
+    """Start ``suites`` copies of ``command`` and ``hogs`` spinning processes, and wait for every suite.
+
+    The hogs spin until the last suite is done (or ``limit`` seconds passed, which abandons the run), so they overlap
+    every suite for its whole life; a hog that died early is reported.  Each suite's wall time is taken when that
+    suite exits.  The suites run in their own process groups, so a failure or an interrupt stops them all.
+    """
+    spinners: list[subprocess.Popen[bytes]] = []
+    running: list[subprocess.Popen[bytes]] = []
+    try:
+        spinners.extend(subprocess.Popen([sys.executable, "-c", SPIN], start_new_session=True) for _ in range(hogs))
         with tempfile.TemporaryDirectory() as scratch:
             reports = [Path(scratch) / f"suite-{n}.xml" for n in range(suites)]
+            logs = [Path(scratch) / f"suite-{n}.log" for n in range(suites)]
             started = time.monotonic()
-            running = [
-                subprocess.Popen(command(r), cwd=ROOT, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-                for r in reports
+            for report, log in zip(reports, logs, strict=True):
+                with log.open("wb") as out:
+                    running.append(
+                        subprocess.Popen(
+                            command(report), cwd=ROOT, stdout=out, stderr=subprocess.STDOUT, start_new_session=True
+                        )
+                    )
+            codes = _wait(running, started, limit)
+            hogs_alive = sum(p.poll() is None for p in spinners)
+            for proc in running:
+                _kill(proc)
+            outcomes = [
+                _outcome(codes.get(n), reports[n], logs[n], f"abandoned after the {limit:.0f} s limit", started)
+                for n in range(suites)
             ]
-            outcomes = []
-            for proc, report in zip(running, reports, strict=True):
-                code = proc.wait()
-                seconds = time.monotonic() - started
-                try:
-                    tests, failed, skipped = read_junit(report)
-                except ValueError as error:
-                    outcomes.append(Outcome(code, seconds, problem=str(error)))
-                else:
-                    outcomes.append(Outcome(code, seconds, tests, failed, skipped))
+            if hogs_alive < hogs:
+                for o in outcomes:
+                    o.problem = o.problem or f"only {hogs_alive} of {hogs} CPU-bound process(es) lasted to the end"
             return outcomes
     finally:
+        for proc in running:
+            _kill(proc)
         for p in spinners:
-            p.terminate()
-            p.join()
+            _kill(p)
 
 
 def render(outcomes: Sequence[Outcome], hogs: int, timing: Sequence[Path], scope: str) -> str:
@@ -170,7 +217,7 @@ def main(argv: Sequence[str] | None = None, command: Command | None = None) -> i
     parser.add_argument("--suites", type=int, default=2)
     parser.add_argument("--hogs", type=int, default=max(1, (os.cpu_count() or 2) // 2))
     parser.add_argument("--timing-only", action="store_true", help="only the files that call assert_linear")
-    parser.add_argument("--limit", type=float, default=3600, help="seconds after which the hogs stop")
+    parser.add_argument("--limit", type=float, default=3600, help="seconds after which the run is abandoned")
     args = parser.parse_args(argv)
     if args.suites < 1:
         parser.error("--suites must be at least 1")
