@@ -249,7 +249,7 @@ def build_parser() -> argparse.ArgumentParser:
         metavar="FILE",
         help="Compare the run's measurements with the quality snapshot FILE, committed as the accepted values: "
         "JSON gains quality_comparison and the Markdown summary a section; findings and the exit code do not "
-        "change; one ONTOLOGY, and --format or --also-write json or markdown",
+        "change; one ONTOLOGY, and --format or --also-write json or markdown unless the policy has a delta budget",
     )
     ap.add_argument(
         "--write-dqv",
