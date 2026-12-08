@@ -145,7 +145,8 @@ def test_a_snapshot_holds_the_instances_of_every_open_alert_and_the_category_of_
 
     assert [a["number"] for a in taken["open"]] == [1, 2, 3, 4, 5], "all pages are read"
     assert all(
-        a["instances"] == [{"category": "ontolint-observe-a", "path": "obs/x.ttl", "start_line": 6, "message": "m"}]
+        a["instances"]
+        == [{"category": "ontolint-observe-a", "state": "", "path": "obs/x.ttl", "start_line": 6, "message": "m"}]
         for a in taken["open"]
     )
     assert taken["fixed"] == [{"number": 9, "category": "ontolint-observe-b"}]
@@ -642,3 +643,16 @@ def test_every_input_is_described_in_the_readme_of_the_directory() -> None:
         "sibling-second.ttl",
     ]
     assert all(f"`{p.name}`" in readme for p in INPUTS.glob("*.ttl"))
+
+
+def test_an_instance_that_is_fixed_in_a_category_does_not_put_its_alert_there() -> None:
+    """An alert open in category B whose instance in category A is fixed is in B only."""
+    alert = _alert(1, "R", "ontolint-observe-a", "ontolint-observe-b")
+    alert["instances"][0]["state"] = "fixed"
+    alert["instances"][1]["state"] = "open"
+    taken = _snap([alert])
+
+    assert script.in_category(taken, "a") == set()
+    assert script.in_category(taken, "b") == {1}
+    assert script.findings_in_category(taken, "a") == {}
+    assert script._instance({"category": "c", "state": "fixed"})["state"] == "fixed"
