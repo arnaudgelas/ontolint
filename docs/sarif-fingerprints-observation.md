@@ -103,9 +103,12 @@ The table reads, per experiment:
   the difference;
 * for an experiment that uploads twice, whether the alert behind each finding did what the two reports say it should
   (**as expected**, #377): the findings of both reports are compared by rule and message, a finding in both must keep its
-  alert number, one only in the first must no longer be open, one only in the second must be new. Each finding that did
+  alert number, one only in the first must no longer be open, one only in the second must be new (an alert fixed before the first upload and reopened is listed as *reopened*), and no
+  alert of the category may hold a finding that neither report has. *Removed* means no longer open anywhere on the ref: an
+  alert that left the category but is still open elsewhere is a miss. Each finding that did
   not is listed (all of them when there are five or fewer), with what its alert did. Two findings of one rule with one
-  message cannot be told apart this way: the row then reads *ambiguous* and is not counted. The inputs and what each is
+  message, or an alert holding two instances in the category, cannot be told apart this way: the row then reads
+  *ambiguous* and is not counted. The inputs and what each is
   expected to retain, remove and add are pinned by `test_what_each_two_stage_input_is_expected_to_retain_remove_and_add`.
 
 ## Read it
@@ -195,13 +198,16 @@ upgrade note that says what adoption was observed to cost, the Action input defa
 
 1. every upload accepted whole: for each experiment and upload, the state is *complete* (the results kept by code scanning
    equal the results of the report, and its analysis has no error and no warning);
-2. `fp` (re-serialized), `move-fp` and `sibling-fp`: kept = the alerts, another finding = 0, new = 0, and, for `move-fp`
-   and `sibling-fp`, as expected = yes (`fp` uploads the kitchen sink twice with every line moved);
-3. `pair`: two alerts; `line-fp`: as many alerts as results;
+2. `fp` (re-serialized), `move-fp` and `sibling-fp`: kept = the alerts, another finding = 0, new = 0, and as expected =
+   yes (`fp` uploads the kitchen sink twice with every line moved). A row that reads *ambiguous*, *not read* or *missing*
+   fails the condition: it is evidence of nothing;
+3. `pair`: as many alerts in the category as results (the run of 2026-11-28 had 15 results in two files, so 15 alerts),
+   which keeps the identical findings of the two files apart; `line-fp`: as many alerts as results;
 4. `handoff-fp` and `handback-fp`: read, with the number of alerts that kept a number and now name another finding, or
    were re-opened, and which rules produced them; the maintainer then decides, on that reading, whether a default may carry
    the cost (#368 accepted it for the opt-in only), and the upgrade note states it;
-5. `adopt`: observed, and the README and the upgrade note say what it cost;
+5. `adopt`: observed with as expected = yes and another finding = 0, or, when it reads otherwise, the README and the
+   upgrade note say what adoption cost;
 6. the results without a region: whether each became an alert, and where, observed on the clean branch and documented.
 
 A run that fails any of them leaves the flag opt-in; the choice itself is the maintainer's (#191).

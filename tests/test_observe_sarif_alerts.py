@@ -637,6 +637,53 @@ def test_an_added_finding_that_takes_a_number_another_finding_held_is_named(tmp_
     assert '* `handoff-fp` added SHACL001 "TODO b": took #1, which held TODO m (not as expected)' in text
 
 
+def test_an_alert_that_holds_a_finding_no_report_has_is_not_as_expected(tmp_path: Path) -> None:
+    """A retained finding that kept its number still fails the row when a further alert appears in the category."""
+    rows = _two_stage(tmp_path, "sibling-fp", ([M], [M]), ({1: M}, {1: M, 99: B}))
+
+    assert rows["`sibling-fp`"][-1] == "no (1 of 2)"
+    assert "unexpected in the second upload: #99 holds SHACL001 TODO b (not as expected)" in script.summarize(
+        tmp_path, ["sibling-fp"]
+    )
+
+
+def test_two_instances_of_one_alert_in_the_category_make_the_row_ambiguous(tmp_path: Path) -> None:
+    """The last instance used to win, so a hidden second instance read as `yes`."""
+    cat = "ontolint-observe-sibling-fp"
+    _two_stage(tmp_path, "sibling-fp", ([M], [M]), ({1: M}, {1: M}))
+    twice = _alert(1, M[0], cat, cat, message=M[1])
+    _write(tmp_path, "sibling-fp-2.json", _bound(_snap([twice]), "sibling-fp", 1))
+
+    rows = _rows(script.summarize(tmp_path, ["sibling-fp"]))
+
+    assert rows["`sibling-fp`"][-1] == "ambiguous"
+
+
+def test_a_removed_finding_whose_alert_is_open_elsewhere_on_the_ref_is_not_fixed(tmp_path: Path) -> None:
+    cat = "ontolint-observe-handback-fp"
+    _two_stage(tmp_path, "handback-fp", ([B, M], [M]), ({1: B, 2: M}, {2: M}))
+    after = _snap([_alert(2, M[0], cat, message=M[1]), _alert(1, B[0], "ontolint-observe-other", message=B[1])])
+    _write(tmp_path, "handback-fp-2.json", _bound(after, "handback-fp", 1))
+
+    text = script.summarize(tmp_path, ["handback-fp"])
+
+    assert "#1 left the category and is still open on the ref (not as expected)" in text
+
+
+def test_an_added_finding_on_a_number_that_was_fixed_before_is_a_reopening_not_a_new_alert(tmp_path: Path) -> None:
+    cat = "ontolint-observe-handoff-fp"
+    _two_stage(tmp_path, "handoff-fp", ([M], [B, M]), ({1: M}, {1: M, 2: B}))
+    first = _bound(_snap([_alert(1, M[0], cat, message=M[1])], fixed=[{"number": 2, "category": cat}]), "handoff-fp", 1)
+    _write(tmp_path, "handoff-fp-1.json", first)
+
+    rows = _rows(script.summarize(tmp_path, ["handoff-fp"]))
+
+    assert rows["`handoff-fp`"][-1] == "yes"
+    assert 'added SHACL001 "TODO b": reopened #2 (fixed before the first upload)' in script.summarize(
+        tmp_path, ["handoff-fp"]
+    )
+
+
 def test_a_result_without_a_region_is_one_whose_locations_hold_no_region() -> None:
     results = _sarif(True, False, False)["runs"][0]["results"] + [{"ruleId": "R"}]
 

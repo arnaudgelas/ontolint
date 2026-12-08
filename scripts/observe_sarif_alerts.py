@@ -475,36 +475,84 @@ def _inverse(alerts: Mapping[int, Key]) -> dict[Key, int] | None:
     return {finding: number for number, finding in alerts.items()}
 
 
-def _retained(old: int | None, new: int | None, after: Mapping[int, Key]) -> tuple[bool, str]:
+class _Stages:
+    """What the two snapshots of a two-stage experiment say about its alerts, built once (#377)."""
+
+    def __init__(self, name: str, snaps: tuple[Mapping[str, Any], Mapping[str, Any]]) -> None:
+        one, two = snaps
+        self.before, self.after = findings_in_category(one, name), findings_in_category(two, name)
+        self.old, self.new = _inverse(self.before), _inverse(self.after)
+        self.open_on_ref = {a["number"] for a in two["open"]}
+        self.fixed_before = {a["number"] for a in one.get("fixed", [])}
+        # An alert with two instances in the category holds two results under one number: not told apart either.
+        per_alert = [*_per_alert(one, name).values(), *_per_alert(two, name).values()]
+        self.crowded = any(len(found) > 1 for found in per_alert)
+
+
+def _per_alert(snap: Mapping[str, Any], name: str) -> dict[int, list[Key]]:
+    """Every instance in the category of ``name`` of each open alert (``findings_in_category`` keeps one per alert)."""
+    wanted = category(name)
+    return {
+        a["number"]: found
+        for a in snap["open"]
+        if (found := [(a.get("rule", ""), i.get("message", "")) for i in a["instances"] if _open_in(i, wanted)])
+    }
+
+
+def _now(number: int, stages: _Stages) -> str:
+    if number in stages.after:
+        return f"#{number} still open, now {_short(stages.after[number][1], 50)}"
+    if number in stages.open_on_ref:
+        return f"#{number} left the category and is still open on the ref"
+    return f"#{number} no longer open"
+
+
+def _retained(old: int | None, new: int | None, stages: _Stages) -> tuple[bool, str]:
     if old is None or new is None:
         return False, f"alert #{old or '-'} after the first upload, #{new or '-'} after the second"
-    return old == new, f"kept #{old}" if old == new else f"was #{old}, now #{new} ({_now(old, after)})"
+    return old == new, f"kept #{old}" if old == new else f"was #{old}, now #{new} ({_now(old, stages)})"
 
 
-def _removed(old: int | None, after: Mapping[int, Key]) -> tuple[bool, str]:
-    return (False, "had no alert") if old is None else (old not in after, _now(old, after))
+def _removed(old: int | None, stages: _Stages) -> tuple[bool, str]:
+    if old is None:
+        return False, "had no alert"
+    return old not in stages.open_on_ref, _now(old, stages)
 
 
-def _added(new: int | None, before: Mapping[int, Key]) -> tuple[bool, str]:
+def _added(new: int | None, stages: _Stages) -> tuple[bool, str]:
     if new is None:
         return False, "has no alert"
-    if new in before:
-        return False, f"took #{new}, which held {_short(before[new][1], 50)}"
+    if new in stages.before:
+        return False, f"took #{new}, which held {_short(stages.before[new][1], 50)}"
+    if new in stages.fixed_before:
+        return True, f"reopened #{new} (fixed before the first upload)"
     return True, f"new #{new}"
 
 
-def _check(kind: str, finding: Key, before: Mapping[int, Key], after: Mapping[int, Key]) -> tuple[bool, str]:
+def _check(kind: str, finding: Key, stages: _Stages) -> tuple[bool, str]:
     """Whether the alert behind ``finding`` did what its ``kind`` expects, and what it did."""
-    old, new = (_inverse(before) or {}).get(finding), (_inverse(after) or {}).get(finding)
+    old, new = (stages.old or {}).get(finding), (stages.new or {}).get(finding)
     if kind == "retained":
-        return _retained(old, new, after)
-    return _removed(old, after) if kind == "removed" else _added(new, before)
+        return _retained(old, new, stages)
+    return _removed(old, stages) if kind == "removed" else _added(new, stages)
 
 
-def _now(number: int, after: Mapping[int, Key]) -> str:
-    if number not in after:
-        return f"#{number} no longer open"
-    return f"#{number} still open, now {_short(after[number][1], 50)}"
+def _unexpected(stages: _Stages, reports: Sequence[Sequence[Mapping[str, Any]]]) -> list[tuple[str, str]]:
+    """The alerts of the category that hold a finding no report has: ``(what, how it reads)``."""
+    found = []
+    for stage, held, report in zip(("first", "second"), (stages.before, stages.after), reports, strict=True):
+        wanted = set(_keys(report))
+        found += [
+            (f"unexpected in the {stage} upload", f"#{n} holds {rule} {_short(message, 50)}")
+            for n, (rule, message) in sorted(held.items())
+            if (rule, message) not in wanted
+        ]
+    return found
+
+
+def _line(name: str, kind: str, finding: Key, ok: bool, what: str) -> str:
+    subject = f' {finding[0]} "{_short(finding[1], 60)}"' if finding[0] else ""
+    return f"* `{name}` {kind}{subject}: {what}{'' if ok else ' (not as expected)'}"
 
 
 def _against_expected(
@@ -512,18 +560,14 @@ def _against_expected(
 ) -> tuple[str, list[str]]:
     """The *As expected* cell of a two-stage experiment whose uploads are complete, and the lines that explain it."""
     expect = expected(*reports)
-    before, after = (findings_in_category(snap, name) for snap in snaps)
-    if expect is None or _inverse(before) is None or _inverse(after) is None:
+    stages = _Stages(name, snaps)
+    if expect is None or stages.old is None or stages.new is None or stages.crowded:
         return "ambiguous", [f"* `{name}`: two findings with one rule and one message; not compared"]
-    checks = [
-        (kind, finding, *_check(kind, finding, before, after)) for kind, found in expect.items() for finding in found
-    ]
+    checks = [(kind, finding, *_check(kind, finding, stages)) for kind, found in expect.items() for finding in found]
+    checks += [(what, ("", ""), False, how) for what, how in _unexpected(stages, reports)]
     misses = [c for c in checks if not c[2]]
     shown = checks if len(checks) <= SHOWN_CHECKS else misses
-    lines = [
-        f'* `{name}` {kind} {finding[0]} "{_short(finding[1], 60)}": {what}{"" if ok else " (not as expected)"}'
-        for kind, finding, ok, what in shown
-    ]
+    lines = [_line(name, *check) for check in shown]
     return ("yes" if not misses else f"no ({len(misses)} of {len(checks)})"), lines
 
 
