@@ -55,10 +55,13 @@ Each run gets one verdict: *finished* (pytest-gremlins exited 0 or 1 and wrote `
 supervisor* (exit 124, with the innermost frame of each dumped stack), *cancelled, the supervisor ended the command*,
 *hung before the supervisor* (cut with the log ending on `Progress N/N`, the runs of #357), *cancelled*, *no evidence*
 or *failed*. It also checks, per run, what #365 item 1 asks: the artifact was uploaded, `mutation.log` ends with the
-step's exit status (`mutation command exit status: N`, written by the step since #365), the policy step judged that
+step's scope and exit status (`mutation scope: full` or the narrowed paths, then `mutation command exit status: N`,
+written by the step since #365, after a blank line so a command that ends without a newline does not swallow them), the policy step judged that
 status (124 fails it in every mode, as decided on #365: a hang is a run without a verdict, and a red advisory job is
-the signal that is read), and the runner ended no orphan of the command. The last line counts the consecutive
-*finished* runs from the newest: #357 closes at ten, or when the cause is named and fixed.
+the signal that is read), and the runner ended no orphan of the command (a job log that could not be fetched confirms nothing). The last line counts the
+consecutive *finished* **full** runs, every check passing, from the newest, each run once: a narrowed run, a run
+without a recorded scope (before #365) or a run that could not be read does not count and ends the count. Discovery
+reads the runs of `--branch` (default `main`); #357 closes at ten, or when the cause is named and fixed.
 
 What the maintainer runs (the token of an automated session cannot dispatch):
 
