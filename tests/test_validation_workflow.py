@@ -124,4 +124,5 @@ def test_a_cancelled_step_passes_the_signal_to_the_supervisor_and_records_its_st
     assert _gone(worker)
     log = (tmp_path / "mutation.log").read_text(encoding="utf-8")
     assert "the supervisor got SIGTERM" in log
-    assert log.endswith(f"mutation command exit status: {128 + signal.SIGTERM}\n"), "the artifact holds the status"
+    assert log.endswith(f"\nmutation scope: full\nmutation command exit status: {128 + signal.SIGTERM}\n")
+    assert "\n\nmutation scope:" in log, "a record boundary, whatever the command's last line ended with"
