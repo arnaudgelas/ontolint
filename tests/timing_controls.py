@@ -51,13 +51,13 @@ def quadratic(size: Size, min_size: int = 0) -> Callable[..., None]:
 
 
 def held() -> Callable[..., None]:
-    """A rescan of everything a stream holds on every write: per write, a cost linear in what is held."""
-    holding: dict[int, int] = {}
-    factor = float(os.environ.get("HELD_FACTOR", "9e-5"))
+    """A rescan of everything a stream holds on every write: per write, a cost linear in the text held behind an open
+    authority.  The count lives on the stream itself, so it ends with the stream and no other one inherits it."""
+    factor = float(os.environ.get("HELD_FACTOR", "4e-4"))
 
-    def cost(stream: object, text: str) -> None:
-        holding[id(stream)] = holding.get(id(stream), 0) + len(text)
-        burn(int(holding[id(stream)] * factor))
+    def cost(stream: Any, text: str) -> None:  # noqa: ANN401 -- the stream under test
+        stream._held_chars = (stream._held_chars if stream._open else 0) + len(text)  # noqa: SLF001
+        burn(int(stream._held_chars * factor))  # noqa: SLF001
 
     return cost
 
