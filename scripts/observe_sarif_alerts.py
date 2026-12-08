@@ -41,11 +41,14 @@ TOOL = "ontolint"
 Gh = Callable[[Sequence[str]], str]
 Alert = dict[str, Any]
 COMPLETE = "complete"
-STATES = ("missing", "unbound", "not uploaded", "rejected", "no analysis found", "truncated", COMPLETE)
+STATES = ("missing", "unbound", "not uploaded", "rejected", "no analysis found", "truncated", "mismatch", COMPLETE)
 """What a stage's upload came to, worst first.  *missing*: no snapshot was kept (the job did not get that far);
 *unbound*: the snapshot names no upload (taken without ``--sarif-id``); *not uploaded*: the upload step did not run;
 *rejected*: the step failed, or the analysis has an ``error``; *no analysis found*: no analysis of the ref carries the
-upload's ``sarif_id``; *truncated*: code scanning kept fewer results than the report holds, or warned; *complete*."""
+upload's ``sarif_id``; *truncated*: code scanning kept fewer results than the report holds, or warned;
+*mismatch*: it kept more than the report holds (another file); *complete*: exactly the report's results."""
+ONCE = frozenset({"plain", "pair", "line-plain", "line-fp"})
+"""The experiments that upload once; every other one uploads twice, whatever files an early failure left behind."""
 
 
 def category(name: str) -> str:
@@ -208,18 +211,23 @@ def _analysis_state(analysis: Mapping[str, Any] | None, results: int) -> str:
     if analysis.get("error"):
         return "rejected"
     count = analysis.get("results_count")
-    truncated = not isinstance(count, int) or count < results or bool(analysis.get("warning"))
-    return "truncated" if truncated else COMPLETE
+    if not isinstance(count, int) or count < results or analysis.get("warning"):
+        return "truncated"
+    return "mismatch" if count > results else COMPLETE
 
 
 def upload_state(snap: Mapping[str, Any] | None, results: int | None) -> str:
     """What the upload ``snap`` follows came to (:data:`STATES`), for a report of ``results`` results."""
-    if snap is None or results is None:
+    if snap is None:
         return "missing"
     upload = snap.get("upload")
     if upload is None:
-        return "unbound"
-    return _step_state(upload) or _analysis_state(accepted(snap), results)
+        return "missing" if results is None else "unbound"
+    # The step's own verdict stands without the report: a rejected upload is not "missing" because its file was lost.
+    state = _step_state(upload)
+    if state is not None:
+        return state
+    return "missing" if results is None else _analysis_state(accepted(snap), results)
 
 
 def of_the_experiment(snap: Mapping[str, Any]) -> dict[int, list[str]]:
@@ -255,6 +263,13 @@ def _pair(first: object, second: object) -> str:
     if second is not None:
         return f"{'' if first is None else first} / {second}"
     return "" if first is None else str(first)
+
+
+def _snapshot_file(directory: Path, name: str) -> Path:
+    """A snapshot is at the root of the directory, or under ``snapshots/``: an artifact that holds a report and a
+    snapshot keeps the common ancestor of both, so ``download-artifact`` puts the snapshot there (#376)."""
+    flat = directory / name
+    return flat if flat.is_file() or not (directory / "snapshots" / name).is_file() else directory / "snapshots" / name
 
 
 def _load(path: Path) -> Any:
@@ -301,7 +316,7 @@ def summarize(directory: Path, names: Sequence[str]) -> str:
     A file that is not there (an upload failed and the jobs after it did not run) gives its experiment a row that says
     so, never a failure of the whole table (#376).
     """
-    before = _load(directory / "before.json")
+    before = _load(_snapshot_file(directory, "before.json"))
     lines = [
         "## What code scanning did with the alerts",
         "",
@@ -329,9 +344,9 @@ def summarize(directory: Path, names: Sequence[str]) -> str:
     for name in names:
         first_sarif = _results(directory / f"{name}-first.sarif")
         second_path = directory / f"{name}-second.sarif"
-        one = _load(directory / f"{name}-1.json")
-        two = _load(directory / f"{name}-2.json")
-        twice = second_path.is_file() or two is not None
+        one = _load(_snapshot_file(directory, f"{name}-1.json"))
+        two = _load(_snapshot_file(directory, f"{name}-2.json"))
+        twice = name not in ONCE or second_path.is_file() or two is not None
         second_sarif = _results(second_path) if twice else None
         states = [upload_state(one, None if first_sarif is None else len(first_sarif))]
         if twice:

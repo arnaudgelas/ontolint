@@ -72,8 +72,10 @@ reports and the snapshots kept as an artifact for 30 days:
 The table reads, per experiment:
 
 * what each **upload** came to, one state each (#376): *complete*, *truncated* (code scanning kept fewer results than the
-  report holds, or warned), *no analysis found*, *rejected* (the upload step failed, or the analysis has an `error`), *not
-  uploaded* (the step did not run), *unbound* or *missing* (no snapshot of that upload was kept). An upload is read from
+  report holds, or warned), *mismatch* (it kept more: another file in that upload), *no analysis found*, *rejected* (the upload step failed, or the analysis has an `error`), *not
+  uploaded* (the step did not run), *unbound* or *missing* (no snapshot of that upload, or no report, was kept; a failed
+  step is *rejected* even without its report). An experiment that uploads twice always shows both stages, the second one
+  *missing* when its job did not run. An upload is read from
   its own analysis, the one whose `sarif_id` is the id the upload step returned, never from the latest analysis of its
   category, which can be an earlier run's or a cleanup upload's. Only a *complete* upload is counted in the alert columns;
   the others read *not read*;
