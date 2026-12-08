@@ -1381,12 +1381,14 @@ moves from `proposed` merely because it has an attractive title.
   built before: offline resolution, per-module provenance, closure semantics and SHACL with the ontology as background.
   What the epic left, each closed on its own:
   - *Validation on a public corpus:* EMMO and the automatce edit file are pinned and their closure runs recorded with
-    CCO's (#327, PR #334); every finding class of those runs is classified, and the one rule defect they showed (a
-    closure root that only borrows annotation properties decided what the run owns) is fixed (#328, PR #335). The three
-    choices that review named are decision gates of their own: #339 (OWL005/OWL006 and an inherited domain or range),
+    CCO's (#327, PR #334); every finding class of those runs is classified (`docs/validation/closure-review.md`), and
+    the one defect they showed is fixed (#328, PR #335). It was a closure ownership defect, not a rule defect: a root
+    that only borrowed annotation properties gave the closure a borrowed namespace, so 2,044 EMMO terms were not
+    linted; no rule's semantics changed. The three choices that review named are decision gates of their own: #339 (OWL005/OWL006 and an inherited domain or range),
     #340 (IRI004 beside the ontology IRI), #341 (LEX015 and `skos:hiddenLabel`).
-  - *Memory:* measured, and each module of a closure is now kept once, as a tuple of triples, not as a second graph
-    (#329, PR #333).
+  - *Memory:* measured (`docs/performance.md`), and the per-module RDFLib graph and its indexes are released: a
+    closure keeps its triples in the merged graph plus one tuple of triples per module for provenance, not a second
+    graph (#329, PR #333).
   - *The maintainers' false-positive review* is optional and blocks nothing: #330, in v0.20.0.
   - *A per-module header policy:* modules inherit the root's metadata; a project that wants each module to carry its
     own license or version lints the modules one by one. No issue until someone asks.
