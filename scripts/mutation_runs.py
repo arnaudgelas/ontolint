@@ -36,6 +36,8 @@ RUN_STEP = "Run mutation tests"
 POLICY_STEP = "Enforce mutation policy"
 UPLOAD_STEP = "Upload mutation reports"
 STATUS_LINE = re.compile(r"^mutation command exit status: (\d+)$", re.MULTILINE)
+SCOPE_LINE = re.compile(r"^mutation scope: (.+)$", re.MULTILINE)
+FULL_SCOPE = "full"
 PROGRESS = re.compile(r"Progress (\d+)/(\d+)")
 STACK_HEADER = re.compile(r"^--- stacks of process (\S+) ---$", re.MULTILINE)
 FRAME = re.compile(r'^\s*File "([^"]+)", line (\d+) in (\S+)', re.MULTILINE)
@@ -64,7 +66,7 @@ class Evidence:
 
     run: Mapping[str, Any]
     job: Mapping[str, Any] | None = None
-    job_log: str = ""
+    job_log: str | None = ""  # None: the log could not be fetched, which is not the same as a log without orphans
     mutation_log: str | None = None
     report: Mapping[str, Any] | None = None
 
@@ -80,6 +82,8 @@ class Reading:
     verdict: str
     status: int | None
     progress: str
+    scope: str = ""
+    branch: str = ""
     stacks: list[str] = field(default_factory=list)
     orphans: list[str] = field(default_factory=list)
     checks: dict[str, bool] = field(default_factory=dict)
@@ -96,15 +100,24 @@ def exit_status(log: str | None) -> int | None:
     return int(found[-1]) if found else None
 
 
+def scope(log: str | None) -> str:
+    """What the run measured, as the step wrote it since #365: ``full`` or the narrowed ``paths``; ``""`` before."""
+    found = SCOPE_LINE.findall(log or "")
+    return found[-1] if found else ""
+
+
 def last_progress(log: str | None) -> str:
     """The last ``Progress N/N`` of the log, ``""`` without one."""
     found = PROGRESS.findall(log or "")
     return f"{found[-1][0]}/{found[-1][1]}" if found else ""
 
 
-def _ends_on_progress(log: str) -> bool:
+def _ends_on_completed_progress(log: str) -> bool:
+    """The last line is ``Progress N/N``: every mutant was done, so the job hung afterwards (a cut at ``1/10`` is a
+    cancellation in the middle of the run)."""
     lines = [line for line in log.splitlines() if line.strip()]
-    return bool(lines) and bool(PROGRESS.search(lines[-1]))
+    last = PROGRESS.search(lines[-1]) if lines else None
+    return last is not None and last[1] == last[2]
 
 
 def stacks(log: str | None) -> list[str]:
@@ -136,14 +149,15 @@ def classify(evidence: Evidence) -> str:
     if evidence.report is not None and (status in {0, 1} or (status is None and run_step == "success")):
         return FINISHED
     if (evidence.job or {}).get("conclusion") == "cancelled" or run_step == "cancelled":
-        return "hung before the supervisor" if _ends_on_progress(log) else "cancelled"
+        return "hung before the supervisor" if _ends_on_completed_progress(log) else "cancelled"
     return "failed"
 
 
 def checks(evidence: Evidence) -> dict[str, bool]:
     """The checks of #365 item 1 that a run can answer: the artifact was uploaded and holds ``mutation.log``; the log
     ends with the step's exit status; that status is the one the policy step judged (a finished run passes the policy
-    unless its gate failed, a 124 fails it); and the runner found no orphan of the command to end."""
+    unless its gate failed, a 124 fails it); and the runner found no orphan of the command to end (a log that could not
+    be fetched shows none, and does not confirm it)."""
     steps = _steps(evidence.job)
     status = exit_status(evidence.mutation_log)
     policy = steps.get(POLICY_STEP, "")
@@ -153,7 +167,7 @@ def checks(evidence: Evidence) -> dict[str, bool]:
         "artifact uploaded": evidence.mutation_log is not None and steps.get(UPLOAD_STEP, "") == "success",
         "exit status in the log": status is not None,
         "policy judged that status": judged,
-        "no orphan left": not ORPHAN.search(evidence.job_log),
+        "no orphan left": evidence.job_log is not None and not ORPHAN.search(evidence.job_log),
     }
 
 
@@ -165,20 +179,33 @@ def read(evidence: Evidence) -> Reading:
         created_at=str(run.get("createdAt", "")),
         event=str(run.get("event", "")),
         sha=str(run.get("headSha", ""))[:7],
+        branch=str(run.get("headBranch", "")),
+        scope=scope(evidence.mutation_log),
         verdict=classify(evidence),
         status=exit_status(evidence.mutation_log),
         progress=last_progress(evidence.mutation_log),
         stacks=stacks(evidence.mutation_log),
-        orphans=[f"{pid} ({name})" for pid, name in ORPHAN.findall(evidence.job_log)],
+        orphans=[f"{pid} ({name})" for pid, name in ORPHAN.findall(evidence.job_log or "")],
         checks=checks(evidence),
     )
 
 
+def counts(reading: Reading) -> bool:
+    """A run counts for #357 when it finished a full run (not a narrowed one: the hang was only seen on full runs)
+    and every check of #365 holds, so a finished run whose artifact or policy cannot be confirmed does not."""
+    return reading.verdict == FINISHED and reading.scope == FULL_SCOPE and all(reading.checks.values())
+
+
 def clean_streak(readings: Sequence[Reading]) -> int:
-    """Consecutive finished runs, from the newest: the count #357 asks to reach ten."""
+    """Consecutive runs that :func:`counts`, from the newest: the count #357 asks to reach ten.  A run counted twice
+    (the same id named twice) is counted once; a run that could not be read breaks the streak, as any other."""
     count = 0
+    seen: set[int] = set()
     for reading in sorted(readings, key=lambda r: r.created_at, reverse=True):
-        if reading.verdict != FINISHED:
+        if reading.run_id in seen:
+            continue
+        seen.add(reading.run_id)
+        if not counts(reading):
             break
         count += 1
     return count
@@ -187,19 +214,21 @@ def clean_streak(readings: Sequence[Reading]) -> int:
 def render(readings: Sequence[Reading]) -> str:
     """The Markdown the maintainer pastes into #365 and #357."""
     lines = [
-        "| Run | Created | Event | Commit | Verdict | Exit status | Last progress | Checks failed |",
-        "| --- | --- | --- | --- | --- | --- | --- | --- |",
+        "| Run | Created | Event | Commit | Verdict | Scope | Exit status | Last progress | Checks failed |",
+        "| --- | --- | --- | --- | --- | --- | --- | --- | --- |",
     ]
     for r in sorted(readings, key=lambda r: r.created_at, reverse=True):
         failed = ", ".join(name for name, ok in r.checks.items() if not ok) or "none"
         status = "" if r.status is None else str(r.status)
         lines.append(
-            f"| {r.run_id} | {r.created_at} | {r.event} | {r.sha} | {r.verdict} | {status} | {r.progress} | {failed} |"
+            f"| {r.run_id} | {r.created_at} | {r.event} | {r.sha} | {r.verdict} | {r.scope} | {status} | {r.progress} "
+            f"| {failed} |"
         )
     verdicts = Counter(r.verdict for r in readings)
     lines += [
         "",
-        f"Consecutive finished runs, newest first: {clean_streak(readings)} (#357 asks for 10).",
+        f"Consecutive finished full runs with every check passing, newest first: {clean_streak(readings)} "
+        "(#357 asks for 10).",
         "Verdicts: " + (", ".join(f"{v}: {verdicts[v]}" for v in VERDICTS if verdicts[v]) or "none") + ".",
     ]
     hung = [r for r in readings if r.stacks or r.orphans]
@@ -222,12 +251,13 @@ def run_gh(argv: Sequence[str], attempts: int = 2) -> str:
     raise RuntimeError(f"{' '.join(argv[:4])} failed: {message}")
 
 
-RUN_FIELDS = "databaseId,event,status,conclusion,createdAt,headSha,url"
+RUN_FIELDS = "databaseId,event,status,conclusion,createdAt,headSha,headBranch,url"
 
 
-def list_runs(gh: Gh, limit: int) -> list[dict[str, Any]]:
-    """The latest ``limit`` completed runs of the workflow, newest first."""
+def list_runs(gh: Gh, limit: int, branch: str = "main") -> list[dict[str, Any]]:
+    """The latest ``limit`` completed runs of the workflow on ``branch``, newest first."""
     argv = ["gh", "run", "list", "--workflow", WORKFLOW, "--limit", str(limit), "--json", RUN_FIELDS]
+    argv += ["--branch", branch] if branch else []
     return [r for r in json.loads(gh(argv)) if r.get("status") == "completed"]
 
 
@@ -242,7 +272,7 @@ def fetch(gh: Gh, run: Mapping[str, Any], scratch: Path) -> Evidence | None:
     try:
         evidence.job_log = gh(["gh", "run", "view", "--job", str(job["databaseId"]), "--log"])
     except RuntimeError:
-        evidence.job_log = ""
+        evidence.job_log = None
     target = scratch / run_id
     try:
         gh(["gh", "run", "download", run_id, "--name", ARTIFACT, "--dir", str(target)])
@@ -253,7 +283,10 @@ def fetch(gh: Gh, run: Mapping[str, Any], scratch: Path) -> Evidence | None:
     report = target / "coverage" / "gremlins" / "gremlins.json"
     if not report.is_file():
         report = next(target.rglob("gremlins.json"), report)
-    evidence.report = json.loads(report.read_text(encoding="utf-8")) if report.is_file() else None
+    try:
+        evidence.report = json.loads(report.read_text(encoding="utf-8")) if report.is_file() else None
+    except ValueError:  # a malformed report is no report; it does not hide the other runs
+        evidence.report = None
     return evidence
 
 
@@ -262,13 +295,14 @@ def main(argv: Sequence[str] | None = None, gh: Gh | None = None) -> int:
     parser = argparse.ArgumentParser(description="Read what each run of the mutation job came to (#357, #365).")
     parser.add_argument("runs", nargs="*", type=int, help="run ids; default: the latest --limit runs")
     parser.add_argument("--limit", type=int, default=30)
+    parser.add_argument("--branch", default="main", help="the branch whose runs are discovered (default main)")
     parser.add_argument("--since", default="", help="keep the runs created at or after this ISO 8601 time")
     args = parser.parse_args(argv)
     call = run_gh if gh is None else gh
     runs = (
         [json.loads(call(["gh", "run", "view", str(n), "--json", RUN_FIELDS])) for n in args.runs]
         if args.runs
-        else list_runs(call, args.limit)
+        else list_runs(call, args.limit, args.branch)
     )
     runs = [r for r in runs if str(r.get("createdAt", "")) >= args.since]
     found: list[Evidence] = []
@@ -278,7 +312,7 @@ def main(argv: Sequence[str] | None = None, gh: Gh | None = None) -> int:
                 evidence = fetch(call, run, Path(scratch))
             except RuntimeError as exc:  # one unreadable run is named, and the others are still read
                 print(f"run {run.get('databaseId')} not read: {exc}", file=sys.stderr)
-                continue
+                evidence = Evidence(run, job_log=None)  # kept as a run without evidence: it breaks the streak
             if evidence is not None:
                 found.append(evidence)
     print(render([read(e) for e in found]), end="")

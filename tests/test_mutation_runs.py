@@ -34,7 +34,9 @@ def _script() -> ModuleType:
 script = _script()
 
 PROGRESS = "Progress 3157/3158\nProgress 3158/3158\n"
-FINISHED_LOG = PROGRESS + "== gremlins: 2900 zapped, 258 survived ==\nmutation command exit status: 1\n"
+FINISHED_LOG = (
+    PROGRESS + "== gremlins: 2900 zapped, 258 survived ==\n\nmutation scope: full\nmutation command exit status: 1\n"
+)
 HANG_LOG = (
     PROGRESS + "::error::no output for 25 minutes; dumping 2 processes\n"
     "--- stacks of process 4242 ---\n"
@@ -42,7 +44,8 @@ HANG_LOG = (
     '  File "/w/pytest_gremlins/worker.py", line 80 in run\n'
     "--- stacks of process 4300 ---\n"
     'Thread 0x2 (most recent call first):\n  File "/w/xdist/remote.py", line 12 in serve\n'
-    "::error::the command was ended after 25 silent minutes\nmutation command exit status: 124\n"
+    "::error::the command was ended after 25 silent minutes\n"
+    "\nmutation scope: full\nmutation command exit status: 124\n"
 )
 CANCELLED_LOG = PROGRESS + "::error::the supervisor got SIGTERM and ended the command; this is not a hang\n"
 
@@ -82,16 +85,29 @@ def test_each_run_gets_one_verdict(log: str | None, job: dict[str, Any], report:
     assert verdict in script.VERDICTS
 
 
-def test_only_a_finished_run_counts_and_a_hang_resets_the_streak() -> None:
-    def reading(day: int, verdict: str) -> Any:
-        return script.Reading(day, f"2026-12-{day:02d}", "schedule", "abc", verdict, None, "")
+def _reading(
+    run_id: int, verdict: str = "finished", scope: str = "full", ok: bool = True, day: int | None = None
+) -> Any:
+    checks = {"artifact uploaded": ok, "no orphan left": True}
+    return script.Reading(
+        run_id, f"2026-12-{day or run_id:02d}", "schedule", "abc", verdict, None, "", scope=scope, checks=checks
+    )
 
-    older = [reading(1, "finished"), reading(2, "finished"), reading(3, "hang ended by the supervisor")]
-    newer = [reading(4, "finished"), reading(5, "finished"), reading(6, "finished")]
+
+def test_only_a_finished_full_run_with_every_check_counts_and_a_hang_resets_the_streak() -> None:
+    older = [_reading(1), _reading(2), _reading(3, "hang ended by the supervisor")]
+    newer = [_reading(4), _reading(5), _reading(6)]
 
     assert script.clean_streak([*newer, *older]) == 3
-    assert script.clean_streak([*older, *newer[:0]]) == 0
-    assert script.clean_streak([reading(d, "finished") for d in range(1, 11)]) == 10
+    assert script.clean_streak(older) == 0
+    assert script.clean_streak([_reading(d) for d in range(1, 11)]) == 10
+
+
+def test_a_narrowed_run_a_run_without_scope_or_with_a_failed_check_does_not_count_and_a_duplicate_counts_once() -> None:
+    assert script.clean_streak([_reading(d, scope="src/ontolint/imports.py") for d in range(1, 11)]) == 0
+    assert script.clean_streak([_reading(d, scope="") for d in range(1, 11)]) == 0, "a run before #365 has no scope"
+    assert script.clean_streak([_reading(1), _reading(2, ok=False), _reading(3)]) == 1
+    assert script.clean_streak([_reading(1, day=1), _reading(1, day=2), _reading(1, day=3)]) == 1
 
 
 def test_the_stacks_name_where_each_dumped_process_sat() -> None:
@@ -134,11 +150,9 @@ def test_the_table_names_each_run_the_streak_and_the_stacks() -> None:
 
     text = script.render([hang])
 
-    assert (
-        "| 1 | 2026-12-08T00:00:00Z | workflow_dispatch | abcdef1 | hang ended by the supervisor | 124 | 3158/3158 |"
-        in text
-    )
-    assert "Consecutive finished runs, newest first: 0 (#357 asks for 10)." in text
+    row = "| 1 | 2026-12-08T00:00:00Z | workflow_dispatch | abcdef1 | hang ended by the supervisor | full | 124 |"
+    assert row + " 3158/3158 |" in text
+    assert "Consecutive finished full runs with every check passing, newest first: 0 (#357 asks for 10)." in text
     assert "* stack of 4242: threading.py:359 in wait" in text
     assert "* orphan ended by the runner: 5 (uv)" in text
 
@@ -190,14 +204,49 @@ def test_main_reads_the_latest_runs_and_names_one_it_cannot_read(capsys: pytest.
     files = {"mutation.log": FINISHED_LOG, "coverage/gremlins/gremlins.json": "{}"}
     assert script.main(["--limit", "5"], FakeGh(_job(), files)) == 0
     out = capsys.readouterr().out
-    assert "| finished | 1 | 3158/3158 |" in out and "Consecutive finished runs, newest first: 1" in out
+    assert "| finished | full | 1 | 3158/3158 |" in out and "with every check passing, newest first: 0" in out
 
     assert script.main(["--limit", "5"], FakeGh(_job(), files, failing=["view"])) == 0
     captured = capsys.readouterr()
     assert "run 1 not read: HTTP 502" in captured.err
-    assert "Verdicts: none." in captured.out
+    assert "| no evidence |" in captured.out, "an unreadable run stays in the table, and breaks the streak"
 
 
 def test_since_keeps_the_runs_of_the_supervisor(capsys: pytest.CaptureFixture[str]) -> None:
     assert script.main(["--since", "2026-12-09"], FakeGh(_job(), {"mutation.log": FINISHED_LOG})) == 0
     assert "Verdicts: none." in capsys.readouterr().out
+
+
+def test_a_log_that_could_not_be_fetched_does_not_confirm_that_no_orphan_was_left(tmp_path: Path) -> None:
+    evidence = script.fetch(
+        FakeGh(_job(), {"mutation.log": FINISHED_LOG}, failing=["--log"]), {"databaseId": 1}, tmp_path
+    )
+
+    assert evidence is not None and evidence.job_log is None
+    assert not script.checks(evidence)["no orphan left"]
+    assert script.checks(_evidence(FINISHED_LOG))["no orphan left"]
+
+
+def test_a_malformed_report_is_no_report_and_hides_no_other_run(tmp_path: Path) -> None:
+    files = {"mutation.log": FINISHED_LOG, "coverage/gremlins/gremlins.json": "{not json"}
+
+    evidence = script.fetch(FakeGh(_job(), files), {"databaseId": 1}, tmp_path)
+
+    assert evidence is not None and evidence.report is None
+    assert script.classify(evidence) == "failed"
+
+
+def test_a_cancellation_in_the_middle_of_the_run_is_not_the_hang_after_its_last_mutant() -> None:
+    job = _job("cancelled", run="cancelled")
+    assert script.classify(_evidence("Progress 1/10\n", job, report=False)) == "cancelled"
+    assert script.classify(_evidence("Progress 10/10\n", job, report=False)) == "hung before the supervisor"
+
+
+def test_the_scope_is_what_the_step_wrote() -> None:
+    assert script.scope(FINISHED_LOG) == "full"
+    assert script.scope("mutation scope: src/a.py,src/b.py\n") == "src/a.py,src/b.py"
+    assert script.scope(PROGRESS) == ""
+
+
+def test_the_status_survives_a_command_that_ends_without_a_newline() -> None:
+    assert script.exit_status("last child text\n\nmutation command exit status: 0\n") == 0
