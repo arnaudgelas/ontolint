@@ -356,6 +356,9 @@ def test_network_use_outside_the_guard_is_a_failure(runner: fuzzer.Runner, monke
 
 
 @pytest.mark.skipif(sys.platform == "win32", reason="the SIGALRM watchdog is POSIX only")
+# The runner's timer replaces the one of pytest-timeout's default (SIGALRM) method, so that one cannot stop a body the
+# watchdog fails to interrupt; a watcher thread can (#379).
+@pytest.mark.timeout(60, method="thread")
 def test_watchdog_interrupts_a_hang(monkeypatch: pytest.MonkeyPatch) -> None:
     def spin(case: fuzzer.Case, work: fuzzer.Workdir) -> str:
         while True:
