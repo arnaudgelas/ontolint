@@ -427,8 +427,38 @@ def test_an_experiment_whose_files_were_not_kept_gets_a_row_and_the_table_is_sti
     rows = _rows(table)
     assert "Alerts of the ref before the run: not recorded." in table
     assert rows["`plain`"][:5] == ["complete", "1", "1", "0", "1"]
-    assert rows["`sibling-fp`"][:2] == ["rejected", "2"]
-    assert rows["`move-fp`"][:2] == ["missing", "missing"]
+    # The plan says sibling-fp uploads twice: its second stage is reported missing, not forgotten.
+    assert rows["`sibling-fp`"][:2] == ["rejected / missing", "2 / missing"]
+    assert rows["`move-fp`"][:2] == ["missing / missing", "missing / missing"]
+    assert rows["`plain`"][0] == "complete"
+
+
+def test_a_rejected_upload_stays_rejected_when_its_report_was_lost() -> None:
+    taken = _bound(_snap(), "fp", 1, outcome="failure")
+
+    assert script.upload_state(taken, None) == "rejected"
+    assert script.upload_state({"upload": {"outcome": "failure"}, "open": [], "fixed": []}, None) == "rejected"
+
+
+def test_an_analysis_that_kept_more_results_than_the_report_holds_is_a_mismatch_not_complete() -> None:
+    assert script.upload_state(_bound(_snap(), "fp", 2), 1) == "mismatch"
+    assert script.upload_state(_bound(_snap(), "fp", 1), 1) == "complete"
+    assert "mismatch" in script.STATES
+
+
+def test_snapshots_are_read_where_download_artifact_puts_them(tmp_path: Path) -> None:
+    """An artifact of a report and ``snapshots/N-1.json`` keeps ``snapshots/`` in its path, and one of a snapshot alone
+    does not (the workflow's two shapes, merged into one directory)."""
+    (tmp_path / "snapshots").mkdir()
+    _write(tmp_path, "before.json", _snap())
+    _write(tmp_path, "plain-first.sarif", _sarif(True))
+    _write(
+        tmp_path / "snapshots", "plain-1.json", _bound(_snap([_alert(1, "R", "ontolint-observe-plain")]), "plain", 1)
+    )
+
+    rows = _rows(script.summarize(tmp_path, ["plain"]))
+
+    assert rows["`plain`"][:5] == ["complete", "1", "1", "0", "1"]
 
 
 def test_a_result_without_a_region_is_one_whose_locations_hold_no_region() -> None:

@@ -950,6 +950,18 @@ def test_each_observation_snapshot_is_bound_to_its_upload_and_kept_after_a_failu
     assert not any("if" in step for step in summarize["steps"])
 
 
+def test_an_upload_that_fails_in_the_observation_stops_neither_the_experiments_after_it_nor_the_table() -> None:
+    """#376: the upload jobs stay in order (each snapshot counts the alerts of the jobs before it) but depend on the
+    files being prepared, not on the success of the previous upload; the late "after" snapshot is context only."""
+    jobs = yaml.safe_load(OBSERVE)["jobs"]
+    order = ["plain", "fp", "reserialized", "pair", "probe-first", "probe-second"]
+    for previous, name in zip(order, order[1:], strict=False):
+        assert jobs[name]["needs"] == ["prepare", previous], name
+        assert jobs[name]["if"] == "${{ !cancelled() && needs.prepare.result == 'success' }}", name
+    [after] = [s for s in jobs["summarize"]["steps"] if s.get("name") == "Record the alerts of the ref after the run"]
+    assert after["continue-on-error"] is True
+
+
 def test_no_expression_is_interpolated_into_a_shell_script_of_the_observation() -> None:
     blocks = re.findall(r"^ +run: \|\n((?:(?: {10,}).*\n|\n)+)", OBSERVE, re.MULTILINE)
     assert blocks

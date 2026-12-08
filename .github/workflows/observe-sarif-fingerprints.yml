@@ -183,8 +183,12 @@ jobs:
 
   fp:
     name: Upload with the flag
+    # Ordered after plain (the alerts each snapshot counts are those of the jobs before it), not dependent on its success:
+    # an upload that fails costs its own experiment, not the ones after it (#376).
     needs:
+      - prepare
       - plain
+    if: ${{ !cancelled() && needs.prepare.result == 'success' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     permissions:
@@ -240,8 +244,12 @@ jobs:
 
   reserialized:
     name: Upload the re-serialized file
+    # Ordered after fp (the alerts each snapshot counts are those of the jobs before it), not dependent on its success:
+    # an upload that fails costs its own experiment, not the ones after it (#376).
     needs:
+      - prepare
       - fp
+    if: ${{ !cancelled() && needs.prepare.result == 'success' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     permissions:
@@ -299,8 +307,12 @@ jobs:
 
   pair:
     name: Upload the pair
+    # Ordered after reserialized (the alerts each snapshot counts are those of the jobs before it), not dependent on its success:
+    # an upload that fails costs its own experiment, not the ones after it (#376).
     needs:
+      - prepare
       - reserialized
+    if: ${{ !cancelled() && needs.prepare.result == 'success' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     permissions:
@@ -360,8 +372,12 @@ jobs:
   # snapshot counts are those of the entries before it and nobody else's.
   probe-first:
     name: First upload of ${{ matrix.name }}
+    # Ordered after pair (the alerts each snapshot counts are those of the jobs before it), not dependent on its success:
+    # an upload that fails costs its own experiment, not the ones after it (#376).
     needs:
+      - prepare
       - pair
+    if: ${{ !cancelled() && needs.prepare.result == 'success' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     permissions:
@@ -463,8 +479,12 @@ jobs:
   # turned on.  `line-*` has one upload and is not here.
   probe-second:
     name: Second upload of ${{ matrix.name }}
+    # Ordered after probe-first (the alerts each snapshot counts are those of the jobs before it), not dependent on its success:
+    # an upload that fails costs its own experiment, not the ones after it (#376).
     needs:
+      - prepare
       - probe-first
+    if: ${{ !cancelled() && needs.prepare.result == 'success' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     permissions:
@@ -583,6 +603,8 @@ jobs:
           merge-multiple: true
           path: evidence
       - name: Record the alerts of the ref after the run
+        # Context only, the table does not read it: a failed API call here must not cost the table (#376).
+        continue-on-error: true
         run: |
           set -euo pipefail
           python3 scripts/observe_sarif_alerts.py snapshot --name after --out evidence
