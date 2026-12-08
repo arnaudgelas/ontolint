@@ -101,6 +101,7 @@ def _instance(i: Mapping[str, Any]) -> dict[str, Any]:
     location = i.get("location", {})
     return {
         "category": i.get("category", ""),
+        "state": i.get("state", ""),
         "path": location.get("path", ""),
         "start_line": location.get("start_line"),
         "message": i.get("message", {}).get("text", ""),
@@ -165,10 +166,16 @@ def snapshot(gh: Gh, repo: str, ref: str, upload: Mapping[str, str] | None = Non
     }
 
 
+def _open_in(instance: Mapping[str, Any], wanted: str) -> bool:
+    """Whether ``instance`` is open in the category ``wanted``: an alert can hold a fixed instance in another
+    category, which does not put it there (#376).  A snapshot taken before the state was kept has none."""
+    return instance["category"] == wanted and instance.get("state", "open") in {"open", ""}
+
+
 def in_category(snap: Mapping[str, Any], name: str) -> set[int]:
     """The numbers of the open alerts that have an instance in the category of ``name``."""
     wanted = category(name)
-    return {a["number"] for a in snap["open"] if any(i["category"] == wanted for i in a["instances"])}
+    return {a["number"] for a in snap["open"] if any(_open_in(i, wanted) for i in a["instances"])}
 
 
 def findings_in_category(snap: Mapping[str, Any], name: str) -> dict[int, tuple[str, str]]:
@@ -178,7 +185,7 @@ def findings_in_category(snap: Mapping[str, Any], name: str) -> dict[int, tuple[
         a["number"]: (a.get("rule", ""), i.get("message", ""))
         for a in snap["open"]
         for i in a["instances"]
-        if i["category"] == wanted
+        if _open_in(i, wanted)
     }
 
 
