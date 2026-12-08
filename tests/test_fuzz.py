@@ -270,20 +270,21 @@ def test_shrinker_honours_its_budget() -> None:
 
 
 def test_shrinker_stops_at_its_time_budget(monkeypatch: pytest.MonkeyPatch) -> None:
-    """On a clock the test moves (#379): each candidate costs 10 ms, so a 0.2 s budget runs exactly 20 of them, however
-    busy the machine.  The wall-clock version (``< 2`` s around the call) failed a correct change under contention."""
+    """On a clock the test moves (#379): each candidate costs 0.125 s, so a 2 s budget runs exactly 16 of them, however
+    busy the machine.  The wall-clock version (``< 2`` s around the call) failed a correct change under contention.
+    Both numbers are exact in binary floating point, so the boundary does not depend on how sums round."""
     now = [100.0]
     calls = 0
 
     def slow(_candidate: bytes) -> bool:
         nonlocal calls
         calls += 1
-        now[0] += 0.01
+        now[0] += 0.125
         return False
 
     monkeypatch.setattr(fuzzer, "time", SimpleNamespace(monotonic=lambda: now[0]))  # the fuzzer's clock only
-    fuzzer.shrink(b"z" * 5000, slow, seconds=0.2)
-    assert calls == 20
+    fuzzer.shrink(b"z" * 5000, slow, seconds=2.0)
+    assert calls == 16
 
 
 def test_minimise_keeps_the_failure_signature(runner: fuzzer.Runner, monkeypatch: pytest.MonkeyPatch) -> None:
