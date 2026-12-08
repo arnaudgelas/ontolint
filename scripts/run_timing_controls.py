@@ -11,7 +11,8 @@ prints a Markdown table (#338, #361):
 It exits 1 when a test passes under its control (the control is not seen), fails without it, or when a run is
 broken: with the control, only exit 1 with this test among the failures, on the ratio of ``assert_linear``, counts
 as seen; a collection error, an internal error or another assertion is reported, not taken for a detection.  It is
-not part of the gate: the timing tests take seconds each, and a control measures what a test can see, not whether the code is right.
+not part of the gate: the timing tests take seconds each, and a control measures what a test can see, not whether
+the code is right.
 Run it after changing ``tests/timing_support.py``, a guarded test, or a size in one.
 
 What was decided on #361 (2026-12-07):
