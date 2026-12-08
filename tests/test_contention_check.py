@@ -7,7 +7,9 @@ JUnit report, so what is tested is the orchestration and the reading.
 from __future__ import annotations
 
 import importlib.util
+import os
 import sys
+import time
 from pathlib import Path
 from types import ModuleType
 
@@ -127,3 +129,73 @@ def test_the_counts_must_make_sense() -> None:
     for bad in (["--suites", "0"], ["--hogs", "-1"], ["--limit", "0"]):
         with pytest.raises(SystemExit):
             script.main(bad, _fake_suite(JUNIT, 0))
+
+
+def _sleeping_suite(seconds: float, junit_text: str = JUNIT) -> object:
+    def command(junit: Path) -> list[str]:
+        code = f"import pathlib, time; time.sleep({seconds}); pathlib.Path({str(junit)!r}).write_text({junit_text!r})"
+        return [sys.executable, "-c", code]
+
+    return command
+
+
+def test_each_suite_is_timed_when_it_exits_not_when_it_is_waited_for() -> None:
+    slow_then_fast = iter([2.0, 0.1])
+
+    def command(junit: Path) -> list[str]:
+        return _sleeping_suite(next(slow_then_fast))(junit)  # type: ignore[operator]
+
+    first, second = script.run_side_by_side(command, 2, 0, 30)
+
+    assert first.seconds > second.seconds + 1
+    assert second.seconds < first.seconds - 1, "the fast suite is not credited with the slow one's duration"
+
+
+def test_the_hogs_outlast_the_suites_and_are_stopped_after() -> None:
+    outcomes = script.run_side_by_side(_sleeping_suite(1.0), 1, 2, 30)  # type: ignore[arg-type]
+    assert [o.problem for o in outcomes] == [""], "no hog died before the suite ended"
+
+
+def test_a_run_past_the_limit_is_abandoned_and_its_processes_are_killed(tmp_path: Path) -> None:
+    pidfile = tmp_path / "pid"
+
+    def command(_junit: Path) -> list[str]:
+        code = f"import os, pathlib, time; pathlib.Path({str(pidfile)!r}).write_text(str(os.getpid())); time.sleep(60)"
+        return [sys.executable, "-c", code]
+
+    (outcome,) = script.run_side_by_side(command, 1, 0, 1.0)
+
+    assert "abandoned" in outcome.problem
+    with pytest.raises(ProcessLookupError):
+        os.kill(int(pidfile.read_text()), 0)
+
+
+def test_the_output_of_a_suite_without_a_report_is_kept_to_explain_it() -> None:
+    def command(_junit: Path) -> list[str]:
+        return [sys.executable, "-c", "print('collection exploded')"]
+
+    (outcome,) = script.run_side_by_side(command, 1, 0, 30)
+
+    assert "no JUnit report" in outcome.problem and "collection exploded" in outcome.problem
+
+
+def test_a_launch_failure_leaves_no_suite_running(tmp_path: Path) -> None:
+    pidfile = tmp_path / "pid"
+    calls = []
+
+    def command(_junit: Path) -> list[str]:
+        calls.append(1)
+        if len(calls) > 1:
+            time.sleep(1)  # the first suite is running by now
+            return ["/nonexistent/binary"]
+        code = f"import os, pathlib, time; pathlib.Path({str(pidfile)!r}).write_text(str(os.getpid())); time.sleep(60)"
+        return [sys.executable, "-c", code]
+
+    with pytest.raises(FileNotFoundError):
+        script.run_side_by_side(command, 2, 1, 30)
+
+    deadline = time.monotonic() + 5
+    while time.monotonic() < deadline and not pidfile.exists():
+        time.sleep(0.05)
+    with pytest.raises(ProcessLookupError):
+        os.kill(int(pidfile.read_text()), 0)
