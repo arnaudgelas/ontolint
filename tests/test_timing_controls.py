@@ -96,7 +96,9 @@ def test_an_unknown_control_or_a_module_that_is_not_imported_is_named() -> None:
 
 
 TEST = "tests/test_x.py::test_the_scan_is_linear"
-RATIO_FAILURE = f"E   AssertionError: 4 times the input took 1s against 0.1s: 10.0x, not about 4x\nFAILED {TEST} - AssertionError"
+RATIO_FAILURE = (
+    f"E   AssertionError: 4 times the input took 1s against 0.1s: 10.0x, not about 4x\nFAILED {TEST} - AssertionError"
+)
 
 
 def _outcome(monkeypatch: pytest.MonkeyPatch, code: int, stdout: str = "", stderr: str = "") -> object:

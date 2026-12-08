@@ -10,8 +10,8 @@ prints a Markdown table (#338, #361):
 
 It exits 1 when a test passes under its control (the control is not seen), fails without it, or when a run is
 broken: with the control, only exit 1 with this test among the failures, on the ratio of ``assert_linear``, counts
-as seen; a collection error, an internal error or another assertion is reported, not taken for a detection.  It is not part of the
-gate: the timing tests take seconds each, and a control measures what a test can see, not whether the code is right.
+as seen; a collection error, an internal error or another assertion is reported, not taken for a detection.  It is
+not part of the gate: the timing tests take seconds each, and a control measures what a test can see, not whether the code is right.
 Run it after changing ``tests/timing_support.py``, a guarded test, or a size in one.
 
 What was decided on #361 (2026-12-07):
@@ -19,13 +19,14 @@ What was decided on #361 (2026-12-07):
 - Every guarded callable has a control and at least one row; a parametrized test is run with one parameter, since
   its parameters time the same callable on other inputs.  The rows are what #338 asked of each converted test.
 - The held-line stream also has an operation count (``test_the_stream_scans_each_held_line_a_bounded_number_of_times``):
-  its control fails the ratio at 11x to 12x (2026-12-08; 6x before the control kept its count on the stream), and a rescan of what the stream holds is counted
-  exactly, whatever the clock says.
+  its control fails the ratio at 11x to 12x (2026-12-08; 6x, at the limit, before the control kept its count on the
+  stream), and a rescan of what the stream holds is counted exactly, whatever the clock says.
 - The dot inputs ``trailing``, ``empty-name`` and ``run-then-names`` passed a control that added 0.2 of the linear work
   (PR #358).  They stay ratio tests: the backtracking they guard costs minutes against milliseconds at their size, and
   a term under 0.8 of the linear work is the documented limit of a ratio (``tests/timing_support.py``).
 
-On 2026-12-07 every row passed without its control and failed with it, at 9.4x to 17.7x, the held-line control at 11x to 12x.
+On 2026-12-07 every row passed without its control and failed with it, at 9.4x to 17.7x (the held-line control, on
+2026-12-08, at 11x to 12x).
 """
 
 # ruff: noqa: S603, S607 -- runs the project's own pytest.
@@ -84,7 +85,7 @@ class Outcome:
 
     @property
     def detected(self) -> bool:
-        """Exit 1 (tests failed) with the guarded test among the failures, on the ratio assertion of ``assert_linear``."""
+        """Exit 1 with the guarded test among the failures, on the ratio assertion of ``assert_linear``."""
         failed = f"FAILED {self.test}" in self.output
         return self.code == 1 and failed and bool(self.ratio)
 
@@ -142,7 +143,9 @@ def main(argv: Sequence[str] | None = None) -> int:
     print("\n".join(lines))
     for outcome in bad:
         if outcome.broken:
-            print(f"\n--- exit {outcome.code}, {outcome.test}: last output ---\n{outcome.output[-1500:]}", file=sys.stderr)
+            print(
+                f"\n--- exit {outcome.code}, {outcome.test}: last output ---\n{outcome.output[-1500:]}", file=sys.stderr
+            )
     return 1 if bad else 0
 
 
