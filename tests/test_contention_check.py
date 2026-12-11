@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import importlib.util
 import os
+import signal
 import sys
 import time
 from pathlib import Path
@@ -199,3 +200,42 @@ def test_a_launch_failure_leaves_no_suite_running(tmp_path: Path) -> None:
         time.sleep(0.05)
     with pytest.raises(ProcessLookupError):
         os.kill(int(pidfile.read_text()), 0)
+
+
+def _gone(pid: int, seconds: float = 5) -> bool:
+    """Whether ``pid`` is gone within ``seconds``: a killed orphan stays a zombie until init reaps it."""
+    deadline = time.monotonic() + seconds
+    while time.monotonic() < deadline:
+        try:
+            os.kill(pid, 0)
+        except ProcessLookupError:
+            return True
+        time.sleep(0.05)
+    return False
+
+
+def test_what_a_suite_started_is_killed_even_when_the_suite_already_exited(tmp_path: Path) -> None:
+    pidfile = tmp_path / "pid"
+
+    def command(junit: Path) -> list[str]:
+        code = (
+            "import pathlib, subprocess, sys\n"
+            "worker = subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(60)'])\n"
+            f"pathlib.Path({str(pidfile)!r}).write_text(str(worker.pid))\n"
+            f"pathlib.Path({str(junit)!r}).write_text({JUNIT!r})\n"
+        )
+        return [sys.executable, "-c", code]
+
+    (outcome,) = script.run_side_by_side(command, 1, 0, 30)
+
+    assert (outcome.code, outcome.problem) == (0, ""), "the suite exited on its own, with its report"
+    assert _gone(int(pidfile.read_text())), "the worker it left behind was killed with its process group"
+
+
+def test_a_suite_killed_by_a_signal_reports_the_signal() -> None:
+    def command(_junit: Path) -> list[str]:
+        return [sys.executable, "-c", "import os, signal; os.kill(os.getpid(), signal.SIGTERM)"]
+
+    (outcome,) = script.run_side_by_side(command, 1, 0, 30)
+
+    assert outcome.code == -signal.SIGTERM
