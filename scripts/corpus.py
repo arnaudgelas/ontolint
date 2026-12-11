@@ -6,7 +6,8 @@
     uv run python scripts/corpus.py tree DIR                   # the hash manifest of DIR: ``<sha256>  <path>`` lines
     uv run python scripts/corpus.py pin OWNER/REPO COMMIT PATH...   # the ``files`` block for a new source
 
-The corpus of ``TODO.md`` ("Real-world ontologies") was used by hand.  This module makes it a manifest, the one of
+The original project backlog's "Real-world ontologies" corpus was used by hand.  This module
+makes it a manifest, the one of
 ``scripts/metric_corpus.py`` (``docs/validation/metric-corpus.json``): its ``entries`` are single files pinned by
 URL and checksum (the METRIC calibration corpus), its ``sources`` are the repositories whose layout a run needs
 (an import root, one or two catalogs, shapes).  Nothing is vendored: ``fetch`` writes into a directory of your

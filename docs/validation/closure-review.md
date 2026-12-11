@@ -28,7 +28,7 @@ measurements, the arithmetic is the metrics engine's own (`tests/test_measuremen
 | Class | Meaning |
 | --- | --- |
 | true positive | the finding is right and a maintainer could act on it |
-| true positive, by decision | right, and the rule's behaviour for this kind of input is a recorded decision (`TODO.md`, "Decided") |
+| true positive, by decision | right, and the rule's behaviour for this kind of input is recorded in the project decision records |
 | true positive, informative | right and not an error: a metric or a style review against a threshold or the ontology's own convention |
 | unclear | the specification says what the rule does, the finding follows from it, and the result is doubtful for these ontologies: a decision is needed (D1 to D3 below) |
 
@@ -57,7 +57,7 @@ properties (in a namespace its IRI derives), or none at all behaves as before. T
 
 | Rule | Findings | Class | Checked |
 | --- | ---: | --- | --- |
-| `LEX002` | 301 | true positive, by decision | all 301 foci are named individuals (currencies, units); none has a definition-like annotation. LEX002 judges individuals (`TODO.md`: "CCO-style unit individuals can be baselined") |
+| `LEX002` | 301 | true positive, by decision | all 301 foci are named individuals (currencies, units); none has a definition-like annotation. LEX002 judges individuals, and CCO-style unit individuals can be baselined |
 | `LEX016` | 23 | true positive | all 23 alternative labels are exactly another term's label (`Book` on a document class, `Book` the label of another class); none of the other terms is deprecated |
 | `LEX009` | 5 | true positive, informative | a style review against the ontology's own convention: 3 classes with a lower-case first letter and 2 properties with an upper-case one among 1,400 and 172 |
 | `OWL005` | 3 | true positive | 3 datatype properties with no asserted domain, none inherits one |

@@ -1,6 +1,7 @@
 """``--sarif-fingerprints``: SARIF ``partialFingerprints`` that keep code scanning's alerts apart (issue #92).
 
-The design is ``TODO.md``'s (``ontolintIdentity/v2``, and ``ontolintFingerprint/v1`` only for a result whose identity
+The design is recorded in the SARIF observation documentation (``ontolintIdentity/v2``, and
+``ontolintFingerprint/v1`` only for a result whose identity
 another result shares).  Without the flag the SARIF report is unchanged, which the ``sarif_*`` goldens pin.  What
 GitHub does with the keys is not tested here: it needs an upload (the issue's Done-when).
 """
