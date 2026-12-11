@@ -576,6 +576,51 @@ def test_a_complete_analysis_whose_alerts_were_not_read_is_unbound() -> None:
     assert script.upload_state(_bound(_snap(), "fp", 1), 1) == "complete"
 
 
+def _failing(argv: Sequence[str]) -> str:
+    raise RuntimeError("gh api failed: HTTP 502")
+
+
+@pytest.mark.parametrize(("outcome", "state"), [("failure", "rejected"), ("success", "lookup failed")])
+def test_a_failed_lookup_keeps_the_upload_and_says_why_its_evidence_is_missing(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], outcome: str, state: str
+) -> None:
+    """#376 review: the step knows the upload's outcome before any call.  A lookup that fails must not turn a rejected
+    upload into *missing*, nor a successful one into a row that looks as if its job never ran."""
+    env = {"GITHUB_REPOSITORY": REPO, "GITHUB_REF": REF}
+    argv = ["snapshot", "--name", "fp", "--stage", "2", "--out", str(tmp_path), "--sarif-id", "s9"]
+
+    assert script.main([*argv, "--upload-outcome", outcome], env, _failing) == 1
+
+    written = json.loads((tmp_path / "fp-2.json").read_text(encoding="utf-8"))
+    assert written["upload"] == {
+        "category": "ontolint-observe-fp",
+        "sarif_id": "s9",
+        "outcome": outcome,
+        "analyses": [],
+    }
+    assert written["lookup_error"] == "RuntimeError: gh api failed: HTTP 502"
+    assert "HTTP 502" in capsys.readouterr().err
+    assert script.upload_state(written, 3) == state
+    assert script.upload_state(written, None) == state
+    assert script.check_clean(written), "a snapshot that read nothing is never a clean start"
+    _write(tmp_path, "fp-first.sarif", _sarif(True))
+    _write(tmp_path, "fp-1.json", _bound(_snap([_alert(1, "R", "ontolint-observe-fp")]), "fp", 1))
+    table = script.summarize(tmp_path, ["fp"])
+    assert _rows(table)["`fp`"][0] == f"complete / {state}"
+    assert "* `fp` (upload 2): the lookup failed: RuntimeError: gh api failed: HTTP 502" in table
+
+
+def test_a_failed_lookup_before_the_run_writes_nothing(tmp_path: Path) -> None:
+    """The snapshot taken before the run follows no upload: a failure there stops preflight, as it always did."""
+    with pytest.raises(RuntimeError, match="HTTP 502"):
+        script.main(
+            ["snapshot", "--name", "before", "--out", str(tmp_path)],
+            {"GITHUB_REPOSITORY": REPO, "GITHUB_REF": REF},
+            _failing,
+        )
+    assert not (tmp_path / "before.json").exists()
+
+
 def test_snapshot_writes_the_file_the_table_reads(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
     gh = FakeGh([_alert(1, "LEX001", "ontolint-observe-line-fp")])
     env = {"GITHUB_REPOSITORY": REPO, "GITHUB_REF": REF}

@@ -46,9 +46,22 @@ TOOL = "ontolint"
 Gh = Callable[[Sequence[str]], str]
 Alert = dict[str, Any]
 COMPLETE = "complete"
-STATES = ("missing", "unbound", "not uploaded", "rejected", "no analysis found", "truncated", "mismatch", COMPLETE)
+LOOKUP_FAILED = "lookup failed"
+STATES = (
+    "missing",
+    "unbound",
+    LOOKUP_FAILED,
+    "not uploaded",
+    "rejected",
+    "no analysis found",
+    "truncated",
+    "mismatch",
+    COMPLETE,
+)
 """What a stage's upload came to, worst first.  *missing*: no snapshot was kept (the job did not get that far);
 *unbound*: the snapshot names no upload (taken without ``--sarif-id``), or did not read the alerts of its analysis;
+*lookup failed*: the upload step succeeded but reading what code scanning made of it did not (the snapshot keeps the
+upload and the error, nothing else);
 *not uploaded*: the upload step did not run; *rejected*: the step failed, or the analysis has an ``error``;
 *no analysis found*: no analysis of the ref carries the upload's ``sarif_id``; *truncated*: code scanning kept fewer
 results than the report holds, or warned; *mismatch*: it kept more than the report holds (another file); *complete*:
@@ -286,6 +299,8 @@ def upload_state(snap: Mapping[str, Any] | None, results: int | None) -> str:
     state = _step_state(upload)
     if state is not None:
         return state
+    if snap.get("lookup_error"):
+        return LOOKUP_FAILED
     if results is None:
         return "missing"
     state = _analysis_state(accepted(snap), results)
@@ -305,6 +320,8 @@ def of_the_experiment(snap: Mapping[str, Any]) -> dict[int, list[str]]:
 
 def check_clean(snap: Mapping[str, Any]) -> list[str]:
     """The reasons the ref is not a clean start (no line when it is).  Fixed alerts are reported, not refused."""
+    if snap.get("lookup_error"):
+        return [f"The alerts of the ref could not be read: {snap['lookup_error']}"]
     held = of_the_experiment(snap)
     if not held:
         return []
@@ -433,6 +450,11 @@ def summarize(directory: Path, names: Sequence[str]) -> str:
             for text in (analysis.get("error", ""), analysis.get("warning", ""))
             if text
         ]
+        warnings += [
+            f"* `{name}` (upload {k}): the lookup failed: {_short(snap['lookup_error'])}"
+            for k, snap in enumerate((one, two), 1)
+            if snap is not None and snap.get("lookup_error")
+        ]
         alerts = ["not read" if a is None else len(a) for a in (a1, a2)]
         open_count = [None if snap is None else len(snap["open"]) for snap in (one, two)]
         lines.append(
@@ -457,6 +479,12 @@ def _repo_and_ref(env: Mapping[str, str]) -> tuple[str, str]:
     if not repo or not ref:
         raise SystemExit("GITHUB_REPOSITORY and GITHUB_REF must be set")
     return repo, ref
+
+
+def _write_failed_lookup(target: Path, upload: Mapping[str, str], error: str) -> None:
+    """A snapshot that holds the upload and why its evidence is missing (:data:`LOOKUP_FAILED`)."""
+    held = {"upload": dict(upload) | {"analyses": []}, "lookup_error": error, "open": [], "fixed": [], "analyses": []}
+    target.write_text(json.dumps(held, indent=1), encoding="utf-8")
 
 
 def main(argv: Sequence[str] | None = None, env: Mapping[str, str] | None = None, gh: Gh | None = None) -> int:
@@ -491,7 +519,18 @@ def main(argv: Sequence[str] | None = None, env: Mapping[str, str] | None = None
             if args.sarif_id is None
             else {"category": category(args.name), "sarif_id": args.sarif_id, "outcome": args.upload_outcome}
         )
-        taken = snapshot(run_gh if gh is None else gh, repo, ref, upload)
+        if upload is not None:
+            # The upload is known before any call: should the lookup fail, the table still says what the upload step
+            # did, and that its evidence could not be read (#376).
+            _write_failed_lookup(target, upload, "the lookup did not finish")
+        try:
+            taken = snapshot(run_gh if gh is None else gh, repo, ref, upload)
+        except Exception as error:
+            if upload is None:
+                raise
+            _write_failed_lookup(target, upload, f"{type(error).__name__}: {error}")
+            print(f"{target}: the lookup failed: {error}", file=sys.stderr)
+            return 1
         target.write_text(json.dumps(taken, indent=1), encoding="utf-8")
         print(target)
         return 0
