@@ -20,12 +20,14 @@ from __future__ import annotations
 import argparse
 import json
 import re
+import signal
 import subprocess
 import sys
 import tempfile
 from collections import Counter
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
+from datetime import datetime
 from pathlib import Path
 from typing import Any
 
@@ -45,22 +47,31 @@ ORPHAN = re.compile(r"Terminate orphan process: pid \((\d+)\) \(([^)]*)\)")
 JUDGED_LINE = re.compile(r"mutation policy judged exit status: (\d+)$", re.MULTILINE)
 GATE_READ = re.compile(r"overall: \d+(?:\.\d+)?% \(minimum ")
 NEXT_STEP = "##[group]Run "
+# The supervisor's last lines (.github/scripts/mutation_watchdog.py, ``_status``), matched whole at the end of a line:
+# the text alone, printed by anything else, is not the supervisor's.
+HANG_LINE = re.compile(r"::error::the command was ended after [\d.]+ silent minutes$", re.MULTILINE)
+CANCEL_LINE = re.compile(r"::error::the supervisor got (SIG[A-Z0-9]+) and ended the command; this is not a hang$", re.M)
 TIMED_OUT = 124
+JOB_TIMEOUT_MINUTES = 180  # timeout-minutes of the mutation job: a job cut at it was not cancelled by hand
 FINISHED = "finished"
+UNCERTAIN = "uncertain"
 VERDICTS = (
     FINISHED,
     "hang ended by the supervisor",
     "cancelled, the supervisor ended the command",
     "hung before the supervisor",
     "cancelled",
+    UNCERTAIN,
     "no evidence",
     "failed",
 )
 """*finished*: the step ran to its end, pytest-gremlins exited 0 or 1, wrote a complete ``gremlins.json`` and did not
-stop at a partial ``Progress``.  *hang ended by the supervisor*: 25 silent
-minutes, stacks dumped, exit 124.  *cancelled, the supervisor ended the command*: the runner's signal reached it.
-*hung before the supervisor*: the job was cut with the log ending on ``Progress N/N`` and no supervisor line (the runs
-of #357).  *cancelled*: cut another way.  *no evidence*: no artifact to read.  *failed*: anything else."""
+stop at a partial ``Progress``.  *hang ended by the supervisor*: its line after 25 silent minutes, and exit 124 (or,
+without the step's status, the policy step judging 124).  *cancelled, the supervisor ended the command*: its line
+naming signal N, and exit 128 + N (or, without the step's status, a cancelled step).  *hung before the supervisor*:
+the job was cut at its time limit with the log ending on ``Progress N/N`` and no supervisor line (the runs of #357).
+*cancelled*: cut another way.  *uncertain*: the supervisor's line and the status disagree, or a 124 without the line.
+*no evidence*: no artifact to read.  *failed*: anything else."""
 Gh = Callable[[Sequence[str]], str]
 
 
@@ -124,6 +135,16 @@ def _ends_on_completed_progress(log: str) -> bool:
     return last is not None and last[1] == last[2]
 
 
+def _ran_to_the_limit(job: Mapping[str, Any] | None) -> bool:
+    """The job ran for its whole ``timeout-minutes``: the limit cut it, not someone cancelling it earlier."""
+    try:
+        started = datetime.fromisoformat(str((job or {})["startedAt"]))
+        completed = datetime.fromisoformat(str((job or {})["completedAt"]))
+    except (KeyError, ValueError):
+        return False
+    return (completed - started).total_seconds() >= (JOB_TIMEOUT_MINUTES - 1) * 60
+
+
 def complete_report(report: Mapping[str, Any] | None, log: str) -> bool:
     """``gremlins.json`` holds a result for each gremlin its summary counts (an empty or partial file does not), and
     the log, when it shows progress, shows it complete.  A run whose every gremlin came from the cache prints no
@@ -166,21 +187,38 @@ def stacks(log: str | None) -> list[str]:
     return found
 
 
+def _supervised(log: str, status: int | None, cut: bool, job_log: str | None) -> str | None:
+    """The verdict when the supervisor ended the command, read from its line and set against the status; ``None``
+    when it did not.  Its line without a status that agrees is *uncertain*, and so is its 124 without its line."""
+    hang, cancel = HANG_LINE.search(log), CANCEL_LINE.search(log)
+    if hang and cancel:  # the supervisor writes one or the other
+        return UNCERTAIN
+    if hang:
+        judged = status if status is not None else policy_section(job_log)[0]
+        return "hang ended by the supervisor" if judged == TIMED_OUT else UNCERTAIN
+    if cancel:
+        signum = getattr(signal, cancel[1], None)
+        agrees = cut if status is None else signum is not None and status == 128 + int(signum)
+        return "cancelled, the supervisor ended the command" if agrees else UNCERTAIN
+    return UNCERTAIN if status == TIMED_OUT else None
+
+
 def classify(evidence: Evidence) -> str:
     """The verdict of one run (:data:`VERDICTS`)."""
     log = evidence.mutation_log
     if log is None:
         return "no evidence"
-    if "the command was ended after" in log:
-        return "hang ended by the supervisor"
-    if re.search(r"the supervisor got \w+ and ended the command", log):
-        return "cancelled, the supervisor ended the command"
     status = exit_status(log)
     run_step = _steps(evidence.job).get(RUN_STEP, "")
+    cut = (evidence.job or {}).get("conclusion") == "cancelled" or run_step == "cancelled"
+    supervised = _supervised(log, status, cut, evidence.job_log)
+    if supervised is not None:
+        return supervised
     if run_step == "success" and status in {0, 1, None} and complete_report(evidence.report, log):
         return FINISHED
-    if (evidence.job or {}).get("conclusion") == "cancelled" or run_step == "cancelled":
-        return "hung before the supervisor" if _ends_on_completed_progress(log) else "cancelled"
+    if cut:
+        legacy = _ends_on_completed_progress(log) and _ran_to_the_limit(evidence.job)
+        return "hung before the supervisor" if legacy else "cancelled"
     return "failed"
 
 

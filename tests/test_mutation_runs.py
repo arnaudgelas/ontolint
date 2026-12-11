@@ -75,6 +75,14 @@ def _job(conclusion: str = "success", **steps: str) -> dict[str, Any]:
     }
 
 
+def _cut_at_the_limit() -> dict[str, Any]:
+    """A job the 180 minute limit cut (run 46433430634: 13:55:58 to 16:56:16)."""
+    return _job("cancelled", run="cancelled") | {
+        "startedAt": "2026-11-30T13:55:58Z",
+        "completedAt": "2026-11-30T16:56:16Z",
+    }
+
+
 def _evidence(
     log: str | None, job: dict[str, Any] | None = None, report: bool = True, job_log: str | None = None
 ) -> Any:
@@ -93,7 +101,8 @@ def _evidence(
         (FINISHED_LOG, _job("failure", policy="failure"), False, "failed"),  # no gremlins.json: not a finished run
         (HANG_LOG, _job("failure", run="success", policy="failure"), False, "hang ended by the supervisor"),
         (CANCELLED_LOG, _job("cancelled", run="cancelled"), False, "cancelled, the supervisor ended the command"),
-        (PROGRESS, _job("cancelled", run="cancelled"), False, "hung before the supervisor"),
+        (PROGRESS, _cut_at_the_limit(), False, "hung before the supervisor"),
+        (PROGRESS, _job("cancelled", run="cancelled"), False, "cancelled"),  # cut by hand, not by the limit
         ("collecting ...\n", _job("cancelled", run="cancelled"), False, "cancelled"),
         (None, _job("cancelled"), False, "no evidence"),
     ],
@@ -255,7 +264,7 @@ def test_a_malformed_report_is_no_report_and_hides_no_other_run(tmp_path: Path) 
 
 
 def test_a_cancellation_in_the_middle_of_the_run_is_not_the_hang_after_its_last_mutant() -> None:
-    job = _job("cancelled", run="cancelled")
+    job = _cut_at_the_limit()
     assert script.classify(_evidence("Progress 1/10\n", job, report=False)) == "cancelled"
     assert script.classify(_evidence("Progress 10/10\n", job, report=False)) == "hung before the supervisor"
 
@@ -326,3 +335,57 @@ def test_the_policy_judged_the_status_only_when_its_step_says_so_and_the_gate_re
     assert not judged(_job_log(1), "skipped")
     later = _job_log(1, gate=False) + "Mutation testing\tUNKNOWN STEP\t2026-12-08T00:00:01Z overall: 1% (minimum 85%)\n"
     assert not judged(later, "failure"), "a line of another step is not the gate's"
+
+
+def test_the_supervisor_text_alone_is_not_its_verdict() -> None:
+    """The review of 2026-12-11: the words in a log with a status-0 trailer made a hang."""
+    log = PROGRESS + "a test printed: the command was ended after 25 silent minutes\n" + FINISHED_LOG[len(PROGRESS) :]
+    assert script.classify(_evidence(log.replace("status: 1", "status: 0"))) == "finished"
+    worded = PROGRESS + "the supervisor got SIGTERM and ended the command\n" + FINISHED_LOG[len(PROGRESS) :]
+    assert script.classify(_evidence(worded)) == "finished"
+
+
+@pytest.mark.parametrize(
+    ("log", "job", "job_log", "verdict"),
+    [
+        (HANG_LOG.replace("status: 124", "status: 0"), _job(), "", "uncertain"),  # its line, another status
+        (
+            HANG_LOG[: HANG_LOG.index("\nmutation scope")],
+            _job("failure"),
+            _job_log(124),
+            "hang ended by the supervisor",
+        ),
+        (HANG_LOG[: HANG_LOG.index("\nmutation scope")], _job("failure"), None, "uncertain"),  # nothing says 124
+        (CANCELLED_LOG + "\nmutation scope: full\nmutation command exit status: 143\n", _job("cancelled"), "", None),
+        (
+            CANCELLED_LOG + "\nmutation scope: full\nmutation command exit status: 0\n",
+            _job("cancelled"),
+            "",
+            "uncertain",
+        ),
+        (CANCELLED_LOG, _job("failure"), "", "uncertain"),  # its line, no status, and nothing was cancelled
+        (HANG_LOG + CANCELLED_LOG, _job("failure"), "", "uncertain"),  # it writes one or the other
+        (FINISHED_LOG.replace("status: 1", "status: 124"), _job(), "", "uncertain"),  # its status, not its line
+    ],
+)
+def test_the_supervisor_verdict_needs_its_whole_line_and_a_status_that_agrees(
+    log: str, job: dict[str, Any], job_log: str | None, verdict: str | None
+) -> None:
+    evidence = _evidence(log, job, report=False)
+    evidence.job_log = job_log
+    assert script.classify(evidence) == (verdict or "cancelled, the supervisor ended the command")
+
+
+def test_the_supervisor_line_is_found_after_progress_that_ends_without_a_newline() -> None:
+    log = (
+        "pytest-gremlins: Progress 1/2\rpytest-gremlins: Progress 2/2::error::no output for 25 minutes; dumping 0\n"
+        "::error::the command was ended after 25 silent minutes\n"
+        "\nmutation scope: full\nmutation command exit status: 124\n"
+    )
+    assert script.classify(_evidence(log, _job("failure"), report=False)) == "hang ended by the supervisor"
+
+
+def test_the_time_limit_read_is_the_mutation_job_s() -> None:
+    workflow = (ROOT / ".github" / "workflows" / "validation.yml").read_text(encoding="utf-8")
+    job = workflow[workflow.index("\n  mutation:") :]
+    assert f"timeout-minutes: {script.JOB_TIMEOUT_MINUTES}\n" in job
