@@ -48,6 +48,20 @@ HANG_LOG = (
     "\nmutation scope: full\nmutation command exit status: 124\n"
 )
 CANCELLED_LOG = PROGRESS + "::error::the supervisor got SIGTERM and ended the command; this is not a hang\n"
+REPORT = {
+    "summary": {"total": 2},
+    "results": [{"status": "zapped", "operator": "comparison"}, {"status": "survived", "operator": "boolean"}],
+}
+REPORT_JSON = json.dumps(REPORT)
+
+
+def _job_log(status: int | None, gate: bool = True) -> str:
+    """The mutation job's log as ``gh run view --log`` prints it, from the policy step on."""
+    prefix = "Mutation testing\tUNKNOWN STEP\t2026-12-08T00:00:00.0Z "
+    lines = [] if status is None else [f"mutation policy judged exit status: {status}"]
+    lines += ["overall: 91.2% (minimum 85.0%)"] if gate and status is not None else []
+    lines += ["##[group]Run actions/upload-artifact@v7", "Cleaning up orphan processes"]
+    return "".join(prefix + line + "\n" for line in lines)
 
 
 def _job(conclusion: str = "success", **steps: str) -> dict[str, Any]:
@@ -61,9 +75,13 @@ def _job(conclusion: str = "success", **steps: str) -> dict[str, Any]:
     }
 
 
-def _evidence(log: str | None, job: dict[str, Any] | None = None, report: bool = True, job_log: str = "") -> Any:
+def _evidence(
+    log: str | None, job: dict[str, Any] | None = None, report: bool = True, job_log: str | None = None
+) -> Any:
+    """One run's evidence; by default the policy step judged the status the log ends with, and read the report."""
     run = {"databaseId": 1, "createdAt": "2026-12-08T00:00:00Z", "event": "workflow_dispatch", "headSha": "abcdef12"}
-    return script.Evidence(run, job or _job(), job_log, log, {"results": []} if report else None)
+    job_log = _job_log(script.exit_status(log)) if job_log is None else job_log
+    return script.Evidence(run, job or _job(), job_log, log, REPORT if report else None)
 
 
 @pytest.mark.parametrize(
@@ -184,11 +202,11 @@ class FakeGh:
 
 
 def test_the_evidence_is_the_job_its_log_and_the_files_of_its_artifact(tmp_path: Path) -> None:
-    files = {"mutation.log": FINISHED_LOG, "coverage/gremlins/gremlins.json": '{"results": []}'}
+    files = {"mutation.log": FINISHED_LOG, "coverage/gremlins/gremlins.json": REPORT_JSON}
 
     evidence = script.fetch(FakeGh(_job(), files), {"databaseId": 1}, tmp_path)
 
-    assert evidence.mutation_log == FINISHED_LOG and evidence.report == {"results": []}
+    assert evidence.mutation_log == FINISHED_LOG and evidence.report == REPORT
     assert "orphan" in evidence.job_log
     assert script.classify(evidence) == "finished"
 
@@ -201,7 +219,7 @@ def test_a_run_without_the_mutation_job_is_left_out_and_one_without_an_artifact_
 
 
 def test_main_reads_the_latest_runs_and_names_one_it_cannot_read(capsys: pytest.CaptureFixture[str]) -> None:
-    files = {"mutation.log": FINISHED_LOG, "coverage/gremlins/gremlins.json": "{}"}
+    files = {"mutation.log": FINISHED_LOG, "coverage/gremlins/gremlins.json": REPORT_JSON}
     assert script.main(["--limit", "5"], FakeGh(_job(), files)) == 0
     out = capsys.readouterr().out
     assert "| finished | full | 1 | 3158/3158 |" in out and "with every check passing, newest first: 0" in out
@@ -250,3 +268,61 @@ def test_the_scope_is_what_the_step_wrote() -> None:
 
 def test_the_status_survives_a_command_that_ends_without_a_newline() -> None:
     assert script.exit_status("last child text\n\nmutation command exit status: 0\n") == 0
+
+
+def test_a_failed_and_partial_run_with_an_empty_report_is_not_finished_and_does_not_count() -> None:
+    """The review of 2026-12-11: ``{}``, ``Progress 1/500``, status 1, failed steps and an uploaded artifact."""
+    log = "Progress 1/500\n\nmutation scope: full\nmutation command exit status: 1\n"
+    job = _job("failure", run="failure", policy="failure")
+    evidence = script.Evidence(_evidence(log).run, job, _job_log(1, gate=False), log, {})
+
+    reading = script.read(evidence)
+
+    assert reading.verdict == "failed"
+    assert not reading.checks["policy judged that status"], "the gate never read a report"
+    assert script.clean_streak([reading]) == 0
+
+
+@pytest.mark.parametrize(
+    ("report", "log", "run_step"),
+    [
+        ({}, FINISHED_LOG, "success"),
+        ({"summary": {"total": 0}, "results": []}, FINISHED_LOG, "success"),
+        ({"summary": {"total": 3}, "results": REPORT["results"]}, FINISHED_LOG, "success"),  # a partial file
+        ({"summary": {"total": 1}, "results": ["zapped"]}, FINISHED_LOG, "success"),
+        ({"results": REPORT["results"]}, FINISHED_LOG, "success"),
+        (REPORT, FINISHED_LOG.replace("3158/3158\n==", "3158/3200\n=="), "success"),  # stopped before the last one
+        (REPORT, FINISHED_LOG, "failure"),
+    ],
+)
+def test_a_missing_partial_or_uncorroborated_result_is_not_finished(report: Any, log: str, run_step: str) -> None:
+    evidence = script.Evidence(_evidence(log).run, _job(run=run_step), _job_log(1), log, report)
+    assert script.classify(evidence) == "failed"
+
+
+def test_a_run_whose_every_gremlin_was_cached_finishes_without_progress() -> None:
+    log = "\nmutation scope: full\nmutation command exit status: 0\n"
+    assert script.classify(_evidence(log)) == "finished"
+
+
+def test_a_completed_run_that_fails_the_blocking_gate_is_finished_and_its_policy_judged_it() -> None:
+    reading = script.read(_evidence(FINISHED_LOG, _job("failure", policy="failure")))
+
+    assert reading.verdict == "finished"
+    assert all(reading.checks.values())
+
+
+def test_the_policy_judged_the_status_only_when_its_step_says_so_and_the_gate_read_the_report() -> None:
+    def judged(job_log: str | None, policy: str = "success") -> bool:
+        evidence = _evidence(FINISHED_LOG, _job(policy=policy), job_log=job_log)
+        evidence.job_log = job_log
+        return bool(script.checks(evidence)["policy judged that status"])
+
+    assert judged(_job_log(1))
+    assert not judged(_job_log(0)), "another status than the artifact's"
+    assert not judged(_job_log(1, gate=False), "failure"), "the gate did not read the report"
+    assert not judged(_job_log(None)), "a policy step that did not say (before #365, or skipped)"
+    assert not judged(None), "a job log that could not be fetched"
+    assert not judged(_job_log(1), "skipped")
+    later = _job_log(1, gate=False) + "Mutation testing\tUNKNOWN STEP\t2026-12-08T00:00:01Z overall: 1% (minimum 85%)\n"
+    assert not judged(later, "failure"), "a line of another step is not the gate's"
