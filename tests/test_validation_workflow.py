@@ -102,6 +102,9 @@ def test_a_cancelled_step_passes_the_signal_to_the_supervisor_and_records_its_st
         "PATH": os.pathsep.join((str(bin_dir), str(Path(sys.executable).parent), os.environ["PATH"])),
         "GITHUB_ENV": str(tmp_path / "github_env"),
         "MUTATION_PATHS": "",
+        "GITHUB_RUN_ID": "4711",
+        "GITHUB_RUN_ATTEMPT": "2",
+        "GITHUB_SHA": "0123abc",
     }
     shell = subprocess.Popen(  # noqa: S603
         ["bash", "--noprofile", "--norc", "-eo", "pipefail", "step.sh"],  # noqa: S607 -- GitHub's bash shell
@@ -124,5 +127,14 @@ def test_a_cancelled_step_passes_the_signal_to_the_supervisor_and_records_its_st
     assert _gone(worker)
     log = (tmp_path / "mutation.log").read_text(encoding="utf-8")
     assert "the supervisor got SIGTERM" in log
-    assert log.endswith(f"\nmutation scope: full\nmutation command exit status: {128 + signal.SIGTERM}\n")
-    assert "\n\nmutation scope:" in log, "a record boundary, whatever the command's last line ended with"
+    assert log.endswith(
+        "\nmutation run: 4711 attempt 2 commit 0123abc\nmutation scope: full\n"
+        f"mutation command exit status: {128 + signal.SIGTERM}\n"
+    )
+    assert "\n\nmutation run:" in log, "a record boundary, whatever the command's last line ended with"
+
+
+def test_the_policy_step_names_the_status_it_judged_first() -> None:
+    policy = JOB[JOB.index("- name: Enforce mutation policy") : JOB.index("- name: Upload mutation reports")]
+    first = policy[policy.index("run: |") :].splitlines()[1].strip()
+    assert first == 'echo "mutation policy judged exit status: $PYTEST_STATUS"'  # scripts/mutation_runs.py reads it
