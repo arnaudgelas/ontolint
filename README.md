@@ -1161,7 +1161,8 @@ uv run pytest -q --timeout=60
 
 # The linear-time tests under load (#362): the suite twice at once beside CPU-bound loops. Run it after changing
 # tests/timing_support.py or a test that calls assert_linear, and paste its table into the pull request; it is local
-# on purpose, since a hosted runner's neighbours would be measured as much as the tests
+# on purpose, since a hosted runner's neighbours would be measured as much as the tests. POSIX only (Linux, macOS):
+# it stops each suite's pytest-xdist workers through their process group
 uv run python scripts/contention_check.py                 # two full suites, one hog per two cores
 uv run python scripts/contention_check.py --timing-only   # only the files that call assert_linear
 

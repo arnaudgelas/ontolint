@@ -167,7 +167,7 @@ def test_a_suite_that_exits_zero_without_a_report_fails_the_check(capsys: pytest
 
 
 def test_the_counts_must_make_sense() -> None:
-    for bad in (["--suites", "0"], ["--hogs", "-1"], ["--limit", "0"]):
+    for bad in (["--suites", "0"], ["--hogs", "-1"], ["--limit", "0"], ["--limit", "inf"], ["--limit", "nan"]):
         with pytest.raises(SystemExit):
             script.main(bad, _fake_suite(JUNIT, 0))
 
@@ -279,3 +279,23 @@ def test_a_suite_killed_by_a_signal_reports_the_signal() -> None:
     (outcome,) = script.run_side_by_side(command, 1, 0, 30)
 
     assert outcome.code == -signal.SIGTERM
+
+
+def test_a_suite_is_timed_from_its_own_launch_not_from_the_last_one() -> None:
+    calls = []
+
+    def command(junit: Path) -> list[str]:
+        calls.append(1)
+        if len(calls) > 1:
+            time.sleep(1.5)  # the first suite has long exited by the time the second is launched
+        return _sleeping_suite(0)(junit)  # type: ignore[operator]
+
+    first, second = script.run_side_by_side(command, 2, 0, 30)
+
+    assert first.seconds < 1 and second.seconds < 1, (first.seconds, second.seconds)
+
+
+def test_without_posix_process_groups_the_check_says_so(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.delattr(os, "waitid", raising=False)
+    with pytest.raises(SystemExit):
+        script.main(["--suites", "1", "--hogs", "0"], _fake_suite(JUNIT, 0))
