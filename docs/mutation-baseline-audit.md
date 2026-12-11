@@ -100,7 +100,7 @@ fallback; the other survivors and errors of `cli.py` are in code added since:
 
 | Where | Mutant | Verdict | Handling |
 | --- | --- | --- | --- |
-| `cli.py:917` `_library` | `or` to `and` in the import-root fallback | testable | Killed by two tests in `tests/test_pattern_library.py`: by default a member that links to a file elsewhere in the repository is read (the mutant read under the working directory), and an explicit `--import-root` bounds the library (the mutant ignored it). This is the survivor `TODO.md` called an equivalent root fallback: it is not, the root decides which symlinks are refused. |
+| `cli.py:917` `_library` | `or` to `and` in the import-root fallback | testable | Killed by two tests in `tests/test_pattern_library.py`: by default a member that links to a file elsewhere in the repository is read (the mutant read under the working directory), and an explicit `--import-root` bounds the library (the mutant ignored it). This was once described in the project backlog as an equivalent root fallback: it is not, the root decides which symlinks are refused. |
 | `cli.py:1168`, `_lint`, quality baseline refusal | `return TOOL_FAILURE_EXIT` to `None` | testable | Survived because the crash handler of `main` also exits 2, after the same message. Killed by asserting the refusal is the only stderr line. |
 | `cli.py:1196`, `_lint`, `return trend` (the snapshot write failure) | to `None` | testable | The same; killed by the same assertion on the unwritable snapshot. |
 | `cli.py:722`, `cli.py:725`, `_compare_quality` | `return EXIT_PIPE_CLOSED` and `return TOOL_FAILURE_EXIT` to `None` | testable | Reported as errors (timeouts under load); no test existed for a closed stdout or an unwritable `--output` of `--compare-quality`. Both added and each shown to fail against its mutant. |
@@ -135,7 +135,7 @@ hand, then reverted). The two commits are test-only.
 
 - It ran only `imports.py`, `context.py` and `cli.py`. It did not run the whole scope, `worker.py`,
   `baseline.py` and `datasets.py` (pardon readings above are by reading the code, not by running
-  them), `rules/shacl_authoring.py` (the 40 survivors `TODO.md` names) or `quality.py`.
+  them), `rules/shacl_authoring.py` (the 40 survivors named in the earlier audit) or `quality.py`.
 - It is one agent's reading. The 14 verdicts are the same kind of audit as the 2026-11-13 one,
   by the same kind of reviewer.
 - No hosted run was started, no variable was touched.

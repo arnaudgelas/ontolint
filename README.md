@@ -839,7 +839,8 @@ What has been observed (issue #149, run 46123087281): code scanning did not use 
 `ontolintFingerprint/v1` to match alerts (135 of 138 alerts were new after a re-serialization). Whether alerts follow
 `primaryLocationLineHash` is **not yet observed** (issue #289); until one run meets every condition of "Promotion to the default" there, the flag stays opt-in in 0.17.0 and later
 (issue #191), see [docs/sarif-fingerprints-observation.md](https://github.com/arnaudgelas/ontolint/blob/main/docs/sarif-fingerprints-observation.md);
-`TODO.md` (GITHUB-ACTION) says what is and is not verified.
+The [SARIF observation record](docs/sarif-fingerprints-observation.md) says what is and is not
+verified for this experimental integration.
 
 ### Optional SHACL validation
 
@@ -1461,6 +1462,9 @@ original roadmap describe command-line and report features, not checks on an
 ontology; they moved to [docs/cli-features.md](https://github.com/arnaudgelas/ontolint/blob/main/docs/cli-features.md).
 Thirteen further entries that cannot be specified soundly, or duplicate another rule, were
 removed; see [docs/dropped-rules.md](https://github.com/arnaudgelas/ontolint/blob/main/docs/dropped-rules.md).
+
+The active backlog is maintained in [GitHub Issues](https://github.com/arnaudgelas/ontolint/issues).
+The stable product constraints and milestone links are in the [project roadmap](docs/roadmap.md).
 
 The next major areas are competency-question and ontology-diff rules (both need
 a second input), reasoner-based semantic checks through ROBOT, safe

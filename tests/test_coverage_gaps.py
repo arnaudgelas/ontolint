@@ -1,4 +1,4 @@
-"""Exact findings for the coverage gaps closed in the OWL, SHACL and SKOS rules (TODO.md, P1 audit item).
+"""Exact findings for the coverage gaps closed in the OWL, SHACL and SKOS rules (P1 audit item).
 
 Each gap was a stated exclusion: a construct the W3C specification rejects or makes inconsistent that the rule
 left silent.  These tests pin the focus, message and subject of each new condition; the rule cases

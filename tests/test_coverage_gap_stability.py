@@ -1,7 +1,7 @@
 """The coverage-gap fixes add findings; they never reword, refocus or re-key one that was already reported.
 
 The 0.9.0 specification review left thirteen known gaps in OWL010, OWL019, OWL032-OWL037, OWL040, SHQ008,
-SHQ011, SHQ017, ALIGN003 and SKOS009 (TODO.md, P1 audit item).  Closing them adds conditions and messages to
+SHQ011, SHQ017, ALIGN003 and SKOS009 (P1 audit item).  Closing them adds conditions and messages to
 those rules.  A baseline matches a finding by its rule, focus and subject (version 2) or by its message
 (version 1), so every finding these rules reported before must keep all three.  :data:`PINNED` holds them,
 captured from each pre-existing positive case before any gap was closed (``ex:`` stands for the cases' base

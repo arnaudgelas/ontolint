@@ -1,6 +1,6 @@
 """Metamorphic relations of baselines: accepting a run's findings accepts exactly them, wherever they are linted again.
 
-README "Policy and baselines" and "Several files" (BASELINE-V2, TODO.md "Baseline identity"): a baseline records each
+README "Policy and baselines" and "Several files" (BASELINE-V2): a baseline records each
 finding's version 1 hash and, per report path, its message-independent identity.  A finding is accepted by its hash
 or, when its identity is not shared with another finding of the file, by its identity.  So a run is fully accepted by
 its own baseline, by the baseline of an isomorphic copy, and a one-file baseline carries over to a multi-file run

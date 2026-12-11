@@ -504,7 +504,7 @@ def test_iri016_a_query_or_fragment_in_an_ontology_iri() -> None:
 
 
 def test_iri016_boundary_an_empty_fragment_is_accepted_by_design() -> None:
-    # TODO.md: a '#'-terminated ontology IRI is common; the rule's cases accept the empty fragment.
+    # A '#'-terminated ontology IRI is common; the rule's cases accept the empty fragment.
     assert _foci("IRI016", onts=("https://a.test/o#",)) == []
     assert _foci("IRI016", ("https://a.test/o#A",)) == []  # a term may have a fragment
     # Gap: the empty query is not accepted by design, only never seen: "o?" is a query by RFC 3986 3.4 and passes

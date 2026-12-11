@@ -698,7 +698,7 @@
       "repository": "CommonCoreOntology/CommonCoreOntologies",
       "commit": "662f3a6fbb4de40804f970863e0ac0dbd2153460",
       "licence": "BSD-3-Clause",
-      "note": "The Common Core Ontologies as published: eleven modules with their own catalog, an umbrella (AllCoreOntology) with a second catalog that reaches the modules and BFO through '../', so a run needs both an import root and a catalog. Shows ownership in a closure (TODO.md, Real-world ontologies).",
+      "note": "The Common Core Ontologies as published: eleven modules with their own catalog, an umbrella (AllCoreOntology) with a second catalog that reaches the modules and BFO through '../', so a run needs both an import root and a catalog. Shows ownership in a closure.",
       "files": {
         "src/cco-imports/bfo-core.ttl": "128f5fe1dab7ee804a3037a836813e5953c846eeeefee883a47d5db0b37a106b",
         "src/cco-merged/AllCoreOntology.ttl": "11947e11b89282ca9aba9ae06ae07a563e253af836dbf26d60ecd226906a3ea4",
@@ -761,7 +761,7 @@
       "repository": "emmo-repo/EMMO",
       "commit": "ad9b707c2e368aaa9f5b90da83818d6fcf6a661c",
       "licence": "CC-BY-4.0",
-      "note": "The Elementary Multiperspective Material Ontology 1.0.4 as published: emmo.ttl imports contributors-mappings and the disciplines, which reach the foundation, perspectives, reference and unit modules through a catalog per directory (43 files in the closure, versioned module IRIs). Only the files the closure loads and the catalogs next to them are pinned. Shows per-directory catalogs in a closure (TODO.md, Real-world ontologies).",
+      "note": "The Elementary Multiperspective Material Ontology 1.0.4 as published: emmo.ttl imports contributors-mappings and the disciplines, which reach the foundation, perspectives, reference and unit modules through a catalog per directory (43 files in the closure, versioned module IRIs). Only the files the closure loads and the catalogs next to them are pinned. Shows per-directory catalogs in a closure.",
       "files": {
         "catalog-v001.xml": "f132081427c543f16ae0aaf2f98a6785cff985fe3d03144a818e0b775f4fcda4",
         "contributors-mappings.ttl": "9112e76d093ee1777c08cec32bdbacc3e75a725c05e34b7e577a791dbcc8e461",
@@ -835,7 +835,7 @@
       "repository": "materialdigital/automatce",
       "commit": "7b9e9880ff22ed86e076c505ee22c02a19873508",
       "licence": "CC-BY-4.0",
-      "note": "The ODK edit file of the automotive circular-economy ontology: automatce-edit.owl (OWL Functional Syntax) imports nine components and two imports of PMDCo and LOGO (Manchester and Functional Syntax) through one catalog and rewriteURI prefixes, 12 imports in all. Every file is read through ROBOT (--convert-with-robot, the ontolint-robot image), so a run needs Docker. The release artifacts of the same repository are the automatce-base.ttl entry. Shows ownership of release artifacts against the edit source, and Functional Syntax in a closure (TODO.md, Real-world ontologies).",
+      "note": "The ODK edit file of the automotive circular-economy ontology: automatce-edit.owl (OWL Functional Syntax) imports nine components and two imports of PMDCo and LOGO (Manchester and Functional Syntax) through one catalog and rewriteURI prefixes, 12 imports in all. Every file is read through ROBOT (--convert-with-robot, the ontolint-robot image), so a run needs Docker. The release artifacts of the same repository are the automatce-base.ttl entry. Shows ownership of release artifacts against the edit source, and Functional Syntax in a closure.",
       "files": {
         "src/ontology/automatce-edit.owl": "8e2450302b570f5af7fd6c2d04a5b33eaf51de6fdc55860cbdbc6a1a16c33c99",
         "src/ontology/catalog-v001.xml": "2f423d16037fd5387e6c17fc4a09b7ff9cdfc1b1cbd0d0c0dec594e813ed9a59",

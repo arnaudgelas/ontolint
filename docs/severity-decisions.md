@@ -6,7 +6,7 @@ carried them. Each was applied by its own pull request of "Where each decision s
 day), and the release notes of 0.17.0 list the changes a user can see. "Decisions taken" records what was decided,
 including the three places where it departs from a recommendation. A row marked "maintainer" is not decided here. The
 maintainer's approval, the date and the merge commit of each pull request are the evidence of a decision; the audit item
-in `TODO.md` drops a row when the pull request that ships it merges.
+in the project roadmap is retired when the pull request that ships it merges.
 
 ## Decisions taken
 
@@ -330,7 +330,7 @@ SHQ003 1,244 / 412.
 * Upgrade note: "OWL041, SHQ008 and SHQ018 findings now report confidence `certain`." Commit: `fix!: record OWL041, SHQ008 and SHQ018 findings as certain`
   (the `!` is for consumers who filter on confidence).
 
-### Confidence of OWL004 and OWL007 (TODO.md proposes `heuristic`)
+### Confidence of OWL004 and OWL007 (an earlier roadmap proposed `heuristic`)
 
 * Checked as the issue asks: every `ctx.add` for OWL004 and OWL007 passes `confidence="certain"` (owl.py, `_domains_and_ranges` and the self-inverse
   site), all 34 findings on corpus A are `certain`, and the docstrings say "Warning, certain: the count is exact ... but the intersection may be
@@ -401,7 +401,7 @@ every item below was corrected (see "Review and approval record"). A box is tick
 
 - [x] **OWL001-OWL011, OWL013-OWL015, DATA001, DATA002**: `src/ontolint/rules/owl.py`, module docstring, 91 lines.
       Found, resolved: OWL004, OWL007, OWL009, OWL010, OWL013, OWL014 said "certain" while their catalogue category was `heuristic` (category
-      `deterministic` since #180); the TODO.md proposal to make OWL004/OWL007 `heuristic` was dropped.
+      `deterministic` since #180); the earlier proposal to make OWL004/OWL007 `heuristic` was dropped.
 - [x] **OWL012**: `src/ontolint/rules/classes.py` (the module docstring is one line; the OWL012 specification is in `owl.py`'s list, which names it as emitted in `classes.py`).
 - [x] **OWL016-OWL030**: `src/ontolint/rules/owl_axioms.py`, module docstring, 96 lines.
       Found, resolved: "Every finding is certain except OWL023's" while the OWL023 category is `deterministic`: OWL023 is `certain` since #199.

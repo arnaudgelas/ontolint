@@ -67,8 +67,8 @@ The corpus mixes:
 - *known-good*: W3C and DCMI Recommendations (SOSA, SSN, PROV-O, SKOS, DCMI Terms), OBO Foundry
   ontologies (RO core, IAO, PATO base), BFO 2020, CCO 2.2, schema.org 30.1 and curated domain
   models (Software Description Ontology, MOD, Tractus-X, IDS, AutomaTCE);
-- *known-poor*, for some rules only: research ontologies from the 2026-11-09 corpus (TODO.md,
-  "Real-world ontologies") whose files show the gap on reading: the MOMo food-traceability schema
+- *known-poor*, for some rules only: research ontologies from the 2026-11-09 validation corpus
+  whose files show the gap on reading: the MOMo food-traceability schema
   (no label, no definition, no property documentation), MFTO (no definition) and the Personality
   Assessment Ontology (no property documentation); and the Hohfeldian Rights Ontology, labelled
   only where its file is unambiguous.

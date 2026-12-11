@@ -2,7 +2,7 @@
 
 0.11.0 added findings to OWL010, OWL019, OWL032 to OWL037, OWL040, SHQ008, SHQ011, ALIGN003 and
 SKOS009 (CHANGELOG, 0.11.0, "New findings"). They were never counted on the reference
-vocabularies, which were not on the development machine (TODO.md, "Coverage gaps"). This page counts those rules on pinned releases of the Common
+vocabularies, which were not on the development machine (the original coverage-gap audit). This page counts those rules on pinned releases of the Common
 Core Ontologies (CCO), the Basic Formal Ontology (BFO) and the Relation Ontology (RO) (issue #12).
 The severity questions of the specification audit (issue #11) depend on these counts.
 
@@ -256,4 +256,4 @@ The severity decisions must therefore rest on the specifications alone:
 To move these decisions from spec to data, the next corpus should hold ontologies that apply RO
 (Uberon, CL, OBI, GO-plus), and SHACL produced by tools rather than by hand. Issue #31 tracks
 scripting a pinned corpus and its per-rule counts; widening the corpus to those sources is the
-"Real-world counts" item of TODO.md ("Coverage gaps").
+"Real-world counts" section of the original coverage-gap audit.

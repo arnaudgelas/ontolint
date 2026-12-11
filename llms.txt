@@ -38,4 +38,4 @@ Install and run: `uv tool install ontolint`, then `ontolint ontology.ttl`. Machi
 
 ## Optional
 
-- [Roadmap](https://github.com/arnaudgelas/ontolint/blob/main/TODO.md): open work, decisions and what shipped recently.
+- [Roadmap](https://github.com/arnaudgelas/ontolint/blob/main/docs/roadmap.md): stable product constraints and links to the active GitHub backlog.
