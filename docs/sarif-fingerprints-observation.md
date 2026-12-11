@@ -102,14 +102,24 @@ The table reads, per experiment:
 * the alerts open on the ref after each upload, a running total: each experiment's figure includes the ones before it, so read
   the difference;
 * for an experiment that uploads twice, whether the alert behind each finding did what the two reports say it should
-  (**as expected**, #377): the findings of both reports are compared by rule and message, a finding in both must keep its
-  alert number, one only in the first must no longer be open, one only in the second must be new (an alert fixed before the first upload and reopened is listed as *reopened*), and no
-  alert of the category may hold a finding that neither report has. *Removed* means no longer open anywhere on the ref: an
-  alert that left the category but is still open elsewhere is a miss. Each finding that did
-  not is listed (all of them when there are five or fewer), with what its alert did. Two findings of one rule with one
-  message, or an alert holding two instances in the category, cannot be told apart this way: the row then reads
-  *ambiguous* and is not counted. The inputs and what each is
-  expected to retain, remove and add are pinned by `test_what_each_two_stage_input_is_expected_to_retain_remove_and_add`.
+  (**as expected**, #377). The findings of both reports are compared by rule and message with the results each upload's
+  analysis names under each alert number, and each gets one outcome, listed under "The alert behind each expected finding"
+  (all of them when there are five or fewer, otherwise the misses):
+  * a finding in both reports (*retained*) is *kept* when its number is (as expected); *replaced* when it is on another
+    number and its first one is no longer in the category; *reassigned* when its first number now holds another finding;
+  * a finding only in the first report (*removed*) must be *no longer open* anywhere on the ref; *left the category* (still
+    open elsewhere) is a miss;
+  * a finding only in the second report (*added*) must be on a *new* number: one that was neither open nor fixed on the
+    ref after the first upload. A number *held* in the category, *open elsewhere* on the ref, or *reopened* (fixed on the ref
+    after the first upload) carries an existing alert's history into the added finding, and is a miss;
+  * an alert of the category that holds a finding neither report has is a miss.
+
+  A retained finding on another number is also named *new* or *reopened*, so a handback that replaces the incumbent says
+  which. When the findings cannot be matched to the alerts one to one (a report holds one rule and message twice, an alert
+  holds two results, or two alerts hold one finding), the row reads *ambiguous*, each reason is listed, and neither *Other
+  finding* nor *As expected* is read; *Kept*, *New* and *No longer open* still count the analyses' alert numbers. The inputs
+  and what each is expected to retain, remove and add are pinned by
+  `test_what_each_two_stage_input_is_expected_to_retain_remove_and_add`.
 
 ## Read it
 
@@ -119,13 +129,16 @@ The table reads, per experiment:
 | the re-serialized upload fixes and reopens alerts | GitHub matches alerts by none of the keys ontolint writes, `primaryLocationLineHash` included (every `-fp` upload writes it since #289) | the flag stays opt-in (#191); record the run here. Run 46123087281 read this row before the key existed, which is why it was written |
 | the pair becomes one alert | identical fingerprints collapse | keep `ontolintFingerprint/v1` out of the shared case or add the occurrence index; observe again |
 | results without a region have no alerts | expected: code scanning needs a location | document it; no change |
-| `adopt`: the second upload keeps the first one's alerts (kept = alerts, new = 0, another finding = 0, as expected = yes) | adopting the flag in a category that holds alerts costs nothing | the README's "may re-open" warning was too cautious for this case; say what was observed, in the README and the upgrade note. With another finding > 0, adoption kept the numbers but moved findings between them: not free, read the next row |
-| `adopt`: the second upload has new alerts and the first ones are no longer open | adopting the flag re-opens the alerts | turn the README's "may re-open" into what was observed (how many, once), in the README and the upgrade note |
+| `adopt`: as expected = yes (every finding *kept*, so another finding = 0 and new = 0) | adopting the flag in a category that holds alerts costs nothing | the README's "may re-open" warning was too cautious for this case; say what was observed, in the README and the upgrade note |
+| `adopt`: findings *replaced* (on new numbers, their first ones no longer open) | adopting the flag re-opens the alerts | turn the README's "may re-open" into what was observed (how many, once), in the README and the upgrade note |
+| `adopt`: findings *reassigned* (another finding > 0) | adopting the flag keeps the numbers but moves findings between them: an alert's history and triage then belong to another finding | not free, and worse than a re-opening: say how many in the README and the upgrade note, and read the rules involved before any default |
 | `line-plain` has fewer alerts than results, `line-fp` as many as results | without the flag GitHub merges results of one rule on one line, and the flag keeps them apart | the case for the flag, with the observation to cite |
-| `sibling-*` or `move-*`: kept = alerts, another finding = 0, new = 0, as expected = yes for `-fp`, and not for `-plain` | the flag survives what moves lines and what comes to a line | the case for the flag |
+| `sibling-*` or `move-*`: kept = the first upload's alerts, another finding = 0, as expected = yes for `-fp` (new = 0 for `move-fp`; for `sibling-fp`, new = the three findings of the added class), and not for `-plain` | the flag survives what moves lines and what comes to a line | the case for the flag |
 | `handoff-fp` or `handback-fp`: kept > 0 and another finding > 0 | code scanning keeps an alert by the value, and the value was handed to the sibling of its identity (the rank orders by a hash of the message; pinned by `test_the_handoff_inputs_hand_the_incumbent_s_value_to_a_sibling_that_ranks_first`), so an alert that kept its number now names another finding | the cost #368 accepted for the opt-in, now observed: record how many alerts, and state it in the README and in the upgrade note of any default change. The `sibling-*` inputs share no identity and cannot show this, which is why these exist. Not a reason by itself to change the rank (see "The rank and a sibling") |
-| `handoff-fp` or `handback-fp`: another finding = 0 and new > 0 | code scanning did not keep an alert by a value that moved to another finding | read "The alert behind each expected finding": it names which finding's alert is new and which is no longer open. The handoff costs a re-opened alert, not a wrong one, only when the finding that stayed kept its number and the one that came (handoff) is new or the one that went (handback) is no longer open; document which happened |
-| `sibling-*` or `move-*`: new > 0 for `-fp` | an alert is not tracked by the keys ontolint writes, `primaryLocationLineHash` included | not a default: the flag stays opt-in (#191); read the instances of the new alerts and record what code scanning matched them by |
+| `handoff-fp` or `handback-fp`: as expected = yes | the incumbent kept its number and its finding although its value moved: the sibling that came is on a *new* number (handoff), or the one that went is *no longer open* (handback) | the handoff cost nothing in this run; record it for condition 4 |
+| `handoff-fp` or `handback-fp`: the incumbent *replaced* | code scanning did not keep the incumbent's alert by a value that moved: its first number was fixed and it is on another, *new* or *reopened* | the handoff costs a re-opened alert, not a wrong one; record how many for condition 4 and document it |
+| `handoff-fp`: the added sibling *held*, *open elsewhere* or *reopened* | the sibling took an existing alert's number and history | a reassignment by another route: count it with the kept numbers that name another finding |
+| `move-fp`: new > 0, or `sibling-fp` or `move-fp`: a retained finding *replaced* | an alert is not tracked by the keys ontolint writes, `primaryLocationLineHash` included | not a default: the flag stays opt-in (#191); read the instances of the new alerts and record what code scanning matched them by |
 
 ## What `--sarif-fingerprints` writes since issue #289
 
@@ -186,7 +199,7 @@ fix. Accepting the same cost for every user of a default is a separate decision,
 **Observing it** needs a release that carries the key: the Action under test installs the ontolint release `pyproject.toml`
 names from PyPI, so run `observe-sarif-fingerprints.yml` (from a new branch, see "Observe") on a commit whose `pyproject.toml`
 names 0.19.0 or later. The table then answers whether the alerts of `fp`, `move-fp` and `sibling-fp` keep their numbers
-with the same finding behind each (`kept` = the alerts, `another finding` = 0, `new` = 0) while those of the `-plain`
+with the same finding behind each (`kept` = the first upload's alerts, `another finding` = 0, as expected = yes) while those of the `-plain`
 experiments do not, and what `handoff-fp` and `handback-fp` do to the finding behind a kept number.
 
 ## Promotion to the default
@@ -198,8 +211,9 @@ upgrade note that says what adoption was observed to cost, the Action input defa
 
 1. every upload accepted whole: for each experiment and upload, the state is *complete* (the results kept by code scanning
    equal the results of the report, and its analysis has no error and no warning);
-2. `fp` (re-serialized), `move-fp` and `sibling-fp`: kept = the alerts, another finding = 0, new = 0, and as expected =
-   yes (`fp` uploads the kitchen sink twice with every line moved). A row that reads *ambiguous*, *not read* or *missing*
+2. `fp` (re-serialized), `move-fp` and `sibling-fp`: kept = the first upload's alerts, another finding = 0, and as
+   expected = yes (`fp` uploads the kitchen sink twice with every line moved; new = 0 for `fp` and `move-fp`, and the
+   three findings of the added class on new numbers for `sibling-fp`). A row that reads *ambiguous*, *not read* or *missing*
    fails the condition: it is evidence of nothing;
 3. `pair`: as many alerts in the category as results (the run of 2026-11-28 had 15 results in two files, so 15 alerts),
    which keeps the identical findings of the two files apart; `line-fp`: as many alerts as results;
