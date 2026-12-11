@@ -104,9 +104,29 @@ def pytest_command(paths: Sequence[str]) -> Command:
     return command
 
 
+def _exit_code(proc: subprocess.Popen[bytes]) -> int | None:
+    """``proc``'s exit code (minus the signal that ended it), or ``None`` while it runs; ``proc`` is not reaped.
+
+    An unreaped process keeps its id, and so the id of the process group it leads, from being reused: ``_kill`` can
+    still signal that group after its leader exited.  ``Popen.poll`` would reap it.
+    """
+    if proc.returncode is not None:
+        return proc.returncode
+    info = os.waitid(os.P_PID, proc.pid, os.WEXITED | os.WNOHANG | os.WNOWAIT)
+    if info is None:
+        return None
+    return info.si_status if info.si_code == os.CLD_EXITED else -info.si_status
+
+
 def _kill(proc: subprocess.Popen[bytes]) -> None:
-    """Stop a suite and every process it started (pytest-xdist workers), then reap it."""
-    if proc.poll() is None:
+    """Stop the process group ``proc`` leads, then reap ``proc``.
+
+    The group is killed even when its leader already exited: a suite's pytest-xdist workers, or anything else it
+    started, can outlive it.  Nothing has reaped the leader yet (see ``_exit_code``), so the group id still names what
+    this run started; a group whose members are all gone is a ``ProcessLookupError``, and one left with only the
+    zombie leader can be a ``PermissionError`` on macOS.
+    """
+    if proc.returncode is None:
         with contextlib.suppress(ProcessLookupError, PermissionError):
             os.killpg(proc.pid, signal.SIGKILL)
     proc.wait()
@@ -126,7 +146,7 @@ def _wait(running: Sequence[subprocess.Popen[bytes]], started: float, limit: flo
     codes: dict[int, tuple[int, float]] = {}
     while len(codes) < len(running) and time.monotonic() - started <= limit:
         for n, proc in enumerate(running):
-            if n not in codes and (code := proc.poll()) is not None:
+            if n not in codes and (code := _exit_code(proc)) is not None:
                 codes[n] = (code, time.monotonic() - started)
         time.sleep(0.2)
     return codes
@@ -149,7 +169,8 @@ def run_side_by_side(command: Command, suites: int, hogs: int, limit: float) -> 
 
     The hogs spin until the last suite is done (or ``limit`` seconds passed, which abandons the run), so they overlap
     every suite for its whole life; a hog that died early is reported.  Each suite's wall time is taken when that
-    suite exits.  The suites run in their own process groups, so a failure or an interrupt stops them all.
+    suite exits.  The suites run in their own process groups, so a failure or an interrupt stops them all, and what a
+    suite left running when it exited is killed too.
     """
     spinners: list[subprocess.Popen[bytes]] = []
     running: list[subprocess.Popen[bytes]] = []
@@ -167,7 +188,7 @@ def run_side_by_side(command: Command, suites: int, hogs: int, limit: float) -> 
                         )
                     )
             codes = _wait(running, started, limit)
-            hogs_alive = sum(p.poll() is None for p in spinners)
+            hogs_alive = sum(_exit_code(p) is None for p in spinners)
             for proc in running:
                 _kill(proc)
             outcomes = [
