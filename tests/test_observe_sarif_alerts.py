@@ -303,7 +303,7 @@ def test_the_table_counts_kept_new_and_no_longer_open_alerts_by_instance(tmp_pat
     # upload, results, kept by code scanning, without a region, alerts in the category, kept, other finding, new,
     # no longer open, open on the ref
     assert rows["`fp`"] == [
-        "complete / complete", "3 / 3", "3 / 3", "1 / 1", "3 / 3", "1", "0", "2", "2", "3 / 4", "ambiguous"
+        "complete / complete", "3 / 3", "3 / 3", "1 / 1", "3 / 3", "1", "ambiguous", "2", "2", "3 / 4", "ambiguous"
     ]  # fmt: skip
     assert rows["`pair`"] == ["complete", "2", "2", "0", "1", "", "", "", "", "1", ""], "one upload: nothing expected"
     assert "docs/sarif-fingerprints-observation.md" in table
@@ -314,8 +314,8 @@ def test_a_kept_number_whose_instance_holds_another_finding_is_counted_and_named
     keeps the alert by that value, the number is kept and the counts look like a pass; the finding behind it changed."""
     cat = "ontolint-observe-handoff-fp"
     _write(tmp_path, "before.json", _snap())
-    _write(tmp_path, "handoff-fp-first.sarif", _sarif(True))
-    _write(tmp_path, "handoff-fp-second.sarif", _sarif(True, True))
+    _write(tmp_path, "handoff-fp-first.sarif", _reported(("SHACL001", "TODO m")))
+    _write(tmp_path, "handoff-fp-second.sarif", _reported(("SHACL001", "TODO b"), ("SHACL001", "TODO m")))
     _write(
         tmp_path, "handoff-fp-1.json", _bound(_snap([_alert(1, "SHACL001", cat, message="TODO m")]), "handoff-fp", 1)
     )
@@ -607,7 +607,10 @@ def test_a_new_alert_for_the_finding_that_stayed_is_not_read_as_the_one_that_wen
     assert rows["`handback-fp`"][5:9] == ["0", "0", "1", "2"], "kept, other finding, new, no longer open"
     assert rows["`handback-fp`"][-1] == "no (1 of 2)"
     text = script.summarize(tmp_path, ["handback-fp"])
-    assert '* `handback-fp` retained SHACL001 "TODO m": was #2, now #3 (#2 no longer open) (not as expected)' in text
+    assert (
+        '* `handback-fp` retained SHACL001 "TODO m": replaced: was #2 (#2 no longer open), now new #3 (not as expected)'
+        in text
+    )
 
 
 def test_an_adoption_that_keeps_every_number_but_hands_one_to_another_finding_is_not_free(tmp_path: Path) -> None:
@@ -624,9 +627,11 @@ def test_two_findings_with_one_rule_and_one_message_make_the_row_ambiguous(tmp_p
     rows = _two_stage(tmp_path, "sibling-fp", ([M, M], [M, M, B]), ({1: M, 2: M}, {1: M, 2: M, 3: B}))
 
     assert rows["`sibling-fp`"][-1] == "ambiguous"
-    assert "* `sibling-fp`: two findings with one rule and one message; not compared" in script.summarize(
-        tmp_path, ["sibling-fp"]
-    )
+    text = script.summarize(tmp_path, ["sibling-fp"])
+    assert '* `sibling-fp` ambiguous, not compared: the first report holds SHACL001 "TODO m" 2 times' in text
+    assert "alerts #1, #2 hold SHACL001" in text
+    assert rows["`sibling-fp`"][5:9] == ["2", "ambiguous", "1", "0"], "number counts stay, finding figures do not"
+    assert "### Kept numbers that name another finding\n\nNone." in text
 
 
 def test_an_added_finding_that_takes_a_number_another_finding_held_is_named(tmp_path: Path) -> None:
@@ -634,7 +639,7 @@ def test_an_added_finding_that_takes_a_number_another_finding_held_is_named(tmp_
 
     assert rows["`handoff-fp`"][-1] == "no (2 of 2)"
     text = script.summarize(tmp_path, ["handoff-fp"])
-    assert '* `handoff-fp` added SHACL001 "TODO b": took #1, which held TODO m (not as expected)' in text
+    assert '* `handoff-fp` added SHACL001 "TODO b": held: #1, which held TODO m (not as expected)' in text
 
 
 def test_an_alert_that_holds_a_finding_no_report_has_is_not_as_expected(tmp_path: Path) -> None:
@@ -670,18 +675,79 @@ def test_a_removed_finding_whose_alert_is_open_elsewhere_on_the_ref_is_not_fixed
     assert "#1 left the category and is still open on the ref (not as expected)" in text
 
 
-def test_an_added_finding_on_a_number_that_was_fixed_before_is_a_reopening_not_a_new_alert(tmp_path: Path) -> None:
+@pytest.mark.parametrize(
+    ("open_elsewhere", "fixed", "verdict", "reads"),
+    [
+        ((), (), "yes", "new #3"),
+        ((), (3,), "no (1 of 2)", "reopened: #3, reopened (fixed on the ref after the first upload) (not as expected)"),
+        ((3,), (), "no (1 of 2)", "open elsewhere: #3, open on the ref outside the category after the first upload"),
+    ],
+    ids=["new", "reopened", "open elsewhere"],
+)
+def test_an_added_finding_is_as_expected_only_on_a_number_new_to_the_ref(
+    tmp_path: Path, open_elsewhere: tuple[int, ...], fixed: tuple[int, ...], verdict: str, reads: str
+) -> None:
+    """#377 review: an incumbent #2 kept, and the added sibling on #3.  Whether #3 was open in another category, fixed,
+    or never seen on the ref after the first upload, the counts read the same; only a new number is as expected, as
+    the others carry an existing alert's history into the added finding."""
     cat = "ontolint-observe-handoff-fp"
-    _two_stage(tmp_path, "handoff-fp", ([M], [B, M]), ({1: M}, {1: M, 2: B}))
-    first = _bound(_snap([_alert(1, M[0], cat, message=M[1])], fixed=[{"number": 2, "category": cat}]), "handoff-fp", 1)
+    _two_stage(tmp_path, "handoff-fp", ([M], [B, M]), ({2: M}, {2: M, 3: B}))
+    held = [_alert(2, M[0], cat, message=M[1])] + [_alert(n, "R", "ontolint-observe-plain") for n in open_elsewhere]
+    first = _bound(_snap(held, fixed=[{"number": n, "category": cat} for n in fixed]), "handoff-fp", 1)
     _write(tmp_path, "handoff-fp-1.json", first)
 
-    rows = _rows(script.summarize(tmp_path, ["handoff-fp"]))
+    text = script.summarize(tmp_path, ["handoff-fp"])
 
-    assert rows["`handoff-fp`"][-1] == "yes"
-    assert 'added SHACL001 "TODO b": reopened #2 (fixed before the first upload)' in script.summarize(
-        tmp_path, ["handoff-fp"]
+    assert _rows(text)["`handoff-fp`"][-1] == verdict
+    assert f'added SHACL001 "TODO b": {reads}' in text
+
+
+@pytest.mark.parametrize(
+    ("fixed", "reads"),
+    [((), "now new #3"), ((3,), "now #3, reopened (fixed on the ref after the first upload)")],
+    ids=["new", "reopened"],
+)
+def test_a_retained_finding_on_another_number_says_whether_that_number_is_new_or_reopened(
+    tmp_path: Path, fixed: tuple[int, ...], reads: str
+) -> None:
+    """#377 review: the handback incumbent moving from #2 to #3 read the same whether #3 was fixed before or not."""
+    cat = "ontolint-observe-handback-fp"
+    _two_stage(tmp_path, "handback-fp", ([B, M], [M]), ({1: B, 2: M}, {3: M}))
+    held = [_alert(1, B[0], cat, message=B[1]), _alert(2, M[0], cat, message=M[1])]
+    first = _bound(_snap(held, fixed=[{"number": n, "category": cat} for n in fixed]), "handback-fp", 2)
+    _write(tmp_path, "handback-fp-1.json", first)
+
+    text = script.summarize(tmp_path, ["handback-fp"])
+
+    assert f'retained SHACL001 "TODO m": replaced: was #2 (#2 no longer open), {reads} (not as expected)' in text
+
+
+def test_a_retained_finding_whose_old_number_now_holds_another_finding_is_reassigned(tmp_path: Path) -> None:
+    rows = _two_stage(tmp_path, "handoff-fp", ([M], [B, M]), ({1: M}, {1: B, 2: M}))
+
+    assert rows["`handoff-fp`"][6] == "1", "another finding"
+    text = script.summarize(tmp_path, ["handoff-fp"])
+    assert 'retained SHACL001 "TODO m": reassigned: was #1 (#1 still open, now TODO b), now new #2' in text
+
+
+def test_an_alert_with_two_messages_is_ambiguous_and_named_for_what_it_holds(tmp_path: Path) -> None:
+    """#377 review: a number with two results was reduced to one by the last one, and the reason given was a shared
+    rule and message even when the messages differ."""
+    rows = _two_stage(tmp_path, "sibling-fp", ([M, B], [M, B]), ({1: M, 2: B}, {1: M, 2: B}))
+    snap = _snap([_alert(1, M[0], "ontolint-observe-sibling-fp", message=M[1])])
+    two = _bound(snap, "sibling-fp", 2)
+    two["upload"]["alerts"].append({"number": 1, "rule": B[0], "message": B[1], "start_line": 3})
+    _write(tmp_path, "sibling-fp-2.json", two)
+
+    text = script.summarize(tmp_path, ["sibling-fp"])
+
+    rows = _rows(text)
+    assert rows["`sibling-fp`"][6] == "ambiguous" and rows["`sibling-fp`"][-1] == "ambiguous"
+    assert (
+        '* `sibling-fp` ambiguous, not compared: alert #1 holds 2 results after the second upload (SHACL001 "TODO m"; '
+        'SHACL001 "TODO b")' in text
     )
+    assert "one rule and one message" not in text
 
 
 def test_a_result_without_a_region_is_one_whose_locations_hold_no_region() -> None:

@@ -476,27 +476,80 @@ def _inverse(alerts: Mapping[int, Key]) -> dict[Key, int] | None:
 
 
 class _Stages:
-    """What the two snapshots of a two-stage experiment say about its alerts, built once (#377)."""
+    """What the two snapshots of a two-stage experiment say about its alerts, built once (#377).
+
+    The findings behind the numbers are those of each upload's own analysis (:func:`findings_in_category`); the ref-wide
+    lists of the first snapshot say what a number was before the second upload: open outside the category, or fixed."""
 
     def __init__(self, name: str, snaps: tuple[Mapping[str, Any], Mapping[str, Any]]) -> None:
         one, two = snaps
         self.before, self.after = findings_in_category(one, name), findings_in_category(two, name)
+        self.held = (_per_alert(one, name), _per_alert(two, name))
         self.old, self.new = _inverse(self.before), _inverse(self.after)
-        self.open_on_ref = {a["number"] for a in two["open"]}
+        self.open_before = {a["number"] for a in one["open"]}
         self.fixed_before = {a["number"] for a in one.get("fixed", [])}
-        # An alert with two instances in the category holds two results under one number: not told apart either.
-        per_alert = [*_per_alert(one, name).values(), *_per_alert(two, name).values()]
-        self.crowded = any(len(found) > 1 for found in per_alert)
+        self.open_on_ref = {a["number"] for a in two["open"]}
 
 
 def _per_alert(snap: Mapping[str, Any], name: str) -> dict[int, list[Key]]:
-    """Every instance in the category of ``name`` of each open alert (``findings_in_category`` keeps one per alert)."""
+    """Every finding in the category of ``name`` under each alert number (``findings_in_category`` keeps one)."""
+    bound = bound_alerts(snap, name)
+    found: dict[int, list[Key]] = {}
+    if bound is not None:
+        for r in bound:
+            if r["number"] is not None:
+                found.setdefault(r["number"], []).append((r["rule"], r["message"]))
+        return found
     wanted = category(name)
     return {
-        a["number"]: found
+        a["number"]: held
         for a in snap["open"]
-        if (found := [(a.get("rule", ""), i.get("message", "")) for i in a["instances"] if _open_in(i, wanted)])
+        if (held := [(a.get("rule", ""), i.get("message", "")) for i in a["instances"] if _open_in(i, wanted)])
     }
+
+
+def _quoted(finding: Key) -> str:
+    return f'{finding[0]} "{_short(finding[1], 50)}"'
+
+
+STAGES = ("first", "second")
+
+
+def ambiguity(reports: Sequence[Sequence[Mapping[str, Any]]], stages: _Stages) -> list[str]:
+    """Why the findings of a two-stage experiment cannot be matched to its alerts one to one, each reason named; empty
+    when they can.  A row with a reason is *ambiguous*: neither its *Other finding* nor its *As expected* is read."""
+    reasons = []
+    for stage, report, held in zip(STAGES, reports, stages.held, strict=True):
+        reasons += [
+            f"the {stage} report holds {_quoted(key)} {n} times" for key, n in sorted(_keys(report).items()) if n > 1
+        ]
+        reasons += [
+            f"alert #{n} holds {len(found)} results after the {stage} upload ({'; '.join(map(_quoted, found))})"
+            for n, found in sorted(held.items())
+            if len(found) > 1
+        ]
+        numbers: dict[Key, list[int]] = {}
+        for n, found in sorted(held.items()):
+            for key in set(found):
+                numbers.setdefault(key, []).append(n)
+        reasons += [
+            f"alerts {', '.join(f'#{n}' for n in ns)} hold {_quoted(key)} after the {stage} upload"
+            for key, ns in sorted(numbers.items())
+            if len(ns) > 1
+        ]
+    return reasons
+
+
+def _history(number: int, stages: _Stages) -> tuple[str, str]:
+    """What ``number`` was after the first upload: ``(outcome, how it reads)``.  Only *new* is a number the second
+    upload allocated; the others carry an existing alert's history."""
+    if number in stages.before:
+        return "held", f"#{number}, which held {_short(stages.before[number][1], 50)}"
+    if number in stages.open_before:
+        return "open elsewhere", f"#{number}, open on the ref outside the category after the first upload"
+    if number in stages.fixed_before:
+        return "reopened", f"#{number}, reopened (fixed on the ref after the first upload)"
+    return "new", f"new #{number}"
 
 
 def _now(number: int, stages: _Stages) -> str:
@@ -508,9 +561,14 @@ def _now(number: int, stages: _Stages) -> str:
 
 
 def _retained(old: int | None, new: int | None, stages: _Stages) -> tuple[bool, str]:
+    """A finding in both reports: *kept* when its number is, else *replaced* (its old number fixed, another for it) or
+    *reassigned* (its old number still holds another finding of the category)."""
     if old is None or new is None:
         return False, f"alert #{old or '-'} after the first upload, #{new or '-'} after the second"
-    return old == new, f"kept #{old}" if old == new else f"was #{old}, now #{new} ({_now(old, stages)})"
+    if old == new:
+        return True, f"kept #{old}"
+    outcome = "reassigned" if old in stages.after else "replaced"
+    return False, f"{outcome}: was #{old} ({_now(old, stages)}), now {_history(new, stages)[1]}"
 
 
 def _removed(old: int | None, stages: _Stages) -> tuple[bool, str]:
@@ -520,13 +578,12 @@ def _removed(old: int | None, stages: _Stages) -> tuple[bool, str]:
 
 
 def _added(new: int | None, stages: _Stages) -> tuple[bool, str]:
+    """A finding only in the second report: as expected only on a *new* number.  A number held in the category, open
+    elsewhere on the ref, or fixed there before carries another alert's history into this finding (#377)."""
     if new is None:
         return False, "has no alert"
-    if new in stages.before:
-        return False, f"took #{new}, which held {_short(stages.before[new][1], 50)}"
-    if new in stages.fixed_before:
-        return True, f"reopened #{new} (fixed before the first upload)"
-    return True, f"new #{new}"
+    outcome, how = _history(new, stages)
+    return outcome == "new", how if outcome == "new" else f"{outcome}: {how}"
 
 
 def _check(kind: str, finding: Key, stages: _Stages) -> tuple[bool, str]:
@@ -540,7 +597,7 @@ def _check(kind: str, finding: Key, stages: _Stages) -> tuple[bool, str]:
 def _unexpected(stages: _Stages, reports: Sequence[Sequence[Mapping[str, Any]]]) -> list[tuple[str, str]]:
     """The alerts of the category that hold a finding no report has: ``(what, how it reads)``."""
     found = []
-    for stage, held, report in zip(("first", "second"), (stages.before, stages.after), reports, strict=True):
+    for stage, held, report in zip(STAGES, (stages.before, stages.after), reports, strict=True):
         wanted = set(_keys(report))
         found += [
             (f"unexpected in the {stage} upload", f"#{n} holds {rule} {_short(message, 50)}")
@@ -556,19 +613,38 @@ def _line(name: str, kind: str, finding: Key, ok: bool, what: str) -> str:
 
 
 def _against_expected(
-    name: str, reports: tuple[list[dict[str, Any]], list[dict[str, Any]]], snaps: tuple[Any, Any]
+    name: str, reports: tuple[list[dict[str, Any]], list[dict[str, Any]]], stages: _Stages
 ) -> tuple[str, list[str]]:
     """The *As expected* cell of a two-stage experiment whose uploads are complete, and the lines that explain it."""
     expect = expected(*reports)
-    stages = _Stages(name, snaps)
-    if expect is None or stages.old is None or stages.new is None or stages.crowded:
-        return "ambiguous", [f"* `{name}`: two findings with one rule and one message; not compared"]
+    reasons = ambiguity(reports, stages)
+    if expect is None or stages.old is None or stages.new is None or reasons:
+        return "ambiguous", [f"* `{name}` ambiguous, not compared: {reason}" for reason in reasons]
     checks = [(kind, finding, *_check(kind, finding, stages)) for kind, found in expect.items() for finding in found]
     checks += [(what, ("", ""), False, how) for what, how in _unexpected(stages, reports)]
     misses = [c for c in checks if not c[2]]
     shown = checks if len(checks) <= SHOWN_CHECKS else misses
     lines = [_line(name, *check) for check in shown]
     return ("yes" if not misses else f"no ({len(misses)} of {len(checks)})"), lines
+
+
+def _finding_cells(
+    name: str, snaps: tuple[Mapping[str, Any], Mapping[str, Any]], reports: tuple[Any, Any]
+) -> tuple[str, str, list[str], list[str]]:
+    """The *Other finding* and *As expected* cells of a two-stage experiment whose uploads are complete, with the
+    lines that list its reassigned numbers and explain its verdict."""
+    stages = _Stages(name, snaps)
+    first, second = reports
+    if ambiguity((first or [], second or []), stages):
+        # The numbers are the analyses' own; which finding each holds is not, so no figure is read from it (#377).
+        other, moved = "ambiguous", []
+    else:
+        found = reassigned(*snaps, name)
+        other, moved = str(len(found)), [f"* `{name}` #{n}: {_short(b)} → {_short(a)}" for n, b, a in found]
+    if first is None or second is None:
+        return other, "", moved, []
+    verdict, explained = _against_expected(name, (first, second), stages)
+    return other, verdict, moved, explained
 
 
 def summarize(directory: Path, names: Sequence[str]) -> str:
@@ -599,8 +675,9 @@ def summarize(directory: Path, names: Sequence[str]) -> str:
         "analysis than in the first's. "
         "*Kept by code scanning* is the `results_count` of the upload's analysis. "
         "*As expected* checks the alert behind each finding of a two-stage experiment against its two reports (rule "
-        "and message): a retained finding keeps its number, a removed one is no longer open, an added one is new; "
-        "*ambiguous* when two findings share a rule and a message.",
+        "and message): a retained finding keeps its number, a removed one is no longer open, an added one is on a "
+        "number new to the ref; *ambiguous* when findings and alerts cannot be matched one to one (each reason is "
+        "listed, and *Other finding* is not read either).",
         "",
         "| Experiment | Upload (1st / 2nd) | Results (1st / 2nd upload) | Kept by code scanning (1st / 2nd) "
         "| Without a region | Alerts in the category (1st / 2nd) | Kept | Other finding | New | No longer open "
@@ -628,12 +705,10 @@ def summarize(directory: Path, names: Sequence[str]) -> str:
         a2 = in_category(two, name) if twice and two is not None and complete[1] else None
         kept = other = new = gone = verdict = ""
         if twice and a1 is not None and a2 is not None and one is not None and two is not None:
-            moved = reassigned(one, two, name)
-            kept, other, new, gone = str(len(a1 & a2)), str(len(moved)), str(len(a2 - a1)), str(len(a1 - a2))
-            handed += [f"* `{name}` #{n}: {_short(b)} → {_short(a)}" for n, b, a in moved]
-            if first_sarif is not None and second_sarif is not None:
-                verdict, explained = _against_expected(name, (first_sarif, second_sarif), (one, two))
-                behind += explained
+            kept, new, gone = str(len(a1 & a2)), str(len(a2 - a1)), str(len(a1 - a2))
+            other, verdict, moved, explained = _finding_cells(name, (one, two), (first_sarif, second_sarif))
+            handed += moved
+            behind += explained
         elif twice:
             kept = other = new = gone = verdict = "not read"
         analyses = [accepted(one), accepted(two)]
