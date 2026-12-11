@@ -111,9 +111,9 @@ def test_an_unknown_control_or_a_module_that_is_not_imported_is_named() -> None:
 
 
 TEST = "tests/test_x.py::test_the_scan_is_linear"
-RATIO_FAILURE = (
-    f"E   AssertionError: 4 times the input took 1s against 0.1s: 10.0x, not about 4x\nFAILED {TEST} - AssertionError"
-)
+TIMED = "4 times the input took 1.000s against 0.100s: 10.0x, not about 4x"
+RATIO_FAILURE = f"E   AssertionError: {TIMED}\nFAILED {TEST} - AssertionError: {TIMED}\n1 failed in 1.50s"
+PASSED = "1 passed in 0.50s"
 
 
 def _outcome(monkeypatch: pytest.MonkeyPatch, code: int, stdout: str = "", stderr: str = "") -> object:
@@ -122,27 +122,59 @@ def _outcome(monkeypatch: pytest.MonkeyPatch, code: int, stdout: str = "", stder
     return runner.run(TEST, "sniff", None)
 
 
+def _labelled(label: str) -> str:
+    return f"E   AssertionError: {label}: {TIMED}\nFAILED {TEST} - AssertionError: {label}: {TIMED}\n1 failed in 1.50s"
+
+
 @pytest.mark.parametrize(
-    ("code", "stdout", "stderr", "detected"),
+    ("code", "stdout", "passed", "detected"),
     [
-        (1, RATIO_FAILURE, "", True),
-        (0, "1 passed", "", False),
-        (1, f"E   assert 1 == 2\nFAILED {TEST} - assert 1 == 2", "", False),  # another assertion
-        (1, "E   AssertionError: 5.0x, not about 4x\nFAILED tests/other.py::test_y - x", "", False),  # another test
-        (1, "ERROR collecting tests/test_x.py", "", False),
-        (2, "interrupted", "", False),
-        (3, "INTERNALERROR> boom", "", False),
-        (4, "", "usage: pytest", False),
-        (5, "no tests ran", "", False),
+        (1, RATIO_FAILURE, False, True),
+        (1, _labelled("sniff"), False, True),  # labelled with the control's callable
+        (0, PASSED, True, False),
+        (0, "1 passed, 2 warnings in 0.50s", True, False),
+        (0, "1 skipped in 0.01s", False, False),  # not run: shows nothing
+        (0, "1 xfailed in 0.01s", False, False),
+        (0, "1 deselected in 0.01s", False, False),
+        (0, "", False, False),
+        (1, f"E   assert 1 == 2\nFAILED {TEST} - assert 1 == 2\n1 failed in 0.1s", False, False),  # another
+        (1, f"E   AssertionError: {TIMED}\nFAILED tests/other.py::test_y - x\n1 failed in 1s", False, False),
+        (1, RATIO_FAILURE.replace(TEST, TEST + "_too"), False, False),  # a test whose name starts with this one
+        # The control's callable passed and another one failed its ratio in the same test (PR #393).
+        (1, _labelled("redact_userinfo"), False, False),
+        (1, "ERROR collecting tests/test_x.py\n1 error in 0.1s", False, False),
+        (2, "interrupted", False, False),
+        (3, "INTERNALERROR> boom", False, False),
+        (4, "", False, False),  # pytest says why on stderr
+        (5, "no tests ran in 0.01s", False, False),
     ],
 )
 def test_a_control_is_seen_only_by_the_ratio_failure_of_its_own_test(
-    monkeypatch: pytest.MonkeyPatch, code: int, stdout: str, stderr: str, detected: bool
+    monkeypatch: pytest.MonkeyPatch, code: int, stdout: str, passed: bool, detected: bool
 ) -> None:
-    outcome = _outcome(monkeypatch, code, stdout, stderr)
+    outcome = _outcome(monkeypatch, code, stdout)
     assert outcome.detected is detected  # type: ignore[attr-defined]
-    assert outcome.passed is (code == 0)  # type: ignore[attr-defined]
-    assert outcome.broken is (code != 0 and not detected)  # type: ignore[attr-defined]
+    assert outcome.passed is passed  # type: ignore[attr-defined]
+    assert outcome.broken is not (passed or detected)  # type: ignore[attr-defined]
+    if outcome.broken:  # type: ignore[attr-defined]
+        assert "BROKEN" in outcome.describe()  # type: ignore[attr-defined]
+
+
+def test_the_ratio_of_another_callable_is_named(monkeypatch: pytest.MonkeyPatch) -> None:
+    outcome = _outcome(monkeypatch, 1, _labelled("redact_userinfo"))
+    assert outcome.describe() == "BROKEN: the ratio of redact_userinfo, not of sniff (exit 1)"  # type: ignore[attr-defined]
+
+
+def test_a_skipped_baseline_fails_the_runner(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.setattr(runner, "ROWS", (("sniff", TEST),))
+    skipped = subprocess.CompletedProcess([], 0, "1 skipped in 0.01s", "")
+    seen = subprocess.CompletedProcess([], 1, RATIO_FAILURE, "")
+    monkeypatch.setattr(runner.subprocess, "run", lambda _argv, env, **_k: seen if "CONTROL" in env else skipped)
+
+    assert runner.main([]) == 1
+    assert "BROKEN: exit 0 without one test run and passed (1 skipped)" in capsys.readouterr().out
 
 
 @pytest.mark.parametrize("code", [2, 3, 4, 5])
@@ -151,7 +183,7 @@ def test_the_runner_exits_nonzero_and_says_why_when_pytest_itself_fails(
 ) -> None:
     """A run that exits 0 without a control and ``code`` with it is not a detection."""
     monkeypatch.setattr(runner, "ROWS", (("sniff", TEST),))
-    clean = subprocess.CompletedProcess([], 0, "1 passed", "")
+    clean = subprocess.CompletedProcess([], 0, PASSED, "")
     broken = subprocess.CompletedProcess([], code, "INTERNALERROR> boom", "")
     monkeypatch.setattr(runner.subprocess, "run", lambda _argv, env, **_k: broken if "CONTROL" in env else clean)
 
@@ -163,7 +195,7 @@ def test_the_runner_exits_nonzero_and_says_why_when_pytest_itself_fails(
 
 def test_the_runner_accepts_a_control_that_fails_its_ratio(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(runner, "ROWS", (("sniff", TEST),))
-    clean = subprocess.CompletedProcess([], 0, "1 passed", "")
+    clean = subprocess.CompletedProcess([], 0, PASSED, "")
     seen = subprocess.CompletedProcess([], 1, RATIO_FAILURE, "")
     monkeypatch.setattr(runner.subprocess, "run", lambda _argv, env, **_k: seen if "CONTROL" in env else clean)
 
