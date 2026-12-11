@@ -246,6 +246,19 @@ def test_an_open_alert_in_any_category_of_the_experiment_refuses_the_start_and_s
     assert "4, 31." in text, "an alert of another category (8) is not blamed"
 
 
+def test_an_open_alert_with_a_fixed_instance_in_the_experiment_refuses_the_start_though_the_table_skips_it() -> None:
+    """#376 review: preflight and the table use different category rules, on purpose.  The table counts an alert in a
+    category through an open instance there; preflight refuses one whose instance there is fixed, because a later upload
+    to that category would bring it back under its number, and it is in no fixed list to read it as reopened."""
+    alert = _alert(12, "R", "ontolint-observe-fp", "codeql")
+    alert["instances"][0]["state"] = "fixed"
+    snap = _snap([alert])
+
+    assert script.in_category(snap, "fp") == set()
+    assert script.of_the_experiment(snap) == {12: ["ontolint-observe-fp"]}
+    assert "1 alert(s)" in script.check_clean(snap)[0]
+
+
 def test_a_long_list_of_alerts_is_cut_short_in_the_message() -> None:
     reasons = script.check_clean(_snap([_alert(n, "R", "ontolint-observe-fp") for n in range(1, 139)]))
 

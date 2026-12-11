@@ -29,7 +29,12 @@ start over. Run 46123087281 started from 138 alerts a failed run had left, so it
 said nothing about what one upload does to an empty branch (#297). A refused run closes nothing: what is there was not
 opened by it. Close such alerts by uploading an empty SARIF report (`runs[0].results: []`) once per category it names, or use
 a branch that never ran the experiment. Alerts that were *fixed* by an earlier run are not refused; they are counted in the
-table (a fixed alert that returns reopens under its old number), and a new branch has none.
+table (a fixed alert that returns reopens under its old number), and a new branch has none. The refusal is stricter than the
+table on purpose: it counts an alert open on the ref with an instance in a category of the experiment **whatever that
+instance's state**, while the table counts an alert in a category only through an instance open there. An alert open
+elsewhere with a fixed instance in an experiment's category would come back under its number when that category is uploaded
+again, and it is in neither the open nor the fixed list of that category, so it would read as a new alert; refusing it keeps
+every number the run reads either fixed before the run (listed) or the run's own.
 
 Every upload is a job of its own (`plain`, `fp`, `reserialized`, `pair`, and one matrix entry per probe), chained with `needs`,
 because `github/codeql-action/upload-sarif` accepts **one upload per category per job** ("only one run of the codeql/analyze or

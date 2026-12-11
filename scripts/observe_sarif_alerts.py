@@ -312,7 +312,11 @@ def upload_state(snap: Mapping[str, Any] | None, results: int | None) -> str:
 
 
 def of_the_experiment(snap: Mapping[str, Any]) -> dict[int, list[str]]:
-    """The open alerts that have an instance in any category of the experiment, with those categories."""
+    """The open alerts that have an instance in any category of the experiment, with those categories.
+
+    Whatever the instance's state, unlike :func:`in_category`: an alert open on the ref with a fixed instance in a
+    category of the experiment comes back under its number when that category is uploaded again, and is in no list the
+    table could tell it from a new alert by, so it refuses the start too (#376)."""
     found: dict[int, list[str]] = {}
     for alert in snap["open"]:
         names = sorted({i["category"] for i in alert["instances"] if i["category"].startswith(PREFIX)})
