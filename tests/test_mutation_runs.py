@@ -193,6 +193,7 @@ class FakeGh:
 
     def __init__(self, job: dict[str, Any] | None, files: dict[str, str] | None, failing: Sequence[str] = ()) -> None:
         self.job, self.files, self.failing = job, files, failing
+        self.annotations = ""
         self.calls: list[list[str]] = []
 
     def __call__(self, argv: Sequence[str]) -> str:
@@ -201,6 +202,8 @@ class FakeGh:
             raise RuntimeError("HTTP 502")
         if argv[:3] == ["gh", "run", "list"]:
             return json.dumps([{"databaseId": 1, "status": "completed", "createdAt": "2026-12-08T00:00:00Z"}])
+        if argv[:2] == ["gh", "api"]:
+            return self.annotations
         if script.RUN_FIELDS in argv:  # a named run
             return json.dumps({"databaseId": int(argv[3]), "status": "completed", "createdAt": "2026-12-08T00:00:00Z"})
         if "--log" in argv:
@@ -442,3 +445,20 @@ def test_the_jobs_are_those_of_the_attempt_read(tmp_path: Path) -> None:
     script.fetch(gh, {"databaseId": 1, "attempt": 2}, tmp_path)
 
     assert ["gh", "run", "view", "1", "--attempt", "2", "--json", "jobs"] in gh.calls
+
+
+def test_the_runner_s_annotation_says_the_limit_cut_the_job_whatever_it_was(tmp_path: Path) -> None:
+    """Run 46122669870 was cut at the former limit of 120 minutes; only its annotation says so."""
+    job = _job("cancelled", run="cancelled") | {
+        "startedAt": "2026-11-28T07:45:40Z",
+        "completedAt": "2026-11-28T09:45:50Z",
+    }
+    gh = FakeGh(job, {"mutation.log": "Progress 3104/3104\n"})
+    assert script.classify(script.fetch(gh, {"databaseId": 1}, tmp_path)) == "cancelled"
+
+    gh.annotations = "The job has exceeded the maximum execution time of 2h0m0s\nThe operation was canceled.\n"
+    assert script.classify(script.fetch(gh, {"databaseId": 1}, tmp_path)) == "hung before the supervisor"
+    unread = FakeGh(job, {"mutation.log": "Progress 3104/3104\n"}, failing=["api"])
+    evidence = script.fetch(unread, {"databaseId": 1}, tmp_path / "unread")
+    assert evidence is not None and evidence.annotations == "", "no annotations: the duration alone is read"
+    assert script.classify(evidence) == "cancelled"
