@@ -55,16 +55,32 @@ def _snap(open_alerts: Sequence[dict[str, Any]] = (), fixed: Sequence[dict[str, 
 
 def _bound(snap: dict[str, Any], name: str, results: int, outcome: str = "success", **extra: str) -> dict[str, Any]:
     """``snap`` as a stage's snapshot holds it: bound to the upload that preceded it and to that upload's analysis,
-    whose ``warning`` or ``error`` ``extra`` sets."""
+    whose ``warning`` or ``error`` ``extra`` sets.  The analysis names the alerts that ``snap`` has open in the category
+    (one result per instance there), as its SARIF would."""
+    cat = f"ontolint-observe-{name}"
+    alerts = [
+        {"number": a["number"], "rule": a["rule"], "message": i["message"], "start_line": i["start_line"]}
+        for a in snap["open"]
+        for i in a["instances"]
+        if i["category"] == cat and i.get("state", "open") in {"open", ""}
+    ]
     analysis = {
-        "category": f"ontolint-observe-{name}",
+        "id": 1,
+        "category": cat,
+        "commit_sha": "c0",
         "created_at": "2026-12-01T10:00:00Z",
         "sarif_id": "s1",
         "results_count": results,
         "warning": "",
         "error": "",
     } | extra
-    upload = {"category": analysis["category"], "sarif_id": "s1", "outcome": outcome, "analyses": [analysis]}
+    upload = {
+        "category": analysis["category"],
+        "sarif_id": "s1",
+        "outcome": outcome,
+        "analyses": [analysis],
+        "alerts": alerts,
+    }
     return snap | {"upload": upload}
 
 
@@ -85,15 +101,21 @@ class FakeGh:
         open_alerts: Sequence[dict[str, Any]],
         fixed: Sequence[dict[str, Any]] = (),
         analyses: Sequence[dict[str, Any]] = (),
+        sarif: dict[int, list[dict[str, Any]]] | None = None,
     ) -> None:
         self.open_alerts = list(open_alerts)
         self.fixed = list(fixed)
         self.analyses = list(analyses)
+        self.sarif = sarif or {}
+        """The results of each analysis id, as its SARIF download serves them."""
         self.calls: list[list[str]] = []
 
     def __call__(self, argv: Sequence[str]) -> str:
         self.calls.append(list(argv))
         path = argv[-1]
+        if "/analyses/" in path:
+            assert "Accept: application/sarif+json" in argv
+            return json.dumps({"runs": [{"results": self.sarif.get(int(path.rsplit("/", 1)[1]), [])}]})
         if "/instances" in path:
             number = int(path.split("/alerts/")[1].split("/")[0])
             alert = next(a for a in self.open_alerts if a["number"] == number)
@@ -101,6 +123,7 @@ class FakeGh:
                 [
                     {
                         "ref": REF,
+                        "commit_sha": "c0",
                         "category": i["category"],
                         "location": {"path": i["path"], "start_line": i["start_line"], "end_line": i["start_line"]},
                         "message": {"text": i["message"]},
@@ -146,7 +169,16 @@ def test_a_snapshot_holds_the_instances_of_every_open_alert_and_the_category_of_
     assert [a["number"] for a in taken["open"]] == [1, 2, 3, 4, 5], "all pages are read"
     assert all(
         a["instances"]
-        == [{"category": "ontolint-observe-a", "state": "", "path": "obs/x.ttl", "start_line": 6, "message": "m"}]
+        == [
+            {
+                "category": "ontolint-observe-a",
+                "state": "",
+                "commit_sha": "c0",
+                "path": "obs/x.ttl",
+                "start_line": 6,
+                "message": "m",
+            }
+        ]
         for a in taken["open"]
     )
     assert taken["fixed"] == [{"number": 9, "category": "ontolint-observe-b"}]
@@ -305,9 +337,11 @@ def test_a_kept_number_that_holds_the_same_finding_on_another_line_is_not_anothe
     assert script.reassigned(one, _snap([_alert(3, "LEX002", "ontolint-observe-move-fp", message="ex:A")]), "move-fp")
 
 
-def _analysis(category: str, created_at: str, sarif_id: str, results: int, **extra: str) -> dict[str, Any]:
+def _analysis(category: str, created_at: str, sarif_id: str, results: int, **extra: Any) -> dict[str, Any]:
     return {
+        "id": sum(map(ord, sarif_id)),
         "category": category,
+        "commit_sha": "c0",
         "created_at": created_at,
         "sarif_id": sarif_id,
         "results_count": results,
@@ -489,10 +523,10 @@ def test_snapshot_binds_the_upload_it_is_given(tmp_path: Path) -> None:
     env = {"GITHUB_REPOSITORY": REPO, "GITHUB_REF": REF}
     argv = ["snapshot", "--name", "line-fp", "--stage", "1", "--out", str(tmp_path)]
 
-    assert (
-        script.main([*argv, "--sarif-id", "abc", "--upload-outcome", "success"], env, FakeGh([], analyses=[analysis]))
-        == 0
-    )
+    result = {"ruleId": "R", "message": {"text": "m"}, "properties": {"github/alertNumber": 4}}
+    gh = FakeGh([], analyses=[analysis], sarif={analysis["id"]: [result]})
+
+    assert script.main([*argv, "--sarif-id", "abc", "--upload-outcome", "success"], env, gh) == 0
 
     upload = json.loads((tmp_path / "line-fp-1.json").read_text(encoding="utf-8"))["upload"]
     assert upload == {
@@ -500,7 +534,46 @@ def test_snapshot_binds_the_upload_it_is_given(tmp_path: Path) -> None:
         "sarif_id": "abc",
         "outcome": "success",
         "analyses": [analysis],
+        "alerts": [{"number": 4, "rule": "R", "message": "m", "start_line": None}],
     }
+
+
+def test_the_alerts_of_an_upload_are_read_from_its_own_analysis_not_from_the_ref_wide_instances() -> None:
+    """#376 review: the instances are listed per ref, by calls that name no upload.  An older upload at the same commit
+    can leave an open instance in the category with another message; the upload's own analysis names its alerts."""
+    cat = "ontolint-observe-handoff-fp"
+    own = _analysis(cat, "2026-12-01T10:00:00Z", "own", 2)
+    results = [
+        {
+            "ruleId": "SHACL001",
+            "message": {"text": "TODO b"},
+            "locations": [{"physicalLocation": {"region": {"startLine": 7}}}],
+            "properties": {"github/alertNumber": 1},
+        },
+        {"ruleId": "SHACL001", "message": {"text": "TODO m"}, "properties": {"github/alertNumber": 2}},
+        {"ruleId": "SHACL001", "message": {"text": "no alert"}},
+    ]
+    stale = _alert(1, "SHACL001", cat, message="TODO m")  # what the ref-wide instance still says
+    upload = {"category": cat, "sarif_id": "own", "outcome": "success"}
+
+    taken = script.snapshot(FakeGh([stale], analyses=[own], sarif={own["id"]: results}), REPO, REF, upload)
+
+    assert script.findings_in_category(taken, "handoff-fp") == {1: ("SHACL001", "TODO b"), 2: ("SHACL001", "TODO m")}
+    assert script.in_category(taken, "handoff-fp") == {1, 2}, "a result without an alert number names no alert"
+    assert taken["upload"]["alerts"][0]["start_line"] == 7
+    assert taken["open"][0]["instances"][0]["commit_sha"] == "c0", "the instances keep their provenance"
+    assert taken["upload"]["analyses"][0]["commit_sha"] == "c0"
+    assert script.upload_state(taken, 1) == "mismatch"
+    assert script.upload_state(taken, 2) == "complete"
+
+
+def test_a_complete_analysis_whose_alerts_were_not_read_is_unbound() -> None:
+    """Without the analysis's own alert numbers the table would fall back on the ref-wide lists: not counted."""
+    taken = _bound(_snap(), "fp", 1)
+    del taken["upload"]["alerts"]
+
+    assert script.upload_state(taken, 1) == "unbound"
+    assert script.upload_state(_bound(_snap(), "fp", 1), 1) == "complete"
 
 
 def test_snapshot_writes_the_file_the_table_reads(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:

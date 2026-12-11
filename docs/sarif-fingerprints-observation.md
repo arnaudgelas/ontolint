@@ -49,7 +49,11 @@ branch it ran from, which is why the second run started from alerts.
 that uploaded it; run 46123087281 uploaded one path to two categories, so 135 alerts held an instance of each and a category's count
 was not what its upload had made. Each experiment now uploads a path of its own (`obs/<name>/...`), and the tables count an alert
 in a category when **one of its instances** is (`GET /repos/{owner}/{repo}/code-scanning/alerts/{n}/instances`), not when its latest
-instance is. The workflow does the reading in `scripts/observe_sarif_alerts.py`, which is tested on the shape of the API's answers.
+instance is. Since #376 the alerts of an upload are read from **that upload's own analysis**: its SARIF
+(`GET /repos/{owner}/{repo}/code-scanning/analyses/{id}`, `Accept: application/sarif+json`) names the alert of each result
+(`github/alertNumber`). The alert and instance lists belong to the ref and name no upload, so an instance there can be an
+earlier upload's at the same commit (every upload of a run is at one commit, so the instance's `commit_sha` cannot tell them
+apart); they stay in the snapshots as context (what is open on the ref, what was fixed, which commit an instance was seen on). The workflow does the reading in `scripts/observe_sarif_alerts.py`, which is tested on the shape of the API's answers.
 
 It lints `tests/fixtures/kitchen_sink.ttl` and the small files of `tests/fixtures/sarif_observation/` with the Action of the
 checkout (which installs the release its `pyproject.toml` names, so that release must carry the flag: 0.16.0 and every later
@@ -75,16 +79,16 @@ The table reads, per experiment:
   report holds, or warned), *mismatch* (it kept more: another file in that upload), *no analysis found*, *rejected* (the upload step failed, or the analysis has an `error`), *not
   uploaded* (the step did not run), *unbound* or *missing* (no snapshot of that upload, or no report, was kept; a failed
   step is *rejected* even without its report). An experiment that uploads twice always shows both stages, the second one
-  *missing* when its job did not run. An upload is read from
+  *missing* when its job did not run. A *complete* analysis whose alerts were not read is *unbound* too. An upload is read from
   its own analysis, the one whose `sarif_id` is the id the upload step returned, never from the latest analysis of its
   category, which can be an earlier run's or a cleanup upload's. Only a *complete* upload is counted in the alert columns;
   the others read *not read*;
 * the results of each upload, and how many have no region (ONT002, LEX007 and SEC007 in the fixture: 3);
 * how many results code scanning **kept** of each upload (the `results_count` of that upload's analysis), and its errors
   and warnings;
-* the alerts in the category after each upload, and how many of them **kept** their number, are **new** or are **no longer open**;
-* of the kept numbers, how many hold **another finding** after the second upload (the rule or the message of the alert's instance
-  in the category changed), each listed with its message before and after. A kept number is not evidence that its finding kept it;
+* the alerts in the category after each upload (the alert numbers of that upload's analysis), and how many of them **kept** their number, are **new** or are **no longer open**;
+* of the kept numbers, how many hold **another finding** after the second upload (the rule or the message of the result the
+  upload's analysis names under that number changed), each listed with its message before and after. A kept number is not evidence that its finding kept it;
   two findings of one rule with one message cannot be told apart this way;
 * the alerts open on the ref after each upload, a running total: each experiment's figure includes the ones before it, so read
   the difference.
