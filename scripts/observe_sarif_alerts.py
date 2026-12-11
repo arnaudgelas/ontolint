@@ -15,13 +15,18 @@ not those whose most recent instance is in it (which is how run 46123087281 was 
 not share alerts upload different paths.
 
 A count of kept alert numbers does not say that the same finding kept its number: with ``primaryLocationLineHash`` a
-sibling that ranks first takes over the value another finding had (#289, #368).  Each instance is therefore recorded
-with its rule, message and start line, and the table counts the kept numbers whose instance now holds another finding.
+sibling that ranks first takes over the value another finding had (#289, #368).  Each alert of an upload is therefore
+recorded with its rule, message and start line, and the table counts the kept numbers that now hold another finding.
 It also reads the analyses of each category, so that an upload code scanning rejected or truncated is seen.
 
 The analysis of an upload is the one whose ``sarif_id`` is the id the upload step returned, never the latest of its
 category: an earlier run on the ref, or a cleanup upload, can be newer than a processing that failed (#376).  Each
 upload therefore has one state (:data:`STATES`), and only a *complete* upload feeds the alert columns of the table.
+
+The alerts of an upload are read from that analysis too: its SARIF, as code scanning serves it, names the alert of each
+result (``github/alertNumber``).  The alert and instance lists are the ref's, read by separate calls that carry no
+upload id, so an instance there can be an older upload's at the same commit; they stay in the snapshot as context (what
+is open on the ref, what was fixed), never as the finding behind a number of the upload (#376).
 """
 
 from __future__ import annotations
@@ -43,10 +48,11 @@ Alert = dict[str, Any]
 COMPLETE = "complete"
 STATES = ("missing", "unbound", "not uploaded", "rejected", "no analysis found", "truncated", "mismatch", COMPLETE)
 """What a stage's upload came to, worst first.  *missing*: no snapshot was kept (the job did not get that far);
-*unbound*: the snapshot names no upload (taken without ``--sarif-id``); *not uploaded*: the upload step did not run;
-*rejected*: the step failed, or the analysis has an ``error``; *no analysis found*: no analysis of the ref carries the
-upload's ``sarif_id``; *truncated*: code scanning kept fewer results than the report holds, or warned;
-*mismatch*: it kept more than the report holds (another file); *complete*: exactly the report's results."""
+*unbound*: the snapshot names no upload (taken without ``--sarif-id``), or did not read the alerts of its analysis;
+*not uploaded*: the upload step did not run; *rejected*: the step failed, or the analysis has an ``error``;
+*no analysis found*: no analysis of the ref carries the upload's ``sarif_id``; *truncated*: code scanning kept fewer
+results than the report holds, or warned; *mismatch*: it kept more than the report holds (another file); *complete*:
+exactly the report's results."""
 ONCE = frozenset({"plain", "pair", "line-plain", "line-fp"})
 """The experiments that upload once; every other one uploads twice, whatever files an early failure left behind."""
 
@@ -96,12 +102,37 @@ def list_analyses(gh: Gh, repo: str, ref: str) -> list[dict[str, Any]]:
     return parse_pages(gh(["gh", "api", "--paginate", f"repos/{repo}/code-scanning/analyses?{query}"]))
 
 
+def analysis_alerts(gh: Gh, repo: str, analysis_id: int) -> list[dict[str, Any]]:
+    """The results of one analysis as code scanning kept them, each with the number of its alert: the SARIF of the
+    analysis carries ``github/alertNumber`` on each result (#376).  ``number`` is ``None`` for a result without one."""
+    path = f"repos/{repo}/code-scanning/analyses/{analysis_id}"
+    sarif = json.loads(gh(["gh", "api", "-H", "Accept: application/sarif+json", path]))
+    found = []
+    for run in sarif.get("runs", []):
+        for result in run.get("results", []) or []:
+            number = result.get("properties", {}).get("github/alertNumber")
+            region = next(
+                (loc.get("physicalLocation", {}).get("region", {}) for loc in result.get("locations", []) or []), {}
+            )
+            found.append(
+                {
+                    "number": number if isinstance(number, int) else None,
+                    "rule": result.get("ruleId") or result.get("rule", {}).get("id", ""),
+                    "message": result.get("message", {}).get("text", ""),
+                    "start_line": region.get("startLine"),
+                }
+            )
+    return found
+
+
 def _instance(i: Mapping[str, Any]) -> dict[str, Any]:
-    """What an instance says about the finding behind its alert: where it is and what its message says."""
+    """What an instance says about the finding behind its alert: where it is, what its message says, and the commit it
+    was seen on (provenance only: the instances name no upload)."""
     location = i.get("location", {})
     return {
         "category": i.get("category", ""),
         "state": i.get("state", ""),
+        "commit_sha": i.get("commit_sha", ""),
         "path": location.get("path", ""),
         "start_line": location.get("start_line"),
         "message": i.get("message", {}).get("text", ""),
@@ -111,7 +142,9 @@ def _instance(i: Mapping[str, Any]) -> dict[str, Any]:
 def _analysis(analysis: Mapping[str, Any]) -> dict[str, Any]:
     """What the table reads of one analysis: when, of which upload, how many results code scanning kept, and why not."""
     return {
+        "id": analysis.get("id"),
         "category": analysis.get("category", ""),
+        "commit_sha": analysis.get("commit_sha", ""),
         "created_at": analysis.get("created_at", ""),
         "sarif_id": analysis.get("sarif_id", ""),
         "results_count": analysis.get("results_count"),
@@ -126,7 +159,8 @@ def snapshot(gh: Gh, repo: str, ref: str, upload: Mapping[str, str] | None = Non
 
     ``upload`` is the upload this snapshot follows (``category``, ``sarif_id`` and the step's ``outcome``).  Its
     analyses are those of that category whose ``sarif_id`` is the upload's: the latest of the category may be another
-    upload's (#376), so it is kept for context only."""
+    upload's (#376), so it is kept for context only.  The results of the latest of its own analyses, each with its alert
+    number, are its ``alerts``: what the table counts."""
     open_alerts = list_alerts(gh, repo, ref, "open")
     analyses = [_analysis(a) for a in list_analyses(gh, repo, ref)]
     latest: dict[str, dict[str, Any]] = {}
@@ -137,18 +171,19 @@ def snapshot(gh: Gh, repo: str, ref: str, upload: Mapping[str, str] | None = Non
     bound: dict[str, Any] = {}
     if upload is not None:
         sarif_id = upload.get("sarif_id", "")
+        wanted = upload.get("category")
+        own = [a for a in analyses if sarif_id and a["sarif_id"] == sarif_id and a["category"] == wanted]
         bound = {
             "upload": {
                 "category": upload.get("category", ""),
                 "sarif_id": sarif_id,
                 "outcome": upload.get("outcome", ""),
-                "analyses": [
-                    a
-                    for a in analyses
-                    if sarif_id and a["sarif_id"] == sarif_id and a["category"] == upload.get("category")
-                ],
+                "analyses": own,
             }
         }
+        latest_own = max(own, key=lambda a: a.get("created_at", ""), default=None)
+        if latest_own is not None and isinstance(latest_own.get("id"), int):
+            bound["upload"]["alerts"] = analysis_alerts(gh, repo, latest_own["id"])
     return bound | {
         "open": [
             {
@@ -172,14 +207,31 @@ def _open_in(instance: Mapping[str, Any], wanted: str) -> bool:
     return instance["category"] == wanted and instance.get("state", "open") in {"open", ""}
 
 
+def bound_alerts(snap: Mapping[str, Any], name: str) -> list[dict[str, Any]] | None:
+    """The results of the upload ``snap`` follows, with their alert numbers, when that upload went to the category of
+    ``name`` and its analysis was read; ``None`` otherwise (#376)."""
+    upload = snap.get("upload")
+    if not upload or upload.get("category") != category(name) or "alerts" not in upload:
+        return None
+    return list(upload["alerts"])
+
+
 def in_category(snap: Mapping[str, Any], name: str) -> set[int]:
-    """The numbers of the open alerts that have an instance in the category of ``name``."""
+    """The numbers of the alerts in the category of ``name``: those the upload's own analysis names when ``snap``
+    follows an upload to it, otherwise those of the ref's open alerts that have an instance open there."""
+    bound = bound_alerts(snap, name)
+    if bound is not None:
+        return {r["number"] for r in bound if r["number"] is not None}
     wanted = category(name)
     return {a["number"] for a in snap["open"] if any(_open_in(i, wanted) for i in a["instances"])}
 
 
 def findings_in_category(snap: Mapping[str, Any], name: str) -> dict[int, tuple[str, str]]:
-    """The finding behind each open alert in the category of ``name``: its rule and its instance's message there."""
+    """The finding behind each alert in the category of ``name``: its rule and message, read from the upload's own
+    analysis when ``snap`` follows an upload to it (:func:`in_category`)."""
+    bound = bound_alerts(snap, name)
+    if bound is not None:
+        return {r["number"]: (r["rule"], r["message"]) for r in bound if r["number"] is not None}
     wanted = category(name)
     return {
         a["number"]: (a.get("rule", ""), i.get("message", ""))
@@ -190,8 +242,8 @@ def findings_in_category(snap: Mapping[str, Any], name: str) -> dict[int, tuple[
 
 
 def reassigned(one: Mapping[str, Any], two: Mapping[str, Any], name: str) -> list[tuple[int, str, str]]:
-    """The alert numbers of the category of ``name`` open after both uploads whose instance holds another finding after
-    the second: ``(number, message before, message after)``.  A kept number is not evidence that its finding kept it."""
+    """The alert numbers of the category of ``name`` in both uploads that hold another finding after the second:
+    ``(number, message before, message after)``.  A kept number is not evidence that its finding kept it."""
     before, after = findings_in_category(one, name), findings_in_category(two, name)
     return [(n, before[n][1], after[n][1]) for n in sorted(before.keys() & after.keys()) if before[n] != after[n]]
 
@@ -234,7 +286,11 @@ def upload_state(snap: Mapping[str, Any] | None, results: int | None) -> str:
     state = _step_state(upload)
     if state is not None:
         return state
-    return "missing" if results is None else _analysis_state(accepted(snap), results)
+    if results is None:
+        return "missing"
+    state = _analysis_state(accepted(snap), results)
+    # A complete analysis whose alerts were not read leaves the numbers to the ref-wide lists, which name no upload.
+    return "unbound" if state == COMPLETE and "alerts" not in upload else state
 
 
 def of_the_experiment(snap: Mapping[str, Any]) -> dict[int, list[str]]:
@@ -336,9 +392,10 @@ def summarize(directory: Path, names: Sequence[str]) -> str:
         "Each upload is read from its own analysis, the one with the `sarif_id` its upload step returned. "
         f"*Upload* is what it came to: {', '.join(f'*{state}*' for state in STATES)}; only a *complete* upload is "
         "counted in the alert columns. "
-        "Alerts are counted by instance: an alert is in a category when one of its instances is. "
-        "*Other finding* counts the kept numbers whose instance holds another rule or message after the second "
-        "upload than after the first. "
+        "The alerts of an upload are those its own analysis names (`github/alertNumber` of each result), never the "
+        "ref-wide lists, which name no upload. "
+        "*Other finding* counts the kept numbers whose result holds another rule or message in the second upload's "
+        "analysis than in the first's. "
         "*Kept by code scanning* is the `results_count` of the upload's analysis.",
         "",
         "| Experiment | Upload (1st / 2nd) | Results (1st / 2nd upload) | Kept by code scanning (1st / 2nd) "
