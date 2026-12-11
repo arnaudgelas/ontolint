@@ -40,6 +40,9 @@ JUNIT = """<?xml version="1.0" encoding="utf-8"?>
 <testcase classname="tests.test_cli" name="test_skip" time="0.0"><skipped message="windows"/></testcase>
 </testsuite></testsuites>
 """
+PASSING = JUNIT.replace('<failure message="4 times the input took">...</failure>', "").replace(
+    '<error message="boom"/>', ""
+)
 
 
 def test_the_timing_files_are_those_that_call_assert_linear() -> None:
@@ -58,6 +61,7 @@ def test_a_junit_report_gives_the_count_the_failures_and_the_skips(tmp_path: Pat
         4,
         ["tests/test_redaction.py::test_the_scan_is_linear[scheme-run]", "tests/test_cli.py::test_help"],
         1,
+        frozenset({"tests.test_redaction", "tests.test_cli"}),
     )
 
 
@@ -93,6 +97,14 @@ def test_the_table_lists_the_failed_timing_tests_first() -> None:
     assert "beside 4 CPU-bound process(es)" in text
 
 
+def _covering(junit_text: str) -> str:
+    """``junit_text`` with a passing test in each timing file, as a real run of the suite has."""
+    cases = "".join(
+        f'<testcase classname="tests.{p.stem}" name="test_linear" time="1"/>' for p in script.timing_files()
+    )
+    return junit_text.replace("</testsuite>", cases + "</testsuite>")
+
+
 def _fake_suite(junit_text: str, code: int) -> object:
     def command(junit: Path) -> list[str]:
         write = f"import pathlib, sys; pathlib.Path({str(junit)!r}).write_text({junit_text!r}); sys.exit({code})"
@@ -102,15 +114,42 @@ def _fake_suite(junit_text: str, code: int) -> object:
 
 
 def test_the_suites_run_side_by_side_and_a_failed_one_fails_the_check(capsys: pytest.CaptureFixture[str]) -> None:
-    passing = JUNIT.replace('<failure message="4 times the input took">...</failure>', "").replace(
-        '<error message="boom"/>', ""
-    )
-    assert script.main(["--suites", "2", "--hogs", "1", "--limit", "5"], _fake_suite(passing, 0)) == 0
+    assert script.main(["--suites", "2", "--hogs", "1", "--limit", "5"], _fake_suite(_covering(PASSING), 0)) == 0
     out = capsys.readouterr().out
     assert "2 suites (the full suite) side by side" in out and "No test failed." in out
 
-    assert script.main(["--suites", "2", "--hogs", "1", "--limit", "5"], _fake_suite(JUNIT, 1)) == 1
-    assert "* `tests/test_redaction.py::test_the_scan_is_linear[scheme-run]`" in capsys.readouterr().out
+    assert script.main(["--suites", "2", "--hogs", "1", "--limit", "5"], _fake_suite(_covering(JUNIT), 1)) == 1
+    out = capsys.readouterr().out
+    assert "* `tests/test_redaction.py::test_the_scan_is_linear[scheme-run]`" in out and "INCOMPLETE" not in out
+
+
+def test_a_suite_whose_exit_and_report_disagree_fails_the_check(capsys: pytest.CaptureFixture[str]) -> None:
+    assert script.main(["--suites", "1", "--hogs", "0", "--limit", "5"], _fake_suite(_covering(JUNIT), 0)) == 1
+    out = capsys.readouterr().out
+    assert "INCOMPLETE" in out and "exited 0 although its report lists 2 failed test(s)" in out
+
+
+@pytest.mark.parametrize(
+    ("outcome", "why"),
+    [
+        (script.Outcome(0, 1, 4, ["tests/test_cli.py::test_help"], 0), "exited 0 although its report lists 1"),
+        (script.Outcome(3, 1, 4, [], 0), "exited 3 although its report lists no failed test"),
+        (script.Outcome(0, 1, 4, [], 4), "every test was skipped"),
+        (script.Outcome(0, 1, 4, [], 1, ran=frozenset({"tests.test_cli"})), "no test ran in tests/test_syntax.py"),
+        (script.Outcome(-1, 1, problem="abandoned"), "abandoned"),
+    ],
+)
+def test_a_run_that_does_not_show_the_timing_tests_holding_is_refused(outcome: object, why: str) -> None:
+    timing = [ROOT / "tests" / "test_syntax.py"]
+    assert why in script.audit(outcome, timing)
+
+
+def test_a_run_where_each_timing_file_ran_and_held_passes_the_audit() -> None:
+    timing = [ROOT / "tests" / "test_syntax.py", ROOT / "tests" / "test_timing_support.py"]
+    ran = frozenset({"tests.test_syntax", "tests.test_timing_support.TestRatio"})
+    assert script.audit(script.Outcome(0, 1, 4, [], 1, ran=ran), timing) == ""
+    failed = ["tests/test_syntax.py::test_x"]
+    assert script.audit(script.Outcome(1, 1, 4, failed, 1, ran=ran), timing) == "", "a failure is a result, not a gap"
 
 
 def test_the_default_command_runs_the_whole_suite_or_the_timing_files() -> None:

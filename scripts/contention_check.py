@@ -12,7 +12,8 @@ the script reports each suite's outcome and every failed test, the timing tests 
 It is a local check, not a scheduled one (decided on #362): run it after changing ``tests/timing_support.py``, a test
 that calls ``assert_linear`` or the size of one, and paste its table into the pull request.  Hosted runners share
 their cores with other jobs in ways a run cannot control, so a scheduled run would measure the runner as much as the
-tests.  It exits 1 when a suite fails or leaves no usable report (a missing, malformed or empty one).
+tests.  It exits 1 when a suite fails or leaves no usable report: a missing, malformed or empty one, one that
+disagrees with the suite's exit code, one where every test was skipped, or one where no test of a timing file ran.
 """
 
 # ruff: noqa: S603, S607 -- runs the project's own pytest through uv.
@@ -47,6 +48,7 @@ class Outcome:
     failed: list[str] = field(default_factory=list)
     skipped: int = 0
     problem: str = ""  # why the suite's report cannot be trusted; empty when it can
+    ran: frozenset[str] = frozenset()  # the JUnit classnames of the tests that ran (were not skipped)
 
 
 def timing_files(root: Path = ROOT) -> list[Path]:
@@ -58,8 +60,9 @@ def timing_files(root: Path = ROOT) -> list[Path]:
     ) + [root / "tests" / "test_timing_support.py"]
 
 
-def read_junit(path: Path) -> tuple[int, list[str], int]:
-    """The test count, the failed test ids (``file::name``) and the skipped count of a JUnit XML report.
+def read_junit(path: Path) -> tuple[int, list[str], int, frozenset[str]]:
+    """The test count, the failed test ids (``file::name``), the skipped count of a JUnit XML report, and the
+    classnames (``tests.test_x``) of the tests that ran.
 
     Raises ``ValueError`` when the report is missing, malformed or holds no test:
     a suite that ran nothing proves nothing.
@@ -81,8 +84,33 @@ def read_junit(path: Path) -> tuple[int, list[str], int]:
         for c in cases
         if c.find("failure") is not None or c.find("error") is not None
     ]
-    skipped = sum(1 for c in cases if c.find("skipped") is not None)
-    return len(cases), failed, skipped
+    skipped = [c for c in cases if c.find("skipped") is not None]
+    ran = frozenset(c.get("classname", "") for c in cases if c.find("skipped") is None)
+    return len(cases), failed, len(skipped), ran
+
+
+def audit(outcome: Outcome, timing: Sequence[Path]) -> str:
+    """Why a suite's exit and report do not show that the timing tests ran and held; empty when they do.
+
+    A report that disagrees with the exit code, or in which no timing test ran (pytest options or skips can leave
+    them out), is no evidence about them, whatever the exit code says.
+    """
+    if outcome.problem:
+        return outcome.problem
+    if outcome.code == 0 and outcome.failed:
+        return f"it exited 0 although its report lists {len(outcome.failed)} failed test(s)"
+    if outcome.code != 0 and not outcome.failed:
+        return f"it exited {outcome.code} although its report lists no failed test"
+    if outcome.tests == outcome.skipped:
+        return "every test was skipped"
+    idle = [
+        f"tests/{p.name}"
+        for p in timing
+        if not any(c == f"tests.{p.stem}" or c.startswith(f"tests.{p.stem}.") for c in outcome.ran)
+    ]
+    if idle:
+        return "no test ran in " + ", ".join(idle)
+    return ""
 
 
 def is_timing(test: str, timing: Sequence[Path]) -> bool:
@@ -158,11 +186,11 @@ def _outcome(done: tuple[int, float] | None, report: Path, log: Path, abandoned:
     code, seconds = done or (-1, time.monotonic() - started)
     problem = "" if done else abandoned
     try:
-        tests, failed, skipped = read_junit(report)
+        tests, failed, skipped, ran = read_junit(report)
     except ValueError as error:
         detail = _tail(log)
         return Outcome(code, seconds, problem=problem or f"{error}" + (f"; output ended: {detail}" if detail else ""))
-    return Outcome(code, seconds, tests, failed, skipped, problem)
+    return Outcome(code, seconds, tests, failed, skipped, problem, ran)
 
 
 def run_side_by_side(command: Command, suites: int, hogs: int, limit: float) -> list[Outcome]:
@@ -234,7 +262,7 @@ def render(outcomes: Sequence[Outcome], hogs: int, timing: Sequence[Path], scope
 
 
 def main(argv: Sequence[str] | None = None, command: Command | None = None) -> int:
-    """Entry point; returns 1 when a suite failed."""
+    """Entry point; returns 1 when a suite failed or its run shows nothing about the timing tests."""
     parser = argparse.ArgumentParser(description="Run the suite twice at once beside CPU-bound loops (#362).")
     parser.add_argument("--suites", type=int, default=2)
     parser.add_argument("--hogs", type=int, default=max(1, (os.cpu_count() or 2) // 2))
@@ -250,6 +278,8 @@ def main(argv: Sequence[str] | None = None, command: Command | None = None) -> i
     timing = timing_files()
     paths = [str(p.relative_to(ROOT)) for p in timing] if args.timing_only else []
     outcomes = run_side_by_side(command or pytest_command(paths), args.suites, args.hogs, args.limit)
+    for o in outcomes:
+        o.problem = audit(o, timing)
     print(render(outcomes, args.hogs, timing, "the timing files" if args.timing_only else "the full suite"), end="")
     return 1 if any(o.code != 0 or o.problem for o in outcomes) else 0
 
