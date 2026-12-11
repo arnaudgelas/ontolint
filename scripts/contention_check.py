@@ -22,6 +22,7 @@ from __future__ import annotations
 import argparse
 import contextlib
 import os
+import re
 import signal
 import subprocess
 import sys
@@ -33,7 +34,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-TIMING_MARK = "assert_linear("
+TIMING_CALL = re.compile(r"^\s*assert_linear\(", re.MULTILINE)  # a call, not a name that mentions it
 
 
 @dataclass
@@ -53,7 +54,7 @@ def timing_files(root: Path = ROOT) -> list[Path]:
     return sorted(
         p
         for p in (root / "tests").glob("test_*.py")
-        if TIMING_MARK in p.read_text(encoding="utf-8") and p.name != "test_timing_support.py"
+        if TIMING_CALL.search(p.read_text(encoding="utf-8")) and p.name != "test_timing_support.py"
     ) + [root / "tests" / "test_timing_support.py"]
 
 
