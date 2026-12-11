@@ -164,13 +164,17 @@ jobs:
             wait "$supervisor"
             status=$?
           done
-          # The artifact holds the scope and the status too, so a run can be read from mutation.log alone
-          # (scripts/mutation_runs.py).  The blank line first: the command may end without a newline.
-          printf '\nmutation scope: %s\nmutation command exit status: %s\n' "${MUTATION_PATHS:-full}" "$status" >> mutation.log
+          # The artifact holds the run, its attempt and commit, the scope and the status too, so a run can be read
+          # from mutation.log alone, and an artifact is not taken for another attempt's (scripts/mutation_runs.py).
+          # The blank line first: the command may end without a newline.
+          printf '\nmutation run: %s attempt %s commit %s\nmutation scope: %s\nmutation command exit status: %s\n' \
+            "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT" "$GITHUB_SHA" "${MUTATION_PATHS:-full}" "$status" >> mutation.log
           echo "PYTEST_STATUS=$status" >> "$GITHUB_ENV"
 
       - name: Enforce mutation policy
+        # The first line names the status judged here, for scripts/mutation_runs.py to set against the artifact's.
         run: |
+          echo "mutation policy judged exit status: $PYTEST_STATUS"
           if [ "$PYTEST_STATUS" = 124 ]; then
             echo "::error::the mutation run was ended after a long silence: its stacks are in mutation.log"
             exit 1
