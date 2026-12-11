@@ -65,8 +65,9 @@ Each run gets one verdict:
   stack.
 - *cancelled, the supervisor ended the command*: its line naming signal N and exit 128 + N (without the status, a
   cancelled step).
-- *hung before the supervisor*: the job ran for its whole 180 minutes and the log ends on `Progress N/N` with no
-  supervisor line (the runs of #357); a job cancelled earlier is *cancelled*.
+- *hung before the supervisor*: the runner cut the job at its time limit (its annotation, or a job that ran its whole
+  180 minutes) and the log ends on `Progress N/N` with no supervisor line (the runs of #357); a job cancelled
+  earlier is *cancelled*.
 - *uncertain*: the supervisor's line and the status disagree, or a 124 without its line.
 - *no evidence* (no artifact, or no mutation job in a scheduled or dispatched run) or *failed*.
 

@@ -20,6 +20,7 @@ over named ones: a list of ids could leave out the run that broke it.
 from __future__ import annotations
 
 import argparse
+import contextlib
 import json
 import re
 import signal
@@ -56,6 +57,7 @@ HANG_LINE = re.compile(r"::error::the command was ended after [\d.]+ silent minu
 CANCEL_LINE = re.compile(r"::error::the supervisor got (SIG[A-Z0-9]+) and ended the command; this is not a hang$", re.M)
 TIMED_OUT = 124
 JOB_TIMEOUT_MINUTES = 180  # timeout-minutes of the mutation job: a job cut at it was not cancelled by hand
+EXCEEDED = "has exceeded the maximum execution time"  # the runner's annotation on a job cut at its time limit
 FINISHED = "finished"
 UNCERTAIN = "uncertain"
 VERDICTS = (
@@ -87,6 +89,7 @@ class Evidence:
     job_log: str | None = ""  # None: the log could not be fetched, which is not the same as a log without orphans
     mutation_log: str | None = None
     report: Mapping[str, Any] | None = None
+    annotations: str = ""  # the job's annotations, where the runner says it cut the job at its time limit
 
 
 @dataclass
@@ -149,8 +152,11 @@ def _ends_on_completed_progress(log: str) -> bool:
     return last is not None and last[1] == last[2]
 
 
-def _ran_to_the_limit(job: Mapping[str, Any] | None) -> bool:
-    """The job ran for its whole ``timeout-minutes``: the limit cut it, not someone cancelling it earlier."""
+def _ran_to_the_limit(job: Mapping[str, Any] | None, annotations: str = "") -> bool:
+    """The time limit cut the job, not someone cancelling it: the runner's annotation says so (whatever the limit was
+    then; run 46122669870 was cut at the former 120 minutes), or the job ran for the whole of the present one."""
+    if EXCEEDED in annotations:
+        return True
     try:
         started = datetime.fromisoformat(str((job or {})["startedAt"]))
         completed = datetime.fromisoformat(str((job or {})["completedAt"]))
@@ -231,7 +237,7 @@ def classify(evidence: Evidence) -> str:
     if run_step == "success" and status in {0, 1, None} and complete_report(evidence.report, log):
         return FINISHED
     if cut:
-        legacy = _ends_on_completed_progress(log) and _ran_to_the_limit(evidence.job)
+        legacy = _ends_on_completed_progress(log) and _ran_to_the_limit(evidence.job, evidence.annotations)
         return "hung before the supervisor" if legacy else "cancelled"
     return "failed"
 
@@ -380,6 +386,9 @@ def fetch(gh: Gh, run: Mapping[str, Any], scratch: Path) -> Evidence | None:
         evidence.job_log = gh(["gh", "run", "view", "--job", str(job["databaseId"]), "--log"])
     except RuntimeError:
         evidence.job_log = None
+    with contextlib.suppress(RuntimeError):  # without them, the job's duration still says whether the limit cut it
+        check_run = f"repos/{{owner}}/{{repo}}/check-runs/{job['databaseId']}/annotations"
+        evidence.annotations = gh(["gh", "api", check_run, "--jq", ".[].message"])
     target = scratch / run_id
     try:
         gh(["gh", "run", "download", run_id, "--name", ARTIFACT, "--dir", str(target)])
