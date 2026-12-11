@@ -39,6 +39,21 @@ def test_every_control_has_a_row_and_every_row_a_control() -> None:
     assert {control for control, _ in runner.ROWS} == set(timing_controls.CONTROLS)
 
 
+def test_no_two_rows_share_a_test() -> None:
+    # A test that times two callables could fail on one and be counted as having seen the other's control (PR #393).
+    tests = [test for _, test in runner.ROWS]
+    assert len(set(tests)) == len(tests)
+
+
+def _ids(parameter: str, source: str) -> bool:
+    """Whether ``parameter`` is ids written in ``source`` joined by "-", as pytest joins stacked parametrizations."""
+    if f'"{parameter}"' in source:
+        return True
+    return any(
+        f'"{parameter[:i]}"' in source and _ids(parameter[i + 1 :], source) for i, c in enumerate(parameter) if c == "-"
+    )
+
+
 @pytest.mark.parametrize(("control", "test"), runner.ROWS, ids=[f"{c}-{t.split('::')[1]}" for c, t in runner.ROWS])
 def test_every_row_names_a_test_and_a_parameter_that_exist(control: str, test: str) -> None:
     path, name = test.split("::")
@@ -46,7 +61,7 @@ def test_every_row_names_a_test_and_a_parameter_that_exist(control: str, test: s
     source = (ROOT / path).read_text(encoding="utf-8")
     assert re.search(rf"^def {re.escape(function)}\(", source, re.MULTILINE), test
     if parameter:
-        assert f'"{parameter.rstrip("]")}"' in source, test
+        assert _ids(parameter.rstrip("]"), source), test
     module = timing_controls.CONTROLS[control].module
     assert module.startswith("ontolint.") or Path(path).stem == module, "a test module's name wraps its own import"
 
