@@ -48,20 +48,39 @@ budget stays as the outer bound. The cause is not fixed by this: read the stacks
 
 ```bash
 uv run python scripts/mutation_runs.py --since 2026-12-07T16:43:49Z     # the runs since the supervisor merged
-uv run python scripts/mutation_runs.py 47833940334 46433430634         # or named runs
+uv run python scripts/mutation_runs.py 47833940334 46433430634         # or named runs (read, not counted)
 ```
 
-Each run gets one verdict: *finished* (pytest-gremlins exited 0 or 1 and wrote `gremlins.json`), *hang ended by the
-supervisor* (exit 124, with the innermost frame of each dumped stack), *cancelled, the supervisor ended the command*,
-*hung before the supervisor* (cut with the log ending on `Progress N/N`, the runs of #357), *cancelled*, *no evidence*
-or *failed*. It also checks, per run, what #365 item 1 asks: the artifact was uploaded, `mutation.log` ends with the
-step's scope and exit status (`mutation scope: full` or the narrowed paths, then `mutation command exit status: N`,
-written by the step since #365, after a blank line so a command that ends without a newline does not swallow them), the policy step judged that
-status (124 fails it in every mode, as decided on #365: a hang is a run without a verdict, and a red advisory job is
-the signal that is read), and the runner ended no orphan of the command (a job log that could not be fetched confirms nothing). The last line counts the
-consecutive *finished* **full** runs, every check passing, from the newest, each run once: a narrowed run, a run
-without a recorded scope (before #365) or a run that could not be read does not count and ends the count. Discovery
-reads the runs of `--branch` (default `main`); #357 closes at ten, or when the cause is named and fixed.
+Since #365 the step ends `mutation.log`, after a blank line (a command may end without a newline), with
+`mutation run: ID attempt N commit SHA`, `mutation scope: full` (or the narrowed paths) and
+`mutation command exit status: N`, and the policy step first prints `mutation policy judged exit status: N`.
+
+Each run gets one verdict:
+
+- *finished*: the step ran to its end, pytest-gremlins exited 0 or 1, `gremlins.json` holds a result for each
+  gremlin its summary counts, and the last `Progress`, if any, is complete (a run served wholly from the cache
+  prints none). A completed run that fails the blocking gate is still *finished*.
+- *hang ended by the supervisor*: the supervisor's line `::error::the command was ended after N silent minutes` and
+  exit 124 (without the status in the log, the policy step judging 124), with the innermost frame of each dumped
+  stack.
+- *cancelled, the supervisor ended the command*: its line naming signal N and exit 128 + N (without the status, a
+  cancelled step).
+- *hung before the supervisor*: the job ran for its whole 180 minutes and the log ends on `Progress N/N` with no
+  supervisor line (the runs of #357); a job cancelled earlier is *cancelled*.
+- *uncertain*: the supervisor's line and the status disagree, or a 124 without its line.
+- *no evidence* (no artifact, or no mutation job in a scheduled or dispatched run) or *failed*.
+
+It also checks, per run, what #365 item 1 asks: the artifact was uploaded and names this run, its attempt and its
+commit (the jobs are read for that attempt); the log ends with the exit status; the policy step named that same
+status and, unless it was 124 (which fails it in every mode, as decided on #365: a hang is a run without a verdict,
+and a red advisory job is the signal that is read), the gate read the report; and the runner ended no orphan of the
+command. A job log that could not be fetched confirms neither of the last two.
+
+The last line counts, over the runs discovered on `--branch` (default `main`), the consecutive *finished* **full**
+dispatches with every check passing, from the newest, each run once. A clean scheduled run between them neither
+counts nor breaks the count; any other run ends it: a hang (scheduled or not), a narrowed run, a run without a
+recorded scope (before #365), or one that could not be read. Named runs are read but not counted, since a list of
+ids could leave out the run that broke the count. #357 closes at ten, or when the cause is named and fixed.
 
 What the maintainer runs (the token of an automated session cannot dispatch):
 
