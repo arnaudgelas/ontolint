@@ -34,9 +34,8 @@ def _script() -> ModuleType:
 script = _script()
 
 PROGRESS = "Progress 3157/3158\nProgress 3158/3158\n"
-FINISHED_LOG = (
-    PROGRESS + "== gremlins: 2900 zapped, 258 survived ==\n\nmutation scope: full\nmutation command exit status: 1\n"
-)
+TRAILER = "\nmutation run: 1 attempt 1 commit abcdef12\nmutation scope: full\nmutation command exit status: {}\n"
+FINISHED_LOG = PROGRESS + "== gremlins: 2900 zapped, 258 survived ==\n" + TRAILER.format(1)
 HANG_LOG = (
     PROGRESS + "::error::no output for 25 minutes; dumping 2 processes\n"
     "--- stacks of process 4242 ---\n"
@@ -44,8 +43,7 @@ HANG_LOG = (
     '  File "/w/pytest_gremlins/worker.py", line 80 in run\n'
     "--- stacks of process 4300 ---\n"
     'Thread 0x2 (most recent call first):\n  File "/w/xdist/remote.py", line 12 in serve\n'
-    "::error::the command was ended after 25 silent minutes\n"
-    "\nmutation scope: full\nmutation command exit status: 124\n"
+    "::error::the command was ended after 25 silent minutes\n" + TRAILER.format(124)
 )
 CANCELLED_LOG = PROGRESS + "::error::the supervisor got SIGTERM and ended the command; this is not a hang\n"
 REPORT = {
@@ -87,7 +85,13 @@ def _evidence(
     log: str | None, job: dict[str, Any] | None = None, report: bool = True, job_log: str | None = None
 ) -> Any:
     """One run's evidence; by default the policy step judged the status the log ends with, and read the report."""
-    run = {"databaseId": 1, "createdAt": "2026-12-08T00:00:00Z", "event": "workflow_dispatch", "headSha": "abcdef12"}
+    run = {
+        "databaseId": 1,
+        "attempt": 1,
+        "createdAt": "2026-12-08T00:00:00Z",
+        "event": "workflow_dispatch",
+        "headSha": "abcdef12",
+    }
     job_log = _job_log(script.exit_status(log)) if job_log is None else job_log
     return script.Evidence(run, job or _job(), job_log, log, REPORT if report else None)
 
@@ -112,13 +116,12 @@ def test_each_run_gets_one_verdict(log: str | None, job: dict[str, Any], report:
     assert verdict in script.VERDICTS
 
 
-def _reading(
-    run_id: int, verdict: str = "finished", scope: str = "full", ok: bool = True, day: int | None = None
-) -> Any:
+def _reading(run_id: int, verdict: str = "finished", *, ok: bool = True, day: int | None = None, **fields: str) -> Any:
+    """A full dispatch read on day ``run_id``, unless ``fields`` (``scope``, ``event``) say otherwise."""
+    event = fields.pop("event", "workflow_dispatch")
     checks = {"artifact uploaded": ok, "no orphan left": True}
-    return script.Reading(
-        run_id, f"2026-12-{day or run_id:02d}", "schedule", "abc", verdict, None, "", scope=scope, checks=checks
-    )
+    scope = fields.pop("scope", "full")
+    return script.Reading(run_id, f"2026-12-{day or run_id:02d}", event, "abc", verdict, None, "", scope, checks=checks)
 
 
 def test_only_a_finished_full_run_with_every_check_counts_and_a_hang_resets_the_streak() -> None:
@@ -155,6 +158,7 @@ def test_the_checks_of_365_hold_for_a_supervised_run_whose_status_the_policy_jud
     finished = script.checks(_evidence(FINISHED_LOG))
     assert finished == {
         "artifact uploaded": True,
+        "artifact of this attempt": True,
         "exit status in the log": True,
         "policy judged that status": True,
         "no orphan left": True,
@@ -179,7 +183,7 @@ def test_the_table_names_each_run_the_streak_and_the_stacks() -> None:
 
     row = "| 1 | 2026-12-08T00:00:00Z | workflow_dispatch | abcdef1 | hang ended by the supervisor | full | 124 |"
     assert row + " 3158/3158 |" in text
-    assert "Consecutive finished full runs with every check passing, newest first: 0 (#357 asks for 10)." in text
+    assert "Consecutive finished full dispatches with every check passing, newest first: 0 (#357 asks for 10)." in text
     assert "* stack of 4242: threading.py:359 in wait" in text
     assert "* orphan ended by the runner: 5 (uv)" in text
 
@@ -197,6 +201,8 @@ class FakeGh:
             raise RuntimeError("HTTP 502")
         if argv[:3] == ["gh", "run", "list"]:
             return json.dumps([{"databaseId": 1, "status": "completed", "createdAt": "2026-12-08T00:00:00Z"}])
+        if script.RUN_FIELDS in argv:  # a named run
+            return json.dumps({"databaseId": int(argv[3]), "status": "completed", "createdAt": "2026-12-08T00:00:00Z"})
         if "--log" in argv:
             return "Terminate orphan process: pid (3) (python)\n"
         if "download" in argv:
@@ -221,8 +227,12 @@ def test_the_evidence_is_the_job_its_log_and_the_files_of_its_artifact(tmp_path:
 
 
 def test_a_run_without_the_mutation_job_is_left_out_and_one_without_an_artifact_has_no_evidence(tmp_path: Path) -> None:
-    assert script.fetch(FakeGh(None, {}), {"databaseId": 1}, tmp_path) is None
-    assert script.fetch(FakeGh(_job("skipped"), {}), {"databaseId": 1}, tmp_path) is None
+    pull_request = {"databaseId": 1, "event": "pull_request"}
+    assert script.fetch(FakeGh(None, {}), pull_request, tmp_path) is None
+    assert script.fetch(FakeGh(_job("skipped"), {}), pull_request, tmp_path) is None
+    for job in (None, _job("skipped")):  # a dispatch or a schedule always runs it: a missing job is unknown
+        missing = script.fetch(FakeGh(job, {}), {"databaseId": 1, "event": "schedule"}, tmp_path)
+        assert missing is not None and script.classify(missing) == "no evidence"
     evidence = script.fetch(FakeGh(_job("cancelled"), None), {"databaseId": 1}, tmp_path)
     assert evidence is not None and script.classify(evidence) == "no evidence"
 
@@ -389,3 +399,46 @@ def test_the_time_limit_read_is_the_mutation_job_s() -> None:
     workflow = (ROOT / ".github" / "workflows" / "validation.yml").read_text(encoding="utf-8")
     job = workflow[workflow.index("\n  mutation:") :]
     assert f"timeout-minutes: {script.JOB_TIMEOUT_MINUTES}\n" in job
+
+
+def test_only_dispatches_count_and_a_scheduled_run_breaks_the_streak_unless_it_is_clean() -> None:
+    """The review of 2026-12-11: a scheduled run passed for one of the ten dispatches #357 asks for."""
+    assert script.clean_streak([_reading(d, event="schedule") for d in range(1, 11)]) == 0
+    between = [_reading(1), _reading(2, event="schedule"), _reading(3)]
+    assert script.clean_streak(between) == 2, "a clean scheduled run neither counts nor breaks"
+    hung = [_reading(1), _reading(2, "hang ended by the supervisor", event="schedule"), _reading(3)]
+    assert script.clean_streak(hung) == 1, "a scheduled hang is a hang"
+
+
+def test_named_runs_are_read_but_not_counted(capsys: pytest.CaptureFixture[str]) -> None:
+    """A list of ids could leave out the run that broke the streak, or mix branches: only discovery counts."""
+    files = {"mutation.log": FINISHED_LOG, "coverage/gremlins/gremlins.json": REPORT_JSON}
+
+    assert script.main(["1", "1"], FakeGh(_job(), files)) == 0
+
+    out = capsys.readouterr().out
+    assert "| finished | full |" in out
+    assert "Consecutive" not in out and "Not counted: named runs are read, not counted" in out
+
+
+@pytest.mark.parametrize(
+    ("run", "counted"),
+    [
+        ({"databaseId": 1, "attempt": 1, "headSha": "abcdef12"}, True),
+        ({"databaseId": 1, "attempt": 2, "headSha": "abcdef12"}, False),  # the artifact of the first attempt
+        ({"databaseId": 1, "headSha": "abcdef12"}, True),  # a run that was never re-run
+        ({"databaseId": 2, "attempt": 1, "headSha": "abcdef12"}, False),
+        ({"databaseId": 1, "attempt": 1, "headSha": "fedcba98"}, False),
+    ],
+)
+def test_the_artifact_must_name_the_run_attempt_and_commit_read(run: dict[str, Any], counted: bool) -> None:
+    assert script.same_attempt(run, FINISHED_LOG) is counted
+    assert not script.same_attempt(run, FINISHED_LOG.replace("mutation run:", "before #365:"))
+
+
+def test_the_jobs_are_those_of_the_attempt_read(tmp_path: Path) -> None:
+    gh = FakeGh(_job(), {"mutation.log": FINISHED_LOG})
+
+    script.fetch(gh, {"databaseId": 1, "attempt": 2}, tmp_path)
+
+    assert ["gh", "run", "view", "1", "--attempt", "2", "--json", "jobs"] in gh.calls
