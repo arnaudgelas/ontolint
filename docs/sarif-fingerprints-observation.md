@@ -129,21 +129,28 @@ scanning keeps alerts by this value, the alert that kept its number then names t
 
 Why the rank is kept:
 
-* **It only reaches findings that share an identity.** A finding whose sixteen-digit prefix is its own always ranks 1,
-  whatever comes or goes beside it (two distinct full identities that share a prefix share a bucket too; the odds are low,
-  and the observation records rule and message, so it cannot tell that case from a shared identity) (`test_a_sibling_that_comes_leaves_the_hash_of_an_unrelated_result_alone`). A shared identity means a
+* **It only reaches findings that share an identity's sixteen-digit prefix.** A finding whose prefix is its own always
+  ranks 1, whatever comes or goes beside it (`test_a_sibling_that_comes_leaves_the_hash_of_an_unrelated_result_alone`).
+  A shared prefix is nearly always a shared identity; two distinct full identities that collide on the prefix share a
+  bucket too, and their ranks can then shift each other (the odds are in "The width" above). A shared identity means a
   rule's subject is incomplete; the only real source found so far is SHACL001 on a SPARQL constraint without `?value`
   (#375); a fuller subject there would give each finding an identity of its own, and no value to hand over.
 * **Each alternative is worse.** Ordering by the line comes back to what the key exists to avoid: a moved line or a
   re-serialized file reshuffles the values. Giving every finding of one identity the same value (`:1`, no rank) hands code
   scanning one location fingerprint for two results, which it may show as one alert: the defect the rank exists to remove.
   Ordering by report order depends on the rule's iteration order, which nothing fixes.
-* **The cost is visible.** The observation records the finding behind each kept alert number (*Other finding*) and lists
-  every reassignment, so the first hosted run counts it instead of assuming it.
+* **The cost is visible in the fixtures.** The observation records the rule and message of the finding behind each kept
+  alert number (*Other finding*) and lists each kept number whose rule or message changed, so the hosted run of
+  `handoff-*` and `handback-*` counts the handoff those fixtures force instead of assuming it. It sees only a change of
+  rule or message: two findings with the same rule and message that trade a number look unchanged, and it holds no
+  identity, so it cannot tell a handoff within one identity from one between two identities that collide on the prefix.
 
-What would reopen it: a hosted run that shows reassignments outside a shared identity, or a rule that is found to produce
-shared identities on ordinary ontologies. Either changes condition 4 of "Promotion to the default" from a note into a fix.
-Accepting the same cost for every user of a default is a separate decision, taken after that reading.
+What would reopen it: a rule that is found to produce shared identities on ordinary ontologies, or a handoff between
+findings whose full identities differ. The observation cannot show the second: that needs, for each alert instance before
+and after, the `ontolintIdentity/v2` of the result it came from, joined by location and message to the report of the same
+upload (the instances API returns location, message and commit, not the result's fingerprints), and enough instances of
+real ontologies to see a collision at all. Either changes condition 4 of "Promotion to the default" from a note into a
+fix. Accepting the same cost for every user of a default is a separate decision, taken after that reading.
 
 **Observing it** needs a release that carries the key: the Action under test installs the ontolint release `pyproject.toml`
 names from PyPI, so run `observe-sarif-fingerprints.yml` (from a new branch, see "Observe") on a commit whose `pyproject.toml`
