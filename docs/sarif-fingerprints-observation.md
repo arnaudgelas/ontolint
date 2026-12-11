@@ -36,7 +36,8 @@ because `github/codeql-action/upload-sarif` accepts **one upload per category pe
 codeql/upload-sarif actions is allowed per job per tool/category"): the experiment re-uploads to a category to see whether its
 alerts stay, and closes each category it opened, which no single job can do. The last job, `cleanup`, closes every category with
 an empty report, one matrix entry each. After a failed upload, the steps that keep the report and the snapshot still run, and
-so does `summarize`, which gives an experiment whose files are missing a row of its own (#376). `cleanup` runs after a failed job too (`!cancelled()` is a status check, so no implicit
+so does `summarize`, which gives an experiment whose files are missing or unreadable a row of its own, and keeps the evidence
+even when it cannot write the table (#376). `cleanup` runs after a failed job too (`!cancelled()` is a status check, so no implicit
 `success()` applies) and is skipped when the run is cancelled, when `cleanup` is `false`, or when `preflight` refused the start.
 After a cancellation, close the alerts by hand as above, or re-run the workflow from the same branch with `cleanup` left on.
 
@@ -79,7 +80,8 @@ The table reads, per experiment:
   report holds, or warned), *mismatch* (it kept more: another file in that upload), *no analysis found*, *rejected* (the upload step failed, or the analysis has an `error`), *not
   uploaded* (the step did not run), *lookup failed* (the upload step succeeded, the calls that read what code scanning made of
   it did not: the snapshot step writes the upload and the error before any call, fails, and the error is listed under the
-  table), *unbound* or *missing* (no snapshot of that upload, or no report, was kept; a failed
+  table), *unreadable* (its report or snapshot was kept but cut short, or is not a SARIF report with `runs[].results[]` or a
+  snapshot: listed under "Unreadable evidence", and the rows after it are still read), *unbound* or *missing* (no snapshot of that upload, or no report, was kept; a failed
   step is *rejected* even without its report). An experiment that uploads twice always shows both stages, the second one
   *missing* when its job did not run. A *complete* analysis whose alerts were not read is *unbound* too. An upload is read from
   its own analysis, the one whose `sarif_id` is the id the upload step returned, never from the latest analysis of its

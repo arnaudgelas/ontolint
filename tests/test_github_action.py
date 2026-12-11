@@ -947,7 +947,8 @@ def test_each_observation_snapshot_is_bound_to_its_upload_and_kept_after_a_failu
     summarize = jobs["summarize"]
     assert summarize["if"] == "${{ !cancelled() && needs.preflight.result == 'success' }}"
     assert "preflight" in summarize["needs"]
-    assert not any("if" in step for step in summarize["steps"])
+    guarded = {step["name"]: step["if"] for step in summarize["steps"] if "if" in step}
+    assert guarded == {"Keep the evidence": "${{ !cancelled() }}"}, "the evidence is kept even without a table"
 
 
 def test_an_upload_that_fails_in_the_observation_stops_neither_the_experiments_after_it_nor_the_table() -> None:

@@ -616,6 +616,8 @@ jobs:
           cat summary.md >> "$GITHUB_STEP_SUMMARY"
           cat summary.md
       - name: Keep the evidence
+        # Also when the table could not be written: the reports and snapshots are the evidence, the table reads them (#376).
+        if: ${{ !cancelled() }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: sarif-fingerprints-observation
