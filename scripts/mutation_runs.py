@@ -42,6 +42,9 @@ PROGRESS = re.compile(r"Progress (\d+)/(\d+)")
 STACK_HEADER = re.compile(r"^--- stacks of process (\S+) ---$", re.MULTILINE)
 FRAME = re.compile(r'^\s*File "([^"]+)", line (\d+) in (\S+)', re.MULTILINE)
 ORPHAN = re.compile(r"Terminate orphan process: pid \((\d+)\) \(([^)]*)\)")
+JUDGED_LINE = re.compile(r"mutation policy judged exit status: (\d+)$", re.MULTILINE)
+GATE_READ = re.compile(r"overall: \d+(?:\.\d+)?% \(minimum ")
+NEXT_STEP = "##[group]Run "
 TIMED_OUT = 124
 FINISHED = "finished"
 VERDICTS = (
@@ -53,7 +56,8 @@ VERDICTS = (
     "no evidence",
     "failed",
 )
-"""*finished*: pytest-gremlins exited 0 or 1 and wrote ``gremlins.json``.  *hang ended by the supervisor*: 25 silent
+"""*finished*: the step ran to its end, pytest-gremlins exited 0 or 1, wrote a complete ``gremlins.json`` and did not
+stop at a partial ``Progress``.  *hang ended by the supervisor*: 25 silent
 minutes, stacks dumped, exit 124.  *cancelled, the supervisor ended the command*: the runner's signal reached it.
 *hung before the supervisor*: the job was cut with the log ending on ``Progress N/N`` and no supervisor line (the runs
 of #357).  *cancelled*: cut another way.  *no evidence*: no artifact to read.  *failed*: anything else."""
@@ -120,6 +124,33 @@ def _ends_on_completed_progress(log: str) -> bool:
     return last is not None and last[1] == last[2]
 
 
+def complete_report(report: Mapping[str, Any] | None, log: str) -> bool:
+    """``gremlins.json`` holds a result for each gremlin its summary counts (an empty or partial file does not), and
+    the log, when it shows progress, shows it complete.  A run whose every gremlin came from the cache prints no
+    progress: the report alone says it then."""
+    results = report.get("results") if isinstance(report, Mapping) else None
+    if not isinstance(results, list) or not results:
+        return False
+    if not all(isinstance(r, Mapping) and "status" in r and "operator" in r for r in results):
+        return False
+    summary = report.get("summary") if isinstance(report, Mapping) else None
+    if not isinstance(summary, Mapping) or summary.get("total") != len(results):
+        return False
+    found = PROGRESS.findall(log)
+    return not found or found[-1][0] == found[-1][1]
+
+
+def policy_section(job_log: str | None) -> tuple[int | None, str]:
+    """The status the policy step says it judged, and what that step printed after (up to the next step); ``None``
+    when the job log is missing or the step did not print it (before #365, or it did not run)."""
+    found = list(JUDGED_LINE.finditer(job_log or ""))
+    if not found:
+        return None, ""
+    rest = (job_log or "")[found[-1].end() :]
+    end = rest.find(NEXT_STEP)
+    return int(found[-1][1]), rest if end < 0 else rest[:end]
+
+
 def stacks(log: str | None) -> list[str]:
     """For each process whose stack the supervisor dumped, its innermost frame as ``file:line in function``.
 
@@ -146,7 +177,7 @@ def classify(evidence: Evidence) -> str:
         return "cancelled, the supervisor ended the command"
     status = exit_status(log)
     run_step = _steps(evidence.job).get(RUN_STEP, "")
-    if evidence.report is not None and (status in {0, 1} or (status is None and run_step == "success")):
+    if run_step == "success" and status in {0, 1, None} and complete_report(evidence.report, log):
         return FINISHED
     if (evidence.job or {}).get("conclusion") == "cancelled" or run_step == "cancelled":
         return "hung before the supervisor" if _ends_on_completed_progress(log) else "cancelled"
@@ -155,14 +186,20 @@ def classify(evidence: Evidence) -> str:
 
 def checks(evidence: Evidence) -> dict[str, bool]:
     """The checks of #365 item 1 that a run can answer: the artifact was uploaded and holds ``mutation.log``; the log
-    ends with the step's exit status; that status is the one the policy step judged (a finished run passes the policy
-    unless its gate failed, a 124 fails it); and the runner found no orphan of the command to end (a log that could not
-    be fetched shows none, and does not confirm it)."""
+    ends with the step's exit status; the policy step printed that same status as the one it judged and, unless it was
+    124 (which fails the policy in every mode), the gate read the report (its ``overall:`` line); and the runner found
+    no orphan of the command to end.  A job log that could not be fetched confirms neither of the last two."""
     steps = _steps(evidence.job)
     status = exit_status(evidence.mutation_log)
     policy = steps.get(POLICY_STEP, "")
+    said, output = policy_section(evidence.job_log)
     # 124 must fail the policy in every mode (#365, decided 2026-12-07); another status is the gate's to judge.
-    judged = status is not None and policy in {"success", "failure"} and (status != TIMED_OUT or policy == "failure")
+    if status is None or said != status:
+        judged = False
+    elif status == TIMED_OUT:
+        judged = policy == "failure"
+    else:
+        judged = policy in {"success", "failure"} and GATE_READ.search(output) is not None
     return {
         "artifact uploaded": evidence.mutation_log is not None and steps.get(UPLOAD_STEP, "") == "success",
         "exit status in the log": status is not None,
