@@ -77,7 +77,9 @@ The table reads, per experiment:
 
 * what each **upload** came to, one state each (#376): *complete*, *truncated* (code scanning kept fewer results than the
   report holds, or warned), *mismatch* (it kept more: another file in that upload), *no analysis found*, *rejected* (the upload step failed, or the analysis has an `error`), *not
-  uploaded* (the step did not run), *unbound* or *missing* (no snapshot of that upload, or no report, was kept; a failed
+  uploaded* (the step did not run), *lookup failed* (the upload step succeeded, the calls that read what code scanning made of
+  it did not: the snapshot step writes the upload and the error before any call, fails, and the error is listed under the
+  table), *unbound* or *missing* (no snapshot of that upload, or no report, was kept; a failed
   step is *rejected* even without its report). An experiment that uploads twice always shows both stages, the second one
   *missing* when its job did not run. A *complete* analysis whose alerts were not read is *unbound* too. An upload is read from
   its own analysis, the one whose `sarif_id` is the id the upload step returned, never from the latest analysis of its
