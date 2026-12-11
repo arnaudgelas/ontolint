@@ -47,6 +47,7 @@ def test_the_timing_files_are_those_that_call_assert_linear() -> None:
     assert {"test_redaction.py", "test_region_ends.py", "test_source_locations.py", "test_syntax.py"} <= names
     assert "test_timing_support.py" in names, "the helper's own tests"
     assert "test_cli.py" not in names
+    assert "test_contention_check.py" not in names, "a test named after assert_linear does not call it"
 
 
 def test_a_junit_report_gives_the_count_the_failures_and_the_skips(tmp_path: Path) -> None:
