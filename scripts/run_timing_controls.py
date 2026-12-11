@@ -9,10 +9,11 @@ prints a Markdown table (#338, #361):
     uv run python scripts/run_timing_controls.py --base 1000000  # a smaller quadratic term
 
 It exits 1 when a test passes under its control (the control is not seen), fails without it, or when a run is
-broken: with the control, only exit 1 with this test among the failures, on the ratio of ``assert_linear``, counts
-as seen; a collection error, an internal error or another assertion is reported, not taken for a detection.  It is
-not part of the gate: the timing tests take seconds each, and a control measures what a test can see, not whether
-the code is right.
+broken.  Without the control, only exit 0 with this one test run and passed is a pass, not a skip or a deselection;
+with it, only exit 1 with this one test failed on the ratio of ``assert_linear``, labelled with this control's
+callable when the test labels it, counts as seen.  A collection error, an internal error, another assertion or the
+ratio of another callable is reported, not taken for a detection.  It is not part of the gate: the timing tests take
+seconds each, and a control measures what a test can see, not whether the code is right.
 Run it after changing ``tests/timing_support.py``, a guarded test, or a size in one.
 
 What was decided on #361 (2026-12-07):
@@ -72,31 +73,41 @@ ROWS: tuple[tuple[str, str], ...] = (
 )
 """Each control and a test that guards its callable; one row per test, one parameter of a parametrized test.  A test
 guards one callable: a test shared by two controls could fail on one and be counted as having seen the other."""
-RATIO = re.compile(r"(\d+(?:\.\d+)?)x, not about")
+RATIO = re.compile(r"^E\s+AssertionError: (?:(\w+): )?\d+ times the input took .*: (\d+(?:\.\d+)?)x, not about", re.M)
+"""The failure of ``assert_linear``: the label it was given, if any, and the ratio."""
+SUMMARY = re.compile(r"(\d+) (passed|failed|skipped|xfailed|xpassed|deselected|errors?)\b")
+"""The counts on the last line of a pytest run; warnings are left out."""
 
 
 @dataclass(frozen=True)
 class Outcome:
-    """What one pytest run said: its exit status, the ratio a failed timing assertion reported, and the output."""
+    """What one pytest run of ``test`` said, under ``control`` if given: its exit status, the counts of its summary
+    line, the label and ratio of a failed ``assert_linear``, and the output."""
 
     code: int
+    counts: dict[str, int]
+    label: str
     ratio: str
     output: str
     test: str
+    control: str | None = None
 
     @property
     def passed(self) -> bool:
-        return self.code == 0
+        """Exit 0 with the one test run and passed: a skipped, xfailed or deselected test shows nothing."""
+        return self.code == 0 and self.counts == {"passed": 1}
 
     @property
     def detected(self) -> bool:
-        """Exit 1 with the guarded test among the failures, on the ratio assertion of ``assert_linear``."""
-        failed = f"FAILED {self.test}" in self.output
-        return self.code == 1 and failed and bool(self.ratio)
+        """Exit 1 with the guarded test the one failure, on the ratio of ``assert_linear``; when the assertion names
+        what it timed, it names this control's callable."""
+        failed = re.search(rf"^FAILED {re.escape(self.test)}(?: - |$)", self.output, re.MULTILINE)
+        own = not self.label or self.label == self.control
+        return self.code == 1 and self.counts == {"failed": 1} and bool(failed) and bool(self.ratio) and own
 
     @property
     def broken(self) -> bool:
-        """The run did not say anything about the control: not 0 or 1, or 1 without the ratio failure of this test."""
+        """The run did not say anything about the control: not one test passed, nor its own ratio failure."""
         return not (self.passed or self.detected)
 
     def describe(self) -> str:
@@ -104,8 +115,21 @@ class Outcome:
             return "passes"
         if self.detected:
             return f"fails, {self.ratio}"
+        if self.code == 0:
+            counts = ", ".join(f"{n} {what}" for what, n in self.counts.items()) or "nothing"
+            return f"BROKEN: exit 0 without one test run and passed ({counts})"
+        if self.code == 1 and self.ratio and self.label and self.label != self.control:
+            return f"BROKEN: the ratio of {self.label}, not of {self.control} (exit 1)"
         reason = {2: "interrupted", 3: "internal error", 4: "usage error", 5: "no test collected"}.get(self.code)
         return f"BROKEN: {reason or 'a failure other than the ratio of this test'} (exit {self.code})"
+
+
+def _counts(output: str) -> dict[str, int]:
+    """The counts of the last line that has any, ``error`` spelled ``errors``."""
+    for line in reversed(output.splitlines()):
+        if found := SUMMARY.findall(line):
+            return {("errors" if what == "error" else what): int(n) for n, what in found}
+    return {}
 
 
 def run(test: str, control: str | None, base: int | None) -> Outcome:
@@ -118,9 +142,10 @@ def run(test: str, control: str | None, base: int | None) -> Outcome:
         env["BASE"] = str(base)
     argv = ["uv", "run", "pytest", "-q", "-p", "timing_controls", "-p", "no:randomly", "--no-cov", "-x", test]
     done = subprocess.run(argv, cwd=ROOT, env=env, capture_output=True, text=True, check=False)
-    output = done.stdout + done.stderr
     found = RATIO.findall(done.stdout)
-    return Outcome(done.returncode, f"{found[-1]}x" if found else "", output, test)
+    label, ratio = found[-1] if found else ("", "")
+    output = done.stdout + done.stderr
+    return Outcome(done.returncode, _counts(done.stdout), label, f"{ratio}x" if ratio else "", output, test, control)
 
 
 def main(argv: Sequence[str] | None = None) -> int:
