@@ -12,8 +12,9 @@ the script reports each suite's outcome and every failed test, the timing tests 
 It is a local check, not a scheduled one (decided on #362): run it after changing ``tests/timing_support.py``, a test
 that calls ``assert_linear`` or the size of one, and paste its table into the pull request.  Hosted runners share
 their cores with other jobs in ways a run cannot control, so a scheduled run would measure the runner as much as the
-tests.  It exits 1 when a suite fails or leaves no usable report: a missing, malformed or empty one, one that
-disagrees with the suite's exit code, one where every test was skipped, or one where no test of a timing file ran.
+tests.  It needs POSIX process groups, so it runs on Linux or macOS.  It exits 1 when a suite fails or leaves no
+usable report: a missing, malformed or empty one, one that disagrees with the suite's exit code, one where every test
+was skipped, or one where no test of a timing file ran.
 """
 
 # ruff: noqa: S603, S607 -- runs the project's own pytest through uv.
@@ -22,6 +23,7 @@ from __future__ import annotations
 
 import argparse
 import contextlib
+import math
 import os
 import re
 import signal
@@ -33,6 +35,7 @@ import xml.etree.ElementTree as ET  # noqa: N817 -- the usual name
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
+from threading import Thread
 
 ROOT = Path(__file__).resolve().parent.parent
 TIMING_CALL = re.compile(r"^\s*assert_linear\(", re.MULTILINE)  # a call, not a name that mentions it
@@ -142,9 +145,30 @@ def _exit_code(proc: subprocess.Popen[bytes]) -> int | None:
     if proc.returncode is not None:
         return proc.returncode
     info = os.waitid(os.P_PID, proc.pid, os.WEXITED | os.WNOHANG | os.WNOWAIT)
-    if info is None:
-        return None
+    return None if info is None else _code(info)
+
+
+def _code(info: os.waitid_result) -> int:
+    """The exit code ``waitid`` saw, minus the signal when a signal ended the process (as ``Popen.returncode``)."""
     return info.si_status if info.si_code == os.CLD_EXITED else -info.si_status
+
+
+def _watch(proc: subprocess.Popen[bytes], launched: float, ended: dict[int, tuple[int, float]], n: int) -> Thread:
+    """A thread that puts in ``ended[n]`` ``proc``'s exit code and the seconds from ``launched`` to its exit.
+
+    It blocks in ``waitid`` until the exit, so the time is the exit's, not that of a later poll, and it leaves ``proc``
+    unreaped for ``_kill``.  If ``_kill`` reaps it first (the run was abandoned), it records nothing.
+    """
+
+    def watch() -> None:
+        with contextlib.suppress(ChildProcessError):
+            info = os.waitid(os.P_PID, proc.pid, os.WEXITED | os.WNOWAIT)
+            if info is not None:  # without WNOHANG it always is
+                ended[n] = (_code(info), time.monotonic() - launched)
+
+    thread = Thread(target=watch, name=f"suite-{n}", daemon=True)
+    thread.start()
+    return thread
 
 
 def _kill(proc: subprocess.Popen[bytes]) -> None:
@@ -170,20 +194,9 @@ def _tail(path: Path, lines: int = 5) -> str:
     return " / ".join(text.strip().splitlines()[-lines:])
 
 
-def _wait(running: Sequence[subprocess.Popen[bytes]], started: float, limit: float) -> dict[int, tuple[int, float]]:
-    """Each suite's exit code and the time it exited, by index; a suite still running at ``limit`` is left out."""
-    codes: dict[int, tuple[int, float]] = {}
-    while len(codes) < len(running) and time.monotonic() - started <= limit:
-        for n, proc in enumerate(running):
-            if n not in codes and (code := _exit_code(proc)) is not None:
-                codes[n] = (code, time.monotonic() - started)
-        time.sleep(0.2)
-    return codes
-
-
-def _outcome(done: tuple[int, float] | None, report: Path, log: Path, abandoned: str, started: float) -> Outcome:
+def _outcome(done: tuple[int, float] | None, report: Path, log: Path, abandoned: str, launched: float) -> Outcome:
     """One suite's outcome from its exit (``None``: it never exited) and its JUnit report."""
-    code, seconds = done or (-1, time.monotonic() - started)
+    code, seconds = done or (-1, time.monotonic() - launched)
     problem = "" if done else abandoned
     try:
         tests, failed, skipped, ran = read_junit(report)
@@ -197,9 +210,9 @@ def run_side_by_side(command: Command, suites: int, hogs: int, limit: float) -> 
     """Start ``suites`` copies of ``command`` and ``hogs`` spinning processes, and wait for every suite.
 
     The hogs spin until the last suite is done (or ``limit`` seconds passed, which abandons the run), so they overlap
-    every suite for its whole life; a hog that died early is reported.  Each suite's wall time is taken when that
-    suite exits.  The suites run in their own process groups, so a failure or an interrupt stops them all, and what a
-    suite left running when it exited is killed too.
+    every suite for its whole life; a hog that died early is reported.  Each suite's wall time runs from its own launch
+    to its own exit, as a thread waiting on it sees it.  The suites run in their own process groups, so a failure or an
+    interrupt stops them all, and what a suite left running when it exited is killed too.
     """
     spinners: list[subprocess.Popen[bytes]] = []
     running: list[subprocess.Popen[bytes]] = []
@@ -208,20 +221,26 @@ def run_side_by_side(command: Command, suites: int, hogs: int, limit: float) -> 
         with tempfile.TemporaryDirectory() as scratch:
             reports = [Path(scratch) / f"suite-{n}.xml" for n in range(suites)]
             logs = [Path(scratch) / f"suite-{n}.log" for n in range(suites)]
-            started = time.monotonic()
-            for report, log in zip(reports, logs, strict=True):
+            ended: dict[int, tuple[int, float]] = {}
+            launched: list[float] = []
+            watchers: list[Thread] = []
+            deadline = time.monotonic() + limit
+            for n, (report, log) in enumerate(zip(reports, logs, strict=True)):
+                argv = command(report)
                 with log.open("wb") as out:
                     running.append(
-                        subprocess.Popen(
-                            command(report), cwd=ROOT, stdout=out, stderr=subprocess.STDOUT, start_new_session=True
-                        )
+                        subprocess.Popen(argv, cwd=ROOT, stdout=out, stderr=subprocess.STDOUT, start_new_session=True)
                     )
-            codes = _wait(running, started, limit)
+                launched.append(time.monotonic())
+                watchers.append(_watch(running[-1], launched[-1], ended, n))
+            for watcher in watchers:
+                watcher.join(max(0.0, deadline - time.monotonic()))
+            codes = dict(ended)  # a suite that ends from here on was abandoned all the same
             hogs_alive = sum(_exit_code(p) is None for p in spinners)
             for proc in running:
                 _kill(proc)
             outcomes = [
-                _outcome(codes.get(n), reports[n], logs[n], f"abandoned after the {limit:.0f} s limit", started)
+                _outcome(codes.get(n), reports[n], logs[n], f"abandoned after the {limit:.0f} s limit", launched[n])
                 for n in range(suites)
             ]
             if hogs_alive < hogs:
@@ -273,8 +292,10 @@ def main(argv: Sequence[str] | None = None, command: Command | None = None) -> i
         parser.error("--suites must be at least 1")
     if args.hogs < 0:
         parser.error("--hogs must not be negative")
-    if args.limit <= 0:
-        parser.error("--limit must be positive")
+    if not math.isfinite(args.limit) or args.limit <= 0:
+        parser.error("--limit must be a positive, finite number of seconds")
+    if not (hasattr(os, "killpg") and hasattr(os, "waitid")):
+        parser.error("this check needs POSIX process groups (os.killpg, os.waitid): run it on Linux or macOS")
     timing = timing_files()
     paths = [str(p.relative_to(ROOT)) for p in timing] if args.timing_only else []
     outcomes = run_side_by_side(command or pytest_command(paths), args.suites, args.hogs, args.limit)
