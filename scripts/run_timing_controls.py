@@ -45,11 +45,14 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 ROWS: tuple[tuple[str, str], ...] = (
-    ("redact_userinfo", "tests/test_redaction.py::test_the_scan_is_linear[scheme-run]"),
-    ("redact_rendered", "tests/test_redaction.py::test_the_scan_is_linear[scheme-run]"),
-    ("has_userinfo", "tests/test_redaction.py::test_the_scan_is_linear[scheme-run]"),
-    ("userinfo_password", "tests/test_redaction.py::test_the_scan_is_linear[scheme-run]"),
-    ("userinfo_without_password", "tests/test_redaction.py::test_the_scan_is_linear[scheme-run]"),
+    ("redact_userinfo", "tests/test_redaction.py::test_the_scan_is_linear[redact_userinfo-scheme-run]"),
+    ("redact_rendered", "tests/test_redaction.py::test_the_scan_is_linear[redact_rendered-scheme-run]"),
+    ("has_userinfo", "tests/test_redaction.py::test_the_scan_is_linear[has_userinfo-scheme-run]"),
+    ("userinfo_password", "tests/test_redaction.py::test_the_scan_is_linear[userinfo_password-scheme-run]"),
+    (
+        "userinfo_without_password",
+        "tests/test_redaction.py::test_the_scan_is_linear[userinfo_without_password-scheme-run]",
+    ),
     ("stream_scan", "tests/test_redaction.py::test_the_stream_scan_is_linear[scheme-run]"),
     ("stream_held", "tests/test_redaction.py::test_the_stream_holds_lines_behind_an_open_authority_in_linear_time"),
     ("sniff", "tests/test_syntax.py::test_sniff_is_linear_on_a_run_of_hashes_after_a_brace"),
@@ -67,7 +70,8 @@ ROWS: tuple[tuple[str, str], ...] = (
     ("_json_id_values", "tests/test_region_ends.py::test_finding_the_ends_in_a_long_jsonld_file_is_linear"),
     ("_metashacl_lines", "tests/test_shapes_not_well_formed.py::test_the_cost_is_linear_in_the_number_of_results"),
 )
-"""Each control and a test that guards its callable; one row per test, one parameter of a parametrized test."""
+"""Each control and a test that guards its callable; one row per test, one parameter of a parametrized test.  A test
+guards one callable: a test shared by two controls could fail on one and be counted as having seen the other."""
 RATIO = re.compile(r"(\d+(?:\.\d+)?)x, not about")
 
 

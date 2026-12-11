@@ -361,13 +361,18 @@ def test_clip_masks_before_it_cuts() -> None:
         "relative-run",
     ],
 )
-def test_the_scan_is_linear(build: Callable[[int], str]) -> None:
+@pytest.mark.parametrize(
+    "entry", ["redact_userinfo", "redact_rendered", "has_userinfo", "userinfo_password", "userinfo_without_password"]
+)
+def test_the_scan_is_linear(build: Callable[[int], str], entry: str) -> None:
     # CodeQL py/polynomial-redos: an unanchored scheme restarted at every letter of a run (7.8 s at 80 k), or
     # one read after the digits and signs that start a run, restarted at each of them.
-    # Each entry point is timed alone: in one timer, the linear cost of the others would dilute a quadratic one.
+    # Each entry point is timed alone, in a test of its own: in one timer, the linear cost of the others would dilute
+    # a quadratic one, and in one test a failure of one could be taken for another's (#361).  The entry point is
+    # looked up when the test runs, so that a timing control installed after collection wraps it.
+    scan = globals()[entry]
     small, large = build(1), build(SIZE_FACTOR)  # the same input at a quarter of the size and at the full size
-    for scan in (redact_userinfo, redact_rendered, has_userinfo, userinfo_password, userinfo_without_password):
-        assert_linear(partial(scan, small), partial(scan, large), scan.__name__)
+    assert_linear(partial(scan, small), partial(scan, large), entry)
 
 
 def test_the_stream_masks_a_userinfo_split_over_writes() -> None:
