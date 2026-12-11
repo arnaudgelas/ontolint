@@ -47,8 +47,10 @@ Gh = Callable[[Sequence[str]], str]
 Alert = dict[str, Any]
 COMPLETE = "complete"
 LOOKUP_FAILED = "lookup failed"
+UNREADABLE = "unreadable"
 STATES = (
     "missing",
+    UNREADABLE,
     "unbound",
     LOOKUP_FAILED,
     "not uploaded",
@@ -59,6 +61,7 @@ STATES = (
     COMPLETE,
 )
 """What a stage's upload came to, worst first.  *missing*: no snapshot was kept (the job did not get that far);
+*unreadable*: its report or its snapshot was kept but is not what the table reads (cut short, or of another shape);
 *unbound*: the snapshot names no upload (taken without ``--sarif-id``), or did not read the alerts of its analysis;
 *lookup failed*: the upload step succeeded but reading what code scanning made of it did not (the snapshot keeps the
 upload and the error, nothing else);
@@ -352,16 +355,60 @@ def _snapshot_file(directory: Path, name: str) -> Path:
     return flat if flat.is_file() or not (directory / "snapshots" / name).is_file() else directory / "snapshots" / name
 
 
+class UnreadableError(ValueError):
+    """A kept file that is not what the table reads: its stage is *unreadable*, the table goes on (#376)."""
+
+
 def _load(path: Path) -> Any:
     """The JSON of ``path``, ``None`` when the job that writes it did not get that far (#376)."""
-    return json.loads(path.read_text(encoding="utf-8")) if path.is_file() else None
+    if not path.is_file():
+        return None
+    try:
+        return json.loads(path.read_text(encoding="utf-8"))
+    except (ValueError, UnicodeDecodeError) as error:
+        raise UnreadableError(f"not JSON ({error})") from error
+
+
+def _all_dicts(items: object) -> bool:
+    return isinstance(items, list) and all(isinstance(item, dict) for item in items)
 
 
 def _results(path: Path) -> list[dict[str, Any]] | None:
+    """The results of the SARIF report ``path``, ``None`` when it was not kept."""
     report = _load(path)
     if report is None:
         return None
-    return [r for run in report.get("runs", []) for r in run.get("results", [])]
+    runs = report.get("runs") if isinstance(report, dict) else None
+    if not runs or not _all_dicts(runs) or not all(_all_dicts(run.get("results")) for run in runs):
+        raise UnreadableError("not a SARIF report: no runs[], or a run without a results[] list")
+    return [r for run in runs for r in run["results"]]
+
+
+def _snapshot(path: Path) -> dict[str, Any] | None:
+    """The snapshot ``path``, ``None`` when it was not kept."""
+    snap = _load(path)
+    if snap is None:
+        return None
+    upload = snap.get("upload") if isinstance(snap, dict) else None
+    if (
+        not isinstance(snap, dict)
+        or not _all_dicts(snap.get("open"))
+        or not _all_dicts(snap.get("fixed"))
+        or not all(isinstance(a.get("number"), int) and _all_dicts(a.get("instances")) for a in snap["open"])
+        or (upload is not None and (not isinstance(upload, dict) or not _all_dicts(upload.get("analyses", []))))
+        or (upload is not None and "alerts" in upload and not _all_dicts(upload["alerts"]))
+    ):
+        raise UnreadableError("not a snapshot: no open[] of numbered alerts with instances[], or no fixed[]")
+    return snap
+
+
+def _read(read: Callable[[Path], Any], path: Path, problems: list[str]) -> tuple[Any, bool]:
+    """What ``read`` makes of ``path``, whether it was unreadable (then ``None``, the reason in ``problems``)."""
+    try:
+        return read(path), False
+    except UnreadableError as error:
+        problems.append(f"* `{path.name}`: {error}")
+        return None, True
 
 
 def _without_region(results: Iterable[dict[str, Any]]) -> int:
@@ -380,12 +427,16 @@ def _short(text: str, width: int = 90) -> str:
     return one_line if len(one_line) <= width else one_line[: width - 3] + "..."
 
 
-def _size(results: list[dict[str, Any]] | None) -> int | str:
-    return "missing" if results is None else len(results)
+def _size(results: list[dict[str, Any]] | None, bad: bool = False) -> int | str:
+    if results is None:
+        return UNREADABLE if bad else "missing"
+    return len(results)
 
 
-def _regionless(results: list[dict[str, Any]] | None) -> int | str:
-    return "missing" if results is None else _without_region(results)
+def _regionless(results: list[dict[str, Any]] | None, bad: bool = False) -> int | str:
+    if results is None:
+        return UNREADABLE if bad else "missing"
+    return _without_region(results)
 
 
 def summarize(directory: Path, names: Sequence[str]) -> str:
@@ -396,11 +447,12 @@ def summarize(directory: Path, names: Sequence[str]) -> str:
     A file that is not there (an upload failed and the jobs after it did not run) gives its experiment a row that says
     so, never a failure of the whole table (#376).
     """
-    before = _load(_snapshot_file(directory, "before.json"))
+    problems: list[str] = []
+    before, before_bad = _read(_snapshot, _snapshot_file(directory, "before.json"), problems)
     lines = [
         "## What code scanning did with the alerts",
         "",
-        "Alerts of the ref before the run: not recorded."
+        f"Alerts of the ref before the run: {'unreadable' if before_bad else 'not recorded'}."
         if before is None
         else f"Alerts of the ref before the run: {len(before['open'])} open (a run that found any in the categories of "
         f"the experiment was refused), {len(before['fixed'])} fixed (a fixed alert that returns reopens under its "
@@ -423,15 +475,18 @@ def summarize(directory: Path, names: Sequence[str]) -> str:
     handed: list[str] = []
     warnings: list[str] = []
     for name in names:
-        first_sarif = _results(directory / f"{name}-first.sarif")
-        second_path = directory / f"{name}-second.sarif"
-        one = _load(_snapshot_file(directory, f"{name}-1.json"))
-        two = _load(_snapshot_file(directory, f"{name}-2.json"))
-        twice = name not in ONCE or second_path.is_file() or two is not None
-        second_sarif = _results(second_path) if twice else None
-        states = [upload_state(one, None if first_sarif is None else len(first_sarif))]
+        first_sarif, first_bad = _read(_results, directory / f"{name}-first.sarif", problems)
+        second_path, two_path = directory / f"{name}-second.sarif", _snapshot_file(directory, f"{name}-2.json")
+        one, one_bad = _read(_snapshot, _snapshot_file(directory, f"{name}-1.json"), problems)
+        twice = name not in ONCE or second_path.is_file() or two_path.is_file()
+        two, two_bad = _read(_snapshot, two_path, problems) if twice else (None, False)
+        second_sarif, second_bad = _read(_results, second_path, problems) if twice else (None, False)
+        bad = [first_bad or one_bad, second_bad or two_bad]
+        states = [UNREADABLE if bad[0] else upload_state(one, None if first_sarif is None else len(first_sarif))]
         if twice:
-            states.append(upload_state(two, None if second_sarif is None else len(second_sarif)))
+            states.append(
+                UNREADABLE if bad[1] else upload_state(two, None if second_sarif is None else len(second_sarif))
+            )
         complete = [state == COMPLETE for state in states]
         a1 = in_category(one, name) if one is not None and complete[0] else None
         a2 = in_category(two, name) if twice and two is not None and complete[1] else None
@@ -459,9 +514,9 @@ def summarize(directory: Path, names: Sequence[str]) -> str:
         open_count = [None if snap is None else len(snap["open"]) for snap in (one, two)]
         lines.append(
             f"| `{name}` | {_pair(*states) if twice else states[0]} "
-            f"| {_pair(_size(first_sarif), _size(second_sarif) if twice else None)} "
+            f"| {_pair(_size(first_sarif, first_bad), _size(second_sarif, second_bad) if twice else None)} "
             f"| {_pair(_count(analyses[0]), _count(analyses[1]) if twice else None)} "
-            f"| {_pair(_regionless(first_sarif), _regionless(second_sarif) if twice else None)} "
+            f"| {_pair(_regionless(first_sarif, first_bad), _regionless(second_sarif, second_bad) if twice else None)} "
             f"| {_pair(alerts[0], alerts[1] if twice else None)} "
             f"| {kept} | {other} | {new} | {gone} "
             f"| {_pair(open_count[0], open_count[1] if twice else None)} |"
@@ -470,6 +525,8 @@ def summarize(directory: Path, names: Sequence[str]) -> str:
     lines += handed or ["None."]
     lines += ["", "### Upload errors and warnings", ""]
     lines += warnings or ["None."]
+    lines += ["", "### Unreadable evidence", ""]
+    lines += problems or ["None."]
     lines += ["", "How to read it: docs/sarif-fingerprints-observation.md.", ""]
     return "\n".join(lines)
 

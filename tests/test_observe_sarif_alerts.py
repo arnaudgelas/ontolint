@@ -468,6 +468,49 @@ def test_an_experiment_whose_files_were_not_kept_gets_a_row_and_the_table_is_sti
     assert rows["`plain`"][0] == "complete"
 
 
+def test_an_unreadable_file_costs_its_own_stage_and_the_table_goes_on(tmp_path: Path) -> None:
+    """#376 review: a truncated report raised and no row after it was written; a report of ``{}`` read as zero
+    results.  Each is now its stage's state, named under the table, and the experiments after it are still read."""
+    for name in ("plain", "pair", "line-fp"):
+        _write(tmp_path, f"{name}-first.sarif", _sarif(True))
+        _write(tmp_path, f"{name}-1.json", _bound(_snap([_alert(1, "R", f"ontolint-observe-{name}")]), name, 1))
+    (tmp_path / "plain-first.sarif").write_text('{"runs": [{"results": [', encoding="utf-8")
+    _write(tmp_path, "pair-first.sarif", {})
+    (tmp_path / "before.json").write_text("[]", encoding="utf-8")
+    _write(tmp_path, "sibling-fp-first.sarif", _sarif(True))
+    _write(tmp_path, "sibling-fp-second.sarif", _sarif(True))
+    _write(
+        tmp_path, "sibling-fp-1.json", _bound(_snap([_alert(1, "R", "ontolint-observe-sibling-fp")]), "sibling-fp", 1)
+    )
+    _write(tmp_path, "sibling-fp-2.json", {"open": [{"number": 1}], "fixed": []})
+
+    table = script.summarize(tmp_path, ["plain", "pair", "line-fp", "sibling-fp"])
+
+    rows = _rows(table)
+    assert "Alerts of the ref before the run: unreadable." in table
+    assert rows["`plain`"][:5] == ["unreadable", "unreadable", "1", "unreadable", "not read"]
+    assert rows["`pair`"][:2] == ["unreadable", "unreadable"]
+    assert rows["`line-fp`"][:5] == ["complete", "1", "1", "0", "1"], "the experiments after it are still read"
+    assert rows["`sibling-fp`"][:2] == ["complete / unreadable", "1 / 1"]
+    assert rows["`sibling-fp`"][5] == "not read"
+    unreadable = table.split("### Unreadable evidence")[1]
+    assert "* `before.json`: not a snapshot" in unreadable
+    assert "* `plain-first.sarif`: not JSON" in unreadable
+    assert "* `pair-first.sarif`: not a SARIF report" in unreadable
+    assert "* `sibling-fp-2.json`: not a snapshot" in unreadable
+    assert "unreadable" in script.STATES
+
+
+def test_a_report_whose_run_has_an_empty_results_list_has_no_results_and_is_readable(tmp_path: Path) -> None:
+    """The cleanup uploads ``runs[0].results: []``: an empty list is a report of nothing, ``{}`` is not a report."""
+    _write(tmp_path, "empty.sarif", {"runs": [{"results": []}]})
+    _write(tmp_path, "no-run.sarif", {"runs": []})
+
+    assert script._results(tmp_path / "empty.sarif") == []  # noqa: SLF001 -- the reader the table uses
+    with pytest.raises(script.UnreadableError):
+        script._results(tmp_path / "no-run.sarif")  # noqa: SLF001
+
+
 def test_a_rejected_upload_stays_rejected_when_its_report_was_lost() -> None:
     taken = _bound(_snap(), "fp", 1, outcome="failure")
 
