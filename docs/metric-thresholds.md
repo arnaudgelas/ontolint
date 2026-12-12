@@ -52,7 +52,7 @@ The six local copies of the last section are unpinned and say so.*
 | `metric_max_orphan_ratio` | METRIC005 | 0.3 | share of classes CLS001 reports above it | classes | Curated ontologies are mostly connected; the highest value on the pinned corpus is 0.22 (MFTO); DCMI Terms is 0.045 now that CLS001 reads `dcam:domainIncludes` and `dcam:rangeIncludes`. | 0 fire |
 | `metric_min_property_class_ratio` | METRIC006 | 0.1 | relation properties per class below it | classes | Below one relation per ten classes the ontology is a taxonomy, which may be intended. | 3 fire: 3 FP (PATO base, AutomaTCE, Rights Ontology) |
 | `metric_max_property_class_ratio` | METRIC007 | 5.0 | relation properties per class above it | classes | Values on the pinned corpus run up to 4.53 (MOD); far above that, properties are probably proliferating. | 0 fire; highest 4.53 (MOD) |
-| `metric_max_unsigned_property_ratio` | METRIC008 | 0.5 | share of object and datatype properties OWL005 and OWL006 both report above it | properties | A signature is optional in RDFS; the rule speaks only when open signatures are the norm. | 4 fire: 1 TP (PAO), 3 FP (SSN, SKOS, MOMo) |
+| `metric_max_unsigned_property_ratio` | METRIC008 | 0.5 | share of object and datatype properties OWL005 and OWL006 both report above it | properties | A signature is optional in RDFS; the rule speaks only when open signatures are the norm. | 3 fire: 1 TP (PAO), 2 FP (SSN, MOMo); SKOS, which inherits its signatures, stopped firing at definition version 2 (#339) |
 | `metric_min_language_coverage` | METRIC009 | 0.5 | share of labelled terms with a language-tagged label below it | labelled terms | An untagged label works but cannot be localised; half is the point where tagging is the exception. | 3 fire: 3 FP (PATO base, schema.org, PROV-O) |
 | `metric_max_foreign_reference_ratio` | METRIC010 | 0.5 | share of structural references to foreign namespaces above it | references | Past half, the ontology is mostly a thin layer over other vocabularies. | 2 fire: 2 FP (AutomaTCE, MFTO) |
 | `metric_max_imports` | METRIC011 | 10 | distinct `owl:imports` above it | none | A convention: more than ten imports make loading and reasoning heavy and the dependencies hard to review. | 1 fires: 1 FP (IDS header, own modules) |
@@ -93,7 +93,7 @@ note.
 | METRIC005 | `metric_max_orphan_ratio` | 0.3000 | 16 | 0 | 0 | 15 | 0 | 0 | 0 | 15 | unmeasured | unmeasured: no label expects a fire, so recall has no value |
 | METRIC006 | `metric_min_property_class_ratio` | 0.1000 | 16 | 3 | 0 | 15 | 0 | 3 | 0 | 12 | unmeasured | unmeasured: no label expects a fire, so recall has no value |
 | METRIC007 | `metric_max_property_class_ratio` | 5.0000 | 16 | 0 | 0 | 16 | 0 | 0 | 0 | 16 | unmeasured | unmeasured: no label expects a fire, so recall has no value |
-| METRIC008 | `metric_max_unsigned_property_ratio` | 0.5000 | 14 | 4 | 1 | 13 | 1 | 3 | 0 | 10 | 1/1 | measured |
+| METRIC008 | `metric_max_unsigned_property_ratio` | 0.5000 | 14 | 3 | 1 | 13 | 1 | 2 | 0 | 11 | 1/1 | measured |
 | METRIC009 | `metric_min_language_coverage` | 0.5000 | 18 | 3 | 0 | 18 | 0 | 3 | 0 | 15 | unmeasured | unmeasured: no label expects a fire, so recall has no value |
 | METRIC010 | `metric_max_foreign_reference_ratio` | 0.5000 | 17 | 2 | 0 | 17 | 0 | 2 | 0 | 15 | unmeasured | unmeasured: no label expects a fire, so recall has no value |
 | METRIC011 | `metric_max_imports` | 10 | 21 | 1 | 0 | 21 | 0 | 1 | 0 | 20 | unmeasured | unmeasured: no label expects a fire, so recall has no value |
@@ -132,7 +132,7 @@ Tractus-X was 34 of 236 references before and 6 after.
   from a file's standing rather than checked in it. Its counts are preliminary observations under
   those labels, not a measurement of precision. Under them, METRIC001, METRIC002 and METRIC003 have
   no false positive, and no false negative among their few labelled cases (1 or 2 true positives
-  each). Every false positive of the other rules (13 in all) rests on a checked label and comes from a
+  each). Every false positive of the other rules (12 in all) rests on a checked label and comes from a
   modelling choice the rule does not see; they fall on six rules. For these rules only a limit that switches the rule off on
   this corpus (above every value it holds, or at zero for a minimum) would remove them, and for METRIC008 no
   limit is consistent with the labels. METRIC005's twelfth, DCMI Terms, was the CLS001 gap and went with the fix

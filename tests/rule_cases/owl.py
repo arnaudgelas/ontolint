@@ -98,6 +98,10 @@ CASES = {
             ttl("domain asserted", "ex:p a owl:ObjectProperty ; rdfs:domain ex:A ."),
             ttl("schema:domainIncludes", "ex:p a rdf:Property ; <https://schema.org/domainIncludes> ex:A ."),
             ttl("dcam:domainIncludes", "ex:p a rdf:Property ; <http://purl.org/dc/dcam/domainIncludes> ex:A ."),
+            ttl(
+                "domain inherited from a super-property",
+                "ex:p a owl:ObjectProperty ; rdfs:domain ex:A . ex:q a owl:ObjectProperty ; rdfs:subPropertyOf ex:p .",
+            ),
             ttl("deprecated property", "ex:p a owl:ObjectProperty ; owl:deprecated true ."),
             ttl("annotation property", "ex:p a owl:AnnotationProperty ."),
             ttl("foreign property", f"<{FOREIGN}p> a owl:ObjectProperty .", base=BASE),
@@ -113,6 +117,10 @@ CASES = {
             ttl("range asserted", "ex:p a owl:ObjectProperty ; rdfs:range ex:A ."),
             ttl("schema:rangeIncludes", "ex:p a rdf:Property ; <http://schema.org/rangeIncludes> ex:A ."),
             ttl("dcam:rangeIncludes", "ex:p a rdf:Property ; <http://purl.org/dc/dcam/rangeIncludes> ex:A ."),
+            ttl(
+                "range inherited through an equivalent property",
+                "ex:p a owl:ObjectProperty ; rdfs:range ex:A . ex:q owl:equivalentProperty ex:p .",
+            ),
             ttl("deprecated property", 'ex:p a owl:ObjectProperty ; owl:deprecated "true"^^xsd:boolean .'),
             ttl("annotation property", "ex:p a owl:AnnotationProperty ."),
             ttl("foreign property", f"<{FOREIGN}p> a owl:ObjectProperty .", base=BASE),

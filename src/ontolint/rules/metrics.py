@@ -84,7 +84,8 @@ specifications:
   ``owl:DatatypeProperty`` nodes; the numerator is those that both OWL005 and OWL006 report: no
   ``rdfs:domain`` or ``domainIncludes`` and no ``rdfs:range`` or ``rangeIncludes`` (schema.org and
   dcam), not deprecated.  Exclusions: annotation-only and ``rdf:Property``-only properties; a
-  domain reached through an inverse or a superproperty is not looked for.  Gated on the number of these
+  domain reached through an inverse is not looked for, one reached through a superproperty is (as in OWL005 and
+  OWL006, issue #339).  Gated on the number of these
   object and datatype properties.  Reads ``unsigned_properties``.
   *Info:* signatures are optional in RDFS and often left open on purpose.
 * **METRIC009.** (``metric_min_language_coverage``, 0.5.)  Owned classes and properties with at

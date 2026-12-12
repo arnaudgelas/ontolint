@@ -75,7 +75,7 @@ read the share that is *missing*. METRIC006 and METRIC007 read one measurement.
 | METRIC005 | 16 | 0 | 5 | > 0.300 | 0.000 | 0.000 | 0.000 | 0.000 | 0.222 |
 | METRIC006 | 16 | 3 | 5 | < 0.100 | 0.000 | 0.109 | 0.916 | 1.952 | 4.533 |
 | METRIC007 | 16 | 0 | 5 | > 5.000 | 0.000 | 0.109 | 0.916 | 1.952 | 4.533 |
-| METRIC008 | 14 | 4 | 7 | > 0.500 | 0.000 | 0.002 | 0.076 | 0.604 | 1.000 |
+| METRIC008 | 14 | 3 | 7 | > 0.500 | 0.000 | 0.000 | 0.015 | 0.356 | 1.000 |
 | METRIC009 | 18 | 3 | 3 | < 0.500 | 0.000 | 0.978 | 1.000 | 1.000 | 1.000 |
 | METRIC010 | 17 | 2 | 4 | > 0.500 | 0.000 | 0.000 | 0.025 | 0.112 | 1.000 |
 | METRIC011 | 21 | 1 | 0 | > 10 | 0 | 0 | 0 | 0 | 80 |
@@ -135,7 +135,7 @@ Each is a recommendation, with its evidence and the alternative. None is applied
 | METRIC005 | Keep 0.3; settle the cause in CLS001 (below). | One flag, caused by the CLS001 gap. | Raise to 0.5: hides the gap rather than fixing it. |
 | METRIC006 | Keep 0.1. | Three flags, two false positives from owned versus imported properties; CCO, IAO and MFTO are just above 0.1. | Count imported relations as used (a scope change, its own issue). |
 | METRIC007 | Keep 5.0. | No flags; the maximum is 4.53, margin 0.47. | None needed. |
-| METRIC008 | Keep 0.5; treat the false positives as a scope question. | SSN, SKOS and MOMo state signatures as restrictions or inherit them. | Read restrictions and inherited signatures. |
+| METRIC008 | Keep 0.5; treat the false positives as a scope question. | SSN and MOMo state signatures as restrictions; SKOS's were inherited, which the measurement reads since issue #339 (definition version 2). | Read restrictions. |
 | METRIC009 | Keep 0.5. | Perfectly separates tagged from untagged files; whether untagged is a defect is a policy choice. | Keep it off the `obo` profile, where untagged labels are the convention. |
 | METRIC010 | Keep 0.5. | Two false positives, both alignment to an upper ontology. | Do not count BFO or PMD core parents as foreign. |
 | METRIC011 | Keep the limit; see "METRIC011" below. | One flag, the IDS header. | Count only imports that are not the model's own modules. |

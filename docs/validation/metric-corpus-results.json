@@ -337,8 +337,8 @@
       },
       "METRIC008": {
         "fires": false,
-        "measured": "6 / 23",
-        "value": 0.2609
+        "measured": "4 / 23",
+        "value": 0.1739
       },
       "METRIC009": {
         "fires": false,
@@ -517,8 +517,7 @@
       },
       "METRIC008": {
         "fires": false,
-        "measured": "9 / 68",
-        "value": 0.1324
+        "measured": "0"
       },
       "METRIC009": {
         "fires": false,
@@ -997,9 +996,9 @@
         "value": 4.5
       },
       "METRIC008": {
-        "fires": true,
-        "measured": "12 / 18",
-        "value": 0.6667
+        "fires": false,
+        "measured": "1 / 18",
+        "value": 0.0556
       },
       "METRIC009": {
         "fires": false,
@@ -1314,7 +1313,7 @@
         "value": 0
       },
       "unsigned_properties": {
-        "definition_version": 1,
+        "definition_version": 2,
         "denominator": 11,
         "numerator": 0
       }
@@ -1375,7 +1374,7 @@
         "value": 0
       },
       "unsigned_properties": {
-        "definition_version": 1,
+        "definition_version": 2,
         "denominator": 40,
         "numerator": 0
       }
@@ -1436,7 +1435,7 @@
         "value": 0
       },
       "unsigned_properties": {
-        "definition_version": 1,
+        "definition_version": 2,
         "denominator": 148,
         "numerator": 1
       }
@@ -1497,7 +1496,7 @@
         "value": 0
       },
       "unsigned_properties": {
-        "definition_version": 1,
+        "definition_version": 2,
         "denominator": 0,
         "numerator": 0
       }
@@ -1558,7 +1557,7 @@
         "value": 0
       },
       "unsigned_properties": {
-        "definition_version": 1,
+        "definition_version": 2,
         "denominator": 31,
         "numerator": 31
       }
@@ -1619,9 +1618,9 @@
         "value": 0
       },
       "unsigned_properties": {
-        "definition_version": 1,
+        "definition_version": 2,
         "denominator": 23,
-        "numerator": 6
+        "numerator": 4
       }
     },
     "ids-ontology.ttl": {
@@ -1680,7 +1679,7 @@
         "value": 80
       },
       "unsigned_properties": {
-        "definition_version": 1,
+        "definition_version": 2,
         "denominator": 0,
         "numerator": 0
       }
@@ -1741,7 +1740,7 @@
         "value": 2
       },
       "unsigned_properties": {
-        "definition_version": 1,
+        "definition_version": 2,
         "denominator": 2,
         "numerator": 2
       }
@@ -1802,9 +1801,9 @@
         "value": 0
       },
       "unsigned_properties": {
-        "definition_version": 1,
+        "definition_version": 2,
         "denominator": 68,
-        "numerator": 9
+        "numerator": 0
       }
     },
     "pao.owl": {
@@ -1863,7 +1862,7 @@
         "value": 2
       },
       "unsigned_properties": {
-        "definition_version": 1,
+        "definition_version": 2,
         "denominator": 13,
         "numerator": 10
       }
@@ -1924,7 +1923,7 @@
         "value": 0
       },
       "unsigned_properties": {
-        "definition_version": 1,
+        "definition_version": 2,
         "denominator": 0,
         "numerator": 0
       }
@@ -1985,7 +1984,7 @@
         "value": 0
       },
       "unsigned_properties": {
-        "definition_version": 1,
+        "definition_version": 2,
         "denominator": 50,
         "numerator": 1
       }
@@ -2046,7 +2045,7 @@
         "value": 0
       },
       "unsigned_properties": {
-        "definition_version": 1,
+        "definition_version": 2,
         "denominator": 0,
         "numerator": 0
       }
@@ -2107,7 +2106,7 @@
         "value": 0
       },
       "unsigned_properties": {
-        "definition_version": 1,
+        "definition_version": 2,
         "denominator": 24,
         "numerator": 10
       }
@@ -2168,7 +2167,7 @@
         "value": 0
       },
       "unsigned_properties": {
-        "definition_version": 1,
+        "definition_version": 2,
         "denominator": 0,
         "numerator": 0
       }
@@ -2229,7 +2228,7 @@
         "value": 0
       },
       "unsigned_properties": {
-        "definition_version": 1,
+        "definition_version": 2,
         "denominator": 103,
         "numerator": 1
       }
@@ -2290,9 +2289,9 @@
         "value": 0
       },
       "unsigned_properties": {
-        "definition_version": 1,
+        "definition_version": 2,
         "denominator": 18,
-        "numerator": 12
+        "numerator": 1
       }
     },
     "sosa.ttl": {
@@ -2351,7 +2350,7 @@
         "value": 0
       },
       "unsigned_properties": {
-        "definition_version": 1,
+        "definition_version": 2,
         "denominator": 23,
         "numerator": 0
       }
@@ -2412,7 +2411,7 @@
         "value": 1
       },
       "unsigned_properties": {
-        "definition_version": 1,
+        "definition_version": 2,
         "denominator": 15,
         "numerator": 15
       }
@@ -2473,7 +2472,7 @@
         "value": 0
       },
       "unsigned_properties": {
-        "definition_version": 1,
+        "definition_version": 2,
         "denominator": 139,
         "numerator": 0
       }
@@ -2534,7 +2533,7 @@
         "value": 0
       },
       "unsigned_properties": {
-        "definition_version": 1,
+        "definition_version": 2,
         "denominator": 0,
         "numerator": 0
       }

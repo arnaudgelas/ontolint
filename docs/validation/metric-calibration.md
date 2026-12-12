@@ -118,15 +118,15 @@ label is marked FP or FN.
 | `bfo-2020-core.ttl` | 0 [Sp] | 0 [Sp] | 0 [Sp] | 2.19 over 16 [Sp] | 0 [Sp] | 40 / 36 [Sp] | 40 / 36 [Sp] | 0 [Sp] | none untagged [Sp] | 0 [Sp] | 0 [Sp] | 28.06 over 36 [Sp] | 0 [Sp] |
 | `ro-core.owl` | 0 [Sp] | 0 [Sp] | 2 / 25 [Sp] | no parent [Sp] | 0 [Sp] | no class [Sp] | no class [Sp] | 10 / 24 [Sp] | none untagged [Sp] | 0 [Sp] | 0 [Sp] | no definition [Sp] | 16 / 76 [Sp] |
 | `cco-merged.ttl` | 0 [Sp] | 0 [Sp] | 1 / 172 [Sp] | 3.30 over 382 [Sp] | 0 [Sp] | 148 / 1400 [Sp] | 148 / 1400 [Sp] | 1 / 148 [Sp] | none untagged [Sp] | 303 / 1667 [Sp] | 0 [Sp] | 21.59 over 1400 [Sp] | 1 / 2020 [Sp] |
-| `iao.owl` | 0 [Sp] | 13 / 210 [Sp] | 10 / 57 [Sp] | 4.07 over 45 [Sp] | 0 [Sp] | 23 / 210 [Sp] | 23 / 210 [Sp] | 6 / 23 [Sp] | 255 / 267 [Sp] | 16 / 230 [Sp] | 0 [Sp] | 24.69 over 197 [Sp] | 16 / 457 [Sp] |
+| `iao.owl` | 0 [Sp] | 13 / 210 [Sp] | 10 / 57 [Sp] | 4.07 over 45 [Sp] | 0 [Sp] | 23 / 210 [Sp] | 23 / 210 [Sp] | 4 / 23 [Sp] | 255 / 267 [Sp] | 16 / 230 [Sp] | 0 [Sp] | 24.69 over 197 [Sp] | 16 / 457 [Sp] |
 | `pato-base.owl` | 0 [Sp] | 959 / 2931 [Sp] | 0 [Sp] | 4.36 over 521 [Sp] | 0 [Sp] | **0 / 2931** [S FP] | 0 / 2931 [Sp] | 0 [Sp] | **0 / 2847** [S FP] | 0 [Sp] | 0 [Sp] | 19.33 over 1972 [Sp] | 0 [Sp] |
 | `sosa.ttl` | 0 [Sp] | 0 [Sp] | 0 [Sp] | no parent [Sp] | 0 [Sp] | 23 / 13 [Sp] | 23 / 13 [Sp] | 0 [Sp] | none untagged [Sp] | 0 [Sp] | 0 [Sp] | 31.69 over 13 [Sp] | 1 / 55 [Sp] |
 | `ssn.ttl` | 0 [Sp] | 0 [Sp] | 0 [Sp] | no parent [Sp] | 0 [Sp] | 15 / 6 [Sp] | 15 / 6 [Sp] | **15 / 15** [S FP] | none untagged [Sp] | 0 [Sp] | 1 [Sp] | 19.50 over 6 [Sp] | 10 / 81 [Sp] |
 | `prov-o.ttl` | 0 [Sp] | 0 [Sp] | 10 / 65 [Sp] | 3.11 over 9 [Sp] | 0 [Sp] | 50 / 30 [Sp] | 50 / 30 [Sp] | 1 / 50 [Sp] | **1 / 80** [S FP] | 0 [Sp] | 0 [Sp] | 42.20 over 30 [Sp] | 0 [Sp] |
-| `skos-core.rdf` | 0 [Sp] | 0 [Sp] | 0 [Sp] | 1.00 over 1 [Sp] | 0 [Sp] | 18 / 4 [Sp] | 18 / 4 [Sp] | **12 / 18** [S FP] | none untagged [Sp] | 0 [Sp] | 0 [Sp] | 10.00 over 4 [Sp] | 0 [Sp] |
+| `skos-core.rdf` | 0 [Sp] | 0 [Sp] | 0 [Sp] | 1.00 over 1 [Sp] | 0 [Sp] | 18 / 4 [Sp] | 18 / 4 [Sp] | 1 / 18 [S] | none untagged [Sp] | 0 [Sp] | 0 [Sp] | 10.00 over 4 [Sp] | 0 [Sp] |
 | `schemaorg-30.1.ttl` | 0 [Sp] | 0 [Sp] | 0 [Sp] | 5.37 over 183 [Sp] | 0 [Sp] | 1538 / 939 [Sp] | 1538 / 939 [Sp] | 0 [Sp] | **7 / 2477** [S FP] | 10 / 992 [Sp] | 0 [Sp] | 22.19 over 939 [Sp] | 0 [Sp] |
 | `sdo-1.9.0.ttl` | 0 [Sp] | 0 [Sp] | 0 [Sp] | 1.62 over 8 [Sp] | 0 [Sp] | 103 / 25 [Sp] | 103 / 25 [Sp] | 1 / 103 [Sp] | 125 / 128 [Sp] | 8 / 139 [Sp] | 0 [Sp] | 21.80 over 25 [Sp] | 0 [Sp] |
-| `mod.ttl` | 0 [Sp] | 0 [Sp] | 0 [Sp] | 2.00 over 2 [Sp] | 0 [Sp] | 68 / 15 [Sp] | 68 / 15 [Sp] | 9 / 68 [Sp] | none untagged [Sp] | 8 / 104 [Sp] | 0 [Sp] | 14.80 over 15 [Sp] | 0 [Sp] |
+| `mod.ttl` | 0 [Sp] | 0 [Sp] | 0 [Sp] | 2.00 over 2 [Sp] | 0 [Sp] | 68 / 15 [Sp] | 68 / 15 [Sp] | 0 [Sp] | none untagged [Sp] | 8 / 104 [Sp] | 0 [Sp] | 14.80 over 15 [Sp] | 0 [Sp] |
 | `automatce-base.ttl` | 0 [Sp] | 0 [Sp] | 0 [Sp] | 1.70 over 27 [Sp] | 0 [Sp] | **11 / 309** [S FP] | 11 / 309 [Sp] | 0 [Sp] | none untagged [Sp] | **271 / 331** [S FP] | 0 [Sp] | 16.94 over 309 [Sp] | 0 [Sp] |
 | `mfto.ttl` | 0 [S] | **18 / 18** [F] | 2 / 2 [S] | no parent [S] | 4 / 18 [?] | 2 / 18 [?] | 2 / 18 [S] | 2 / 2 [S] | none untagged [S] | **14 / 14** [S FP] | 2 [S] | no definition [S] | 0 [S] |
 | `rights-ontology.ttl` | 0 [S] | 0 [S] | 0 [S] | 2.50 over 4 [S] | 1 / 12 [S] | **0 / 12** [S FP] | 0 / 12 [S] | 0 [S] | none untagged [S] | 0 [S] | 0 [S] | 22.67 over 12 [S] | 0 [S] |
@@ -151,7 +151,7 @@ the file, *presumed* when it rests on the file's standing alone.
 | METRIC005 | 0 | 0 | 0 | 4 | 16 | 0 | 1 | 0 |
 | METRIC006 | 3 | 0 | 3 | 2 | 15 | 0 | 1 | 0 |
 | METRIC007 | 0 | 0 | 0 | 4 | 17 | 0 | 0 | 0 |
-| METRIC008 | 4 | 1 | 3 | 2 | 15 | 0 | 0 | 0 |
+| METRIC008 | 3 | 1 | 2 | 3 | 15 | 0 | 0 | 0 |
 | METRIC009 | 3 | 0 | 3 | 4 | 14 | 0 | 0 | 0 |
 | METRIC010 | 2 | 0 | 2 | 3 | 16 | 0 | 0 | 0 |
 | METRIC011 | 1 | 0 | 1 | 4 | 16 | 0 | 0 | 0 |
@@ -248,7 +248,7 @@ the file, *presumed* when it rests on the file's standing alone.
 | Rule | Files | Why the rule fires | Would another default help? |
 | --- | --- | --- | --- |
 | METRIC006 | PATO base (0 / 2931), AutomaTCE base (11 / 309) | Both own no or few relations because they reuse RO and PMD core: the rule counts owned properties only. | No: 0 fires at any limit above 0, and CCO (0.106), IAO (0.110) and MFTO (0.111) sit just above 0.1. |
-| METRIC008 | SSN (15 / 15), SKOS (12 / 18), MOMo food traceability (31 / 31) | SSN and MOMo state signatures as class restrictions (73 and 109); SKOS gives them to `skos:semanticRelation`, which its sub-properties inherit. The rule reads neither. | No: two of the three are at 1.0, which only the limit 1.0 (the rule off) leaves silent. |
+| METRIC008 | SSN (15 / 15), MOMo food traceability (31 / 31) | SSN and MOMo state signatures as class restrictions (73 and 109). The rule reads neither. SKOS (12 / 18 at definition version 1) gave them to `skos:semanticRelation`, which its sub-properties inherit: since issue #339 the measurement follows `rdfs:subPropertyOf` (definition version 2, 1 / 18) and SKOS no longer fires. | No: both are at 1.0, which only the limit 1.0 (the rule off) leaves silent. |
 | METRIC009 | PATO base (0.00), schema.org (0.003), PROV-O (0.013) | English-only vocabularies with untagged labels, the OBO and W3C convention. | No: every tagged file is above 0.95 and every untagged one below 0.02. The rule separates the two conventions perfectly; the question is whether untagged is a defect. |
 | METRIC010 | AutomaTCE base (271 / 331), MFTO (14 / 14) | Both place their classes under BFO or PMD core classes: alignment to an upper ontology, which the rule counts as foreign. | No: MFTO is at 1.0, which only the limit 1.0 (the rule off) leaves silent; every other file is at most 0.27. |
 | METRIC011 | IDS header (80 imports) | Its 86 `owl:imports` (80 distinct IRIs) all name the model's own modules by relative IRI; only `--follow-imports` subtracts resolved imports. | No limit below 80 that a modular header would not cross. |
