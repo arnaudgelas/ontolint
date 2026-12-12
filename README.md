@@ -1,8 +1,15 @@
+<p align="center">
+  <img src="https://raw.githubusercontent.com/arnaudgelas/ontolint/main/logo.png" alt="ontolint logo" width="240">
+</p>
+
 # ontolint
 
 Catch ontology-quality problems before merging changes to an RDF ontology or SKOS vocabulary. ontolint flags issues such as missing labels, conflicting ontology declarations and malformed OWL restrictions, with a rule ID and a suggested fix. Lint locally, then use the same checks in CI. Linting runs offline and never downloads ontology imports.
 
-[![PyPI version](https://img.shields.io/pypi/v/ontolint)](https://pypi.org/project/ontolint/) [![CI status](https://github.com/arnaudgelas/ontolint/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/arnaudgelas/ontolint/actions/workflows/ci.yml)
+[![PyPI version](https://img.shields.io/pypi/v/ontolint)](https://pypi.org/project/ontolint/)
+[![Python versions](https://img.shields.io/pypi/pyversions/ontolint)](https://pypi.org/project/ontolint/)
+[![CI status](https://github.com/arnaudgelas/ontolint/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/arnaudgelas/ontolint/actions/workflows/ci.yml)
+[![Apache-2.0 license](https://img.shields.io/badge/license-Apache--2.0-blue)](https://github.com/arnaudgelas/ontolint/blob/main/LICENSE)
 
 ## Quick start
 
