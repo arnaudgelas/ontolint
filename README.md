@@ -65,6 +65,8 @@ ontolint ontology.ttl --profile ci --baseline baseline.json
 
 Keep the same selection and policy when writing and using the baseline. Regenerating it automatically in CI would accept new findings. See [policy and baselines](https://github.com/arnaudgelas/ontolint/blob/main/docs/policy-and-baselines.md) for tuning and matching details.
 
+An overall coverage percentage can stay flat when one class gains a definition and another loses one. A quality snapshot tracks those terms separately. A project can then fail CI on the loss with a zero-regression budget. Try the [quality gate walkthrough](https://github.com/arnaudgelas/ontolint/blob/main/docs/quality.md#catch-a-regression-hidden-by-flat-coverage).
+
 ## GitHub Action
 
 Save this as `.github/workflows/ontolint.yml` and set `files` to your ontology path. The Action gives reviewers a job summary and writes a SARIF file from the same run.

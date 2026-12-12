@@ -8,17 +8,12 @@ behind the coverage measures. It has two uses, and one comparison serves both:
 - a **trend** compares two snapshot files (`--compare-quality OLD NEW`). ontolint reads no git history: CI
   keeps the snapshots as artifacts, and a trend is two of them.
 
-This is not `--baseline`, which suppresses findings by fingerprint (README "Policy and baselines").
-Nothing here changes a finding or a fingerprint, and a run without these options reports exactly what it
-did. The exit code is unchanged too, unless a measurement could not be computed: the run then exits 2
-([measurements](measurements.md), "Failure").
-
-> **`--quality-baseline` and `--compare-quality` report; a `delta` budget gates.** The two options exit `0`
-> whatever they find (a measurement that could not be computed exits `2`, see below), so committing a quality baseline
-> does not by itself protect a branch. The gate on the comparison is a `delta` bound of `quality_budgets`
-> ([quality-budgets.md](quality-budgets.md), `METRIC014`): the policy says how many terms may regress, dilute or
-> disappear and how many of the new terms must be fine, and `--fail-on` and `--baseline` apply to a breach like to any
-> finding. "Failing a run on a regression" below records the decisions behind it (issue #98).
+A [finding baseline](policy-and-baselines.md#finding-baselines) accepts individual findings.
+A quality baseline supplies measurements for comparison. Standalone `--compare-quality`
+exits `0` after writing a successful comparison, even when it reports regressions.
+A lint run with `--quality-baseline` still has its ordinary lint verdict. To make a
+quality regression affect that verdict, configure a [delta budget](quality-budgets.md).
+Breaches become `METRIC014` findings and follow the run's normal gating policy.
 
 ```bash
 ontolint onto.ttl --write-quality-snapshot quality.json          # take a snapshot (commit it, or keep it in CI)
@@ -26,6 +21,63 @@ ontolint onto.ttl --format json --quality-baseline quality.json  # the run again
 ontolint onto.ttl --format markdown --quality-baseline quality.json   # the same, in the pull-request summary
 ontolint --compare-quality last-week.json today.json             # a trend: two snapshots, nothing is linted
 ```
+
+## Catch a regression hidden by flat coverage
+
+Save this ontology as `before.ttl`. Copy it to `after.ttl` and move the definition from
+`ex:A` to `ex:B`. The edited file ends with `ex:A a owl:Class .` and
+`ex:B a owl:Class ; rdfs:comment "Definition of B" .`.
+
+```turtle
+@prefix ex: <https://example.test/ontology#> .
+@prefix owl: <http://www.w3.org/2002/07/owl#> .
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+
+<https://example.test/ontology> a owl:Ontology .
+ex:A a owl:Class ; rdfs:comment "Definition of A" .
+ex:B a owl:Class .
+```
+
+Capture the two states and compare them:
+
+```bash
+ontolint before.ttl --fail-on never --write-quality-snapshot before.json
+ontolint after.ttl --fail-on never --write-quality-snapshot after.json
+ontolint --compare-quality before.json after.json
+```
+
+The comparison exits `0` and includes these lines:
+
+```text
+class_definition_coverage: 1/2 -> 1/2 (delta 0.0000)
+  regressed 1, diluted 0, removed 0, improved 1, added good 0
+```
+
+Use `--format json` on the comparison to see both class IRIs under
+`coverage.terms` for `class_definition_coverage`.
+
+Save a zero-regression budget as `policy.json`:
+
+```json
+{"quality_budgets": {"class_definition_coverage": {"delta": {"regressed": {"maximum": 0}}}}}
+```
+
+```bash
+ontolint after.ttl --select METRIC014 --config policy.json --quality-baseline before.json
+```
+
+This exits `1` with a `METRIC014` finding. Adding
+`--base https://example.test/elsewhere#` to the command makes the measurement
+incomparable with the accepted snapshot and exits `2`. That outcome means the budget
+could not be evaluated.
+
+For a real repository, commit the accepted snapshot and policy. Run the command against
+the working ontology with the project's usual selection, including `METRIC014`, and
+keep the same measurement scope as the snapshot. With the [GitHub Action](github-action.md),
+pass `--config`, its path, `--quality-baseline` and the snapshot path as four lines of
+`args`. The job summary shows the comparison and the verdict. Review changes to the
+accepted snapshot as policy changes. If you also use a finding baseline, check that it
+does not accept a `METRIC014` finding you intend to gate on.
 
 ## Why term sets
 
