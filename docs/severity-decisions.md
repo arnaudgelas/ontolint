@@ -67,7 +67,8 @@ All rows are the recommendations of this record, except the departures above and
   SKOS021, ALIGN015 and DATA003 became `heuristic`; `tests/test_category_confidence.py`). Its second step is done: the 14 rules
   whose `certain` findings rest on a condition the specification forbids or gives a fixed meaning (OWL003, OWL004, OWL007,
   OWL009, OWL010, OWL013, OWL014, CLS003, CLS004, CLS014, CLS019, IRI001, IRI009, LEX014) are `deterministic`, and held so
-  by `ALIGNED` in the test. What remains is 16 rules whose category is `heuristic` and whose findings are `certain`:
+  by the goldens, which embed every rule's category, and by `tests/test_category_confidence.py`, which since #240 covers
+  every `deterministic` rule. What remains is 16 rules whose category is `heuristic` and whose findings are `certain`:
   those that rest on a convention (IRI006, IRI010, IRI012, IRI016, IRI017, IRI018, LEX001, LEX002, LEX005, LEX011, LEX019,
   LEX025: by D1 their findings would be `heuristic`, which a consumer filtering on confidence would see) and ONT001, ONT003,
   ALIGN002 and LEX013, which this step did not decide. `context-dependent` rules (FAIR, OBO, ALIGN009) are outside the check.

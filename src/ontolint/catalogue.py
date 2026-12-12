@@ -70,6 +70,10 @@ def load_catalogue() -> tuple[CatalogueRow, ...]:
     )
 
 
+CATEGORIES = frozenset({"deterministic", "heuristic", "context-dependent"})
+"""The values a rule's category may take."""
+
+
 @cache
 def _categories() -> dict[str, str]:
     return {row.rule_id: row.category for row in load_catalogue()}
@@ -83,9 +87,14 @@ def category_of(rule_id: str) -> str:
     catalogue does not list is an error at import, not a silent default.
     """
     try:
-        return _categories()[rule_id]
+        category = _categories()[rule_id]
     except KeyError:
         raise KeyError(f"{rule_id} has no row in rule_catalogue.csv, which gives every rule its category") from None
+    if category not in CATEGORIES:
+        raise ValueError(
+            f"{rule_id} has category {category!r} in rule_catalogue.csv; it must be one of {sorted(CATEGORIES)}"
+        )
+    return category
 
 
 def implemented_rows() -> tuple[CatalogueRow, ...]:
