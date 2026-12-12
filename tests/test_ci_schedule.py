@@ -8,10 +8,16 @@ runs the corpus checks by hand.  These tests keep the two true to ``.github/work
 
 from __future__ import annotations
 
+import os
 import re
+import shutil
+import subprocess
+import sys
 from pathlib import Path
+from typing import Any
 
 import pytest
+import yaml
 
 ROOT = Path(__file__).parent.parent
 WORKFLOWS = ROOT / ".github" / "workflows"
@@ -231,3 +237,83 @@ def test_the_riot_test_is_skipped_without_the_switch_the_job_sets() -> None:
     assert 'skipif("ONTOLINT_JENA_HOME" not in os.environ' in SOURCE_LOCATIONS_TESTS
     assert 'echo "ONTOLINT_JENA_HOME=' in JENA
     assert "jena.yml" in JAVA_JSONLD_README, "the fixture README says what runs the check"
+
+
+def _workflow(name: str) -> dict[str, Any]:
+    """A workflow file parsed as YAML; PyYAML reads the key ``on`` as ``True``, so it is renamed."""
+    parsed = yaml.safe_load((WORKFLOWS / name).read_text(encoding="utf-8"))
+    parsed["on"] = parsed.pop(True)
+    return parsed
+
+
+def test_the_timing_controls_run_weekly_and_on_demand_and_on_no_push_or_pull_request() -> None:
+    triggers = _workflow("timing-controls.yml")["on"]
+
+    assert sorted(triggers) == ["schedule", "workflow_dispatch"]
+    assert len(triggers["schedule"]) == 1
+    assert _rows()["timing-controls.yml"][0] == triggers["schedule"][0]["cron"]
+
+
+def test_the_timing_controls_job_is_read_only_bounded_and_on_a_posix_runner() -> None:
+    workflow = _workflow("timing-controls.yml")
+    (job,) = workflow["jobs"].values()
+
+    assert workflow["permissions"] == {"contents": "read"}
+    assert "permissions" not in job, "no job widens the top-level grant"
+    assert job["runs-on"] == "ubuntu-latest", "the check is POSIX only (#362)"
+    assert isinstance(job["timeout-minutes"], int)
+    assert job["timeout-minutes"] <= 30, "the runner takes about three minutes; a hang is cut well before an hour"
+
+
+def test_a_control_that_is_not_seen_fails_the_job_and_nothing_hides_the_exit_status() -> None:
+    (job,) = _workflow("timing-controls.yml")["jobs"].values()
+    steps = [s for s in job["steps"] if "scripts/run_timing_controls.py" in s.get("run", "")]
+
+    assert len(steps) == 1, "the runner runs once, in one step"
+    (step,) = steps
+    assert "continue-on-error" not in job
+    assert "continue-on-error" not in step
+    assert "if" not in step, "no condition skips the run"
+
+
+@pytest.mark.skipif(sys.platform == "win32" or shutil.which("bash") is None, reason="the step is a bash script")
+def test_the_step_exits_non_zero_when_the_runner_does(tmp_path: Path) -> None:
+    (job,) = _workflow("timing-controls.yml")["jobs"].values()
+    (step,) = [s for s in job["steps"] if "scripts/run_timing_controls.py" in s.get("run", "")]
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir()
+    fake_uv = bin_dir / "uv"
+    fake_uv.write_text("#!/bin/sh\necho '| table |'\necho 'BROKEN' >&2\nexit 1\n", encoding="utf-8")
+    fake_uv.chmod(0o755)
+    summary = tmp_path / "summary.md"
+    env = {**os.environ, "PATH": f"{bin_dir}{os.pathsep}{os.environ['PATH']}", "GITHUB_STEP_SUMMARY": str(summary)}
+
+    # GitHub runs `run:` with `bash -e {0}`; the exit status must survive the pipe into tee.
+    done = subprocess.run(["bash", "-e", "-c", step["run"]], env=env, cwd=tmp_path, check=False)  # noqa: S603, S607
+
+    assert done.returncode != 0
+    assert summary.read_text(encoding="utf-8").splitlines() == ["| table |", "BROKEN"], "stdout and stderr are kept"
+
+
+@pytest.mark.parametrize("name", ["timing-controls.yml"])
+def test_the_cron_is_five_valid_fields(name: str) -> None:
+    (entry,) = _workflow(name)["on"]["schedule"]
+    fields = entry["cron"].split()
+    limits = [(0, 59), (0, 23), (1, 31), (1, 12), (0, 7)]
+
+    assert len(fields) == len(limits)
+    for field, (low, high) in zip(fields, limits, strict=True):
+        for part in field.split(","):
+            base, _, step = part.partition("/")
+            assert step == "" or (step.isdigit() and int(step) > 0), part
+            if base != "*":
+                bounds = base.split("-")
+                assert len(bounds) in (1, 2)
+                assert all(b.isdigit() and low <= int(b) <= high for b in bounds), part
+
+
+def test_the_reporter_opens_an_issue_for_a_red_timing_controls_run() -> None:
+    reporter = _workflow("scheduled-failure.yml")
+    name = _workflow("timing-controls.yml")["name"]
+
+    assert name in reporter["on"]["workflow_run"]["workflows"]

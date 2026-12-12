@@ -1,0 +1,49 @@
+name: Timing controls
+
+# The negative controls of the linear-time tests (scripts/run_timing_controls.py, #338, #361): each guarded test must
+# pass as it is and fail when its callable is made quadratic.  The runner is outside the gate and the pull-request jobs
+# (about three minutes of pytest runs), so a change to tests/timing_support.py or to a guarded test could lose a control
+# unnoticed; this is the weekly run (#398).  It exits 1 when a control is not seen or a run is broken, and that is the
+# job's failure.  POSIX only (#362): ubuntu.  See docs/ci-schedule.md.
+on:
+  schedule:
+    - cron: "7 7 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  UV_VERSION: "0.13.7"
+
+jobs:
+  controls:
+    name: Negative controls of the timing tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up uv
+        uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
+        with:
+          enable-cache: true
+          version: ${{ env.UV_VERSION }}
+
+      - name: Set up Python
+        run: uv python install 3.13
+
+      - name: Install dependencies
+        run: uv sync --frozen --group dev
+
+      - name: Run the controls
+        run: |
+          set -o pipefail
+          uv run python scripts/run_timing_controls.py 2>&1 | tee -a "$GITHUB_STEP_SUMMARY"

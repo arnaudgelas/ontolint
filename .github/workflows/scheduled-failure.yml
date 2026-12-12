@@ -11,7 +11,7 @@ name: Scheduled failure report
 # A run started by hand or by a push is not reported: the person who started it is looking at it.  See docs/ci-schedule.md.
 on:
   workflow_run:
-    workflows: [Benchmarks, Corpus, Fuzz, Jena, Validation]
+    workflows: [Benchmarks, Corpus, Fuzz, Jena, Timing controls, Validation]
     types: [completed]
 
 permissions: {}
