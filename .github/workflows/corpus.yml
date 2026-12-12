@@ -57,6 +57,12 @@ jobs:
       - name: Fetch the pinned SHACL production shapes
         run: uv run python scripts/shq_scope_count.py fetch "$RUNNER_TEMP/shq"
 
+      # The OWL035 decision (#196) is counted on the test data of three OWL tools, pinned by commit.  `check` compares
+      # what ontolint counts now with docs/validation/owl-restrictions-results.json; its message names the ontolint and
+      # rdflib versions of both, so a red run after a dependency upgrade reads as a parser change (#279).
+      - name: Fetch the pinned OWL 1 era test data
+        run: uv run python scripts/owl_restriction_count.py fetch "$RUNNER_TEMP/owl"
+
       # Each check runs whatever the one before it did, writes its report where the upload step finds it, and fails
       # the job when its exit status is not 0, so a difference is red (and its report is in the summary) and an
       # unchanged corpus is green and silent.
@@ -91,6 +97,17 @@ jobs:
           status=0
           uv run python scripts/shq_scope_count.py check "$RUNNER_TEMP/shq" > "$RUNNER_TEMP/diff/shq-scope.txt" 2>&1 || status=$?
           if [ "$status" -ne 0 ]; then cat "$RUNNER_TEMP/diff/shq-scope.txt" >> "$GITHUB_STEP_SUMMARY"; fi
+          exit "$status"
+
+      - name: Check the OWL035 restriction counts
+        id: owl035
+        if: ${{ !cancelled() }}
+        shell: bash
+        run: |
+          mkdir -p "$RUNNER_TEMP/diff"
+          status=0
+          uv run python scripts/owl_restriction_count.py check "$RUNNER_TEMP/owl" > "$RUNNER_TEMP/diff/owl-restrictions.txt" 2>&1 || status=$?
+          if [ "$status" -ne 0 ]; then cat "$RUNNER_TEMP/diff/owl-restrictions.txt" >> "$GITHUB_STEP_SUMMARY"; fi
           exit "$status"
 
       - name: Upload the diff
