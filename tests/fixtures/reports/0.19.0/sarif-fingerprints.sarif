@@ -1,0 +1,1694 @@
+{
+  "version": "2.1.0",
+  "$schema": "https://json.schemastore.org/sarif-2.1.0.json",
+  "runs": [
+    {
+      "tool": {
+        "driver": {
+          "name": "ontolint",
+          "version": "0.19.0",
+          "rules": [
+            {
+              "id": "SHACL001",
+              "name": "SHACL001",
+              "shortDescription": {
+                "text": "SHACL validation violation"
+              },
+              "fullDescription": {
+                "text": "SHACL validation violation. Fix the supplied SHACL shapes or data, and inspect the SHACL report."
+              },
+              "help": {
+                "text": "Fix the supplied SHACL shapes or data, and inspect the SHACL report."
+              },
+              "defaultConfiguration": {
+                "level": "error"
+              },
+              "properties": {
+                "category": "deterministic",
+                "backend": "pyshacl",
+                "scope": "shapes"
+              }
+            }
+          ]
+        }
+      },
+      "invocations": [
+        {
+          "executionSuccessful": true,
+          "toolExecutionNotifications": [],
+          "properties": {
+            "executionSummary": {
+              "executed": 1,
+              "skipped": 0,
+              "unsupported": 0,
+              "failed": 0
+            }
+          },
+          "exitCode": 0
+        }
+      ],
+      "results": [
+        {
+          "ruleId": "SHACL001",
+          "level": "error",
+          "message": {
+            "text": "TODO b [shape: https://example.test/obs#TodoShape] Focus: https://example.test/obs#A. Suggestion: Fix the supplied SHACL shapes or data, and inspect the SHACL report."
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "reports/inputs/shared_identity.ttl"
+                },
+                "region": {
+                  "startLine": 6,
+                  "startColumn": 1,
+                  "endLine": 6,
+                  "endColumn": 5
+                }
+              }
+            }
+          ],
+          "ruleIndex": 0,
+          "partialFingerprints": {
+            "primaryLocationLineHash": "4fe6da731dafea42:1",
+            "ontolintIdentity/v2": "4fe6da731dafea426be022e3c313001465fda4ad9213ba7e429109c462cb9579",
+            "ontolintFingerprint/v1": "8fd7e0c5d8208d46c6e4acc2574d52c66a9e2a4067309cacd45c6d9ae3a6fba5"
+          },
+          "properties": {
+            "evidence": {
+              "focusNode": "https://example.test/obs#A",
+              "value": "https://example.test/obs#A",
+              "sourceShape": "https://example.test/obs#TodoShape",
+              "sourceConstraintComponent": "http://www.w3.org/ns/shacl#SPARQLConstraintComponent",
+              "sourceConstraint": "_:338bc62520b4",
+              "resultMessage": [
+                "TODO b"
+              ],
+              "resultSeverity": "http://www.w3.org/ns/shacl#Violation"
+            }
+          }
+        },
+        {
+          "ruleId": "SHACL001",
+          "level": "error",
+          "message": {
+            "text": "TODO m [shape: https://example.test/obs#TodoShape] Focus: https://example.test/obs#A. Suggestion: Fix the supplied SHACL shapes or data, and inspect the SHACL report."
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "reports/inputs/shared_identity.ttl"
+                },
+                "region": {
+                  "startLine": 6,
+                  "startColumn": 1,
+                  "endLine": 6,
+                  "endColumn": 5
+                }
+              }
+            }
+          ],
+          "ruleIndex": 0,
+          "partialFingerprints": {
+            "primaryLocationLineHash": "4fe6da731dafea42:2",
+            "ontolintIdentity/v2": "4fe6da731dafea426be022e3c313001465fda4ad9213ba7e429109c462cb9579",
+            "ontolintFingerprint/v1": "f053f832accf11bf0c72b55f7388662eb18127eaa6af6497925c6a5664925f78"
+          },
+          "properties": {
+            "evidence": {
+              "focusNode": "https://example.test/obs#A",
+              "value": "https://example.test/obs#A",
+              "sourceShape": "https://example.test/obs#TodoShape",
+              "sourceConstraintComponent": "http://www.w3.org/ns/shacl#SPARQLConstraintComponent",
+              "sourceConstraint": "_:338bc62520b4",
+              "resultMessage": [
+                "TODO m"
+              ],
+              "resultSeverity": "http://www.w3.org/ns/shacl#Violation"
+            }
+          }
+        }
+      ],
+      "properties": {
+        "ontolintCatalogue": {
+          "ontolint_version": "0.19.0",
+          "sha256": "b574fa6ee6c23f80aa9a46f296631085b2e4ea61c916fcd3087f45736b11615e",
+          "rule_count": 313
+        },
+        "ontolintRuleCounts": [
+          {
+            "rule": "ALIGN002",
+            "status": "not_selected",
+            "findings": 0,
+            "baselined": 0
+          },
+          {
+            "rule": "ALIGN003",
+            "status": "not_selected",
+            "findings": 0,
+            "baselined": 0
+          },
+          {
+            "rule": "ALIGN004",
+            "status": "not_selected",
+            "findings": 0,
+            "baselined": 0
+          },
+          {
+            "rule": "ALIGN005",
+            "status": "not_selected",
+            "findings": 0,
+            "baselined": 0
+          },
+          {
+            "rule": "ALIGN007",
+            "status": "not_selected",
+            "findings": 0,
+            "baselined": 0
+          },
+          {
+            "rule": "ALIGN009",
+            "status": "not_selected",
+            "findings": 0,
+            "baselined": 0
+          },
+          {
+            "rule": "ALIGN012",
+            "status": "not_selected",
+            "findings": 0,
+            "baselined": 0
+          },
+          {
+            "rule": "ALIGN013",
+            "status": "not_selected",
+            "findings": 0,
+            "baselined": 0
+          },
+          {
+            "rule": "ALIGN014",
+            "status": "not_selected",
+            "findings": 0,
+            "baselined": 0
+          },
+          {
+            "rule": "ALIGN015",
+            "status": "not_selected",
+            "findings": 0,
+            "baselined": 0
+          },
+          {
+            "rule": "ALIGN016",
+            "status": "not_selected",
+            "findings": 0,
+            "baselined": 0
+          },
+          {
+            "rule": "CLS001",
+            "status": "not_selected",
+            "findings": 0,
+            "baselined": 0
+          },
+          {
+            "rule": "CLS002",
+            "status": "not_selected",
+            "findings": 0,
+            "baselined": 0
+          },
+          {
+            "rule": "CLS003",
+            "status": "not_selected",
+            "findings": 0,
+            "baselined": 0
+          },
+          {
+            "rule": "CLS004",
+            "status": "not_selected",
+            "findings": 0,
+            "baselined": 0
+          },
+          {
+            "rule": "CLS005",
+            "status": "not_selected",
+            "findings": 0,
+            "baselined": 0
+          },
+          {
+            "rule": "CLS006",
+            "status": "not_selected",
+            "findings": 0,
+            "baselined": 0
+          },
+          {
+            "rule": "CLS007",
+            "status": "not_selected",
+            "findings": 0,
+            "baselined": 0
+          },
+          {
+            "rule": "CLS008",
+            "status": "not_selected",
+            "findings": 0,
+            "baselined": 0
+          },
+          {
+            "rule": "CLS009",
+            "status": "not_selected",
+            "findings": 0,
+            "baselined": 0
+          },
+          {
+            "rule": "CLS010",
+            "status": "not_selected",
+            "findings": 0,
+            "baselined": 0
+          },
+          {
+            "rule": "CLS011",
+            "status": "not_selected",
+            "findings": 0,
+            "baselined": 0
+          },
+          {
+            "rule": "CLS012",
+            "status": "not_selected",
+            "findings": 0,
+            "baselined": 0
+          },
+          {
+            "rule": "CLS013",
+            "status": "not_selected",
+            "findings": 0,
+            "baselined": 0
+          },
+          {
+            "rule": "CLS014",
+            "status": "not_selected",
+            "findings": 0,
+            "baselined": 0
+          },
+          {
+            "rule": "CLS015",
+            "status": "not_selected",
+            "findings": 0,
+            "baselined": 0
+          },
+          {
+            "rule": "CLS016",
+            "status": "not_selected",
+            "findings": 0,
+            "baselined": 0
+          },
+          {
+            "rule": "CLS017",
+            "status": "not_selected",
+            "findings": 0,
+            "baselined": 0
+          },
+          {
+            "rule": "CLS018",
+            "status": "not_selected",
+            "findings": 0,
+            "baselined": 0
+          },
+          {
+            "rule": "CLS019",
+            "status": "not_selected",
+            "findings": 0,
+            "baselined": 0
+          },
+          {
+            "rule": "CLS020",
+            "status": "not_selected",
+            "findings": 0,
+            "baselined": 0
+          },
+          {
+            "rule": "CLS021",
+            "status": "not_selected",
+            "findings": 0,
+            "baselined": 0
+          },
+          {
+            "rule": "CLS022",
+            "status": "not_selected",
+            "findings": 0,
+            "baselined": 0
+          },
+          {
+            "rule": "CLS023",
+            "status": "not_selected",
+            "findings": 0,
+            "baselined": 0
+          },
+          {
+            "rule": "CLS024",
+            "status": "not_selected",
+            "findings": 0,
+            "baselined": 0
+          },
+          {
+            "rule": "CLS025",
+            "status": "not_selected",
+            "findings": 0,
+            "baselined": 0
+          },
+          {
+            "rule": "DATA001",
+            "status": "not_selected",
+            "findings": 0,
+            "baselined": 0
+          },
+          {
+            "rule": "DATA002",
+            "status": "not_selected",
+            "findings": 0,
+            "baselined": 0
+          },
+          {
+            "rule": "DATA003",
+            "status": "not_selected",
+            "findings": 0,
+            "baselined": 0
+          },
+          {
+            "rule": "DATA004",
+            "status": "not_selected",
+            "findings": 0,
+            "baselined": 0
+          },
+          {
+            "rule": "FAIR004",
+            "status": "not_selected",
+            "findings": 0,
+            "baselined": 0
+          },
+          {
+            "rule": "FAIR006",
+            "status": "not_selected",
+            "findings": 0,
+            "baselined": 0
+          },
+          {
+            "rule": "FAIR007",
+            "status": "not_selected",
+            "findings": 0,
+            "baselined": 0
+          },
+          {
+            "rule": "FAIR011",
+            "status": "not_selected",
+            "findings": 0,
+            "baselined": 0
+          },
+          {
+            "rule": "FAIR017",
+            "status": "not_selected",
+            "findings": 0,
+            "baselined": 0
+          },
+          {
+            "rule": "GOV001",
+            "status": "not_selected",
+            "findings": 0,
+            "baselined": 0
+          },
+          {
+            "rule": "GOV002",
+            "status": "not_selected",
+            "findings": 0,
+            "baselined": 0
+          },
+          {
+            "rule": "GOV003",
+            "status": "not_selected",
+            "findings": 0,
+            "baselined": 0
+          },
+          {
+            "rule": "GOV004",
+            "status": "not_selected",
+            "findings": 0,
+            "baselined": 0
+          },
+          {
+            "rule": "GOV008",
+            "status": "not_selected",
+            "findings": 0,
+            "baselined": 0
+          },
+          {
+            "rule": "GOV009",
+            "status": "not_selected",
+            "findings": 0,
+            "baselined": 0
+          },
+          {
+            "rule": "GOV010",
+            "status": "not_selected",
+            "findings": 0,
+            "baselined": 0
+          },
+          {
+            "rule": "GOV011",
+            "status": "not_selected",
+            "findings": 0,
+            "baselined": 0
+          },
+          {
+            "rule": "GOV012",
+            "status": "not_selected",
+            "findings": 0,
+            "baselined": 0
+          },
+          {
+            "rule": "GOV013",
+            "status": "not_selected",
+            "findings": 0,
+            "baselined": 0
+          },
+          {
+            "rule": "GOV014",
+            "status": "not_selected",
+            "findings": 0,
+            "baselined": 0
+          },
+          {
+            "rule": "GOV016",
+            "status": "not_selected",
+            "findings": 0,
+            "baselined": 0
+          },
+          {
+            "rule": "GOV017",
+            "status": "not_selected",
+            "findings": 0,
+            "baselined": 0
+          },
+          {
+            "rule": "GOV020",
+            "status": "not_selected",
+            "findings": 0,
+            "baselined": 0
+          },
+          {
+            "rule": "INPUT001",
+            "status": "not_selected",
+            "findings": 0,
+            "baselined": 0
+          },
+          {
+            "rule": "IRI001",
+            "status": "not_selected",
+            "findings": 0,
+            "baselined": 0
+          },
+          {
+            "rule": "IRI002",
+            "status": "not_selected",
+            "findings": 0,
+            "baselined": 0
+          },
+          {
+            "rule": "IRI003",
+            "status": "not_selected",
+            "findings": 0,
+            "baselined": 0
+          },
+          {
+            "rule": "IRI004",
+            "status": "not_selected",
+            "findings": 0,
+            "baselined": 0
+          },
+          {
+            "rule": "IRI005",
+            "status": "not_selected",
+            "findings": 0,
+            "baselined": 0
+          },
+          {
+            "rule": "IRI006",
+            "status": "not_selected",
+            "findings": 0,
+            "baselined": 0
+          },
+          {
+            "rule": "IRI008",
+            "status": "not_selected",
+            "findings": 0,
+            "baselined": 0
+          },
+          {
+            "rule": "IRI009",
+            "status": "not_selected",
+            "findings": 0,
+            "baselined": 0
+          },
+          {
+            "rule": "IRI010",
+            "status": "not_selected",
+            "findings": 0,
+            "baselined": 0
+          },
+          {
+            "rule": "IRI011",
+            "status": "not_selected",
+            "findings": 0,
+            "baselined": 0
+          },
+          {
+            "rule": "IRI012",
+            "status": "not_selected",
+            "findings": 0,
+            "baselined": 0
+          },
+          {
+            "rule": "IRI013",
+            "status": "not_selected",
+            "findings": 0,
+            "baselined": 0
+          },
+          {
+            "rule": "IRI014",
+            "status": "not_selected",
+            "findings": 0,
+            "baselined": 0
+          },
+          {
+            "rule": "IRI015",
+            "status": "not_selected",
+            "findings": 0,
+            "baselined": 0
+          },
+          {
+            "rule": "IRI016",
+            "status": "not_selected",
+            "findings": 0,
+            "baselined": 0
+          },
+          {
+            "rule": "IRI017",
+            "status": "not_selected",
+            "findings": 0,
+            "baselined": 0
+          },
+          {
+            "rule": "IRI018",
+            "status": "not_selected",
+            "findings": 0,
+            "baselined": 0
+          },
+          {
+            "rule": "IRI019",
+            "status": "not_selected",
+            "findings": 0,
+            "baselined": 0
+          },
+          {
+            "rule": "LEX001",
+            "status": "not_selected",
+            "findings": 0,
+            "baselined": 0
+          },
+          {
+            "rule": "LEX002",
+            "status": "not_selected",
+            "findings": 0,
+            "baselined": 0
+          },
+          {
+            "rule": "LEX003",
+            "status": "not_selected",
+            "findings": 0,
+            "baselined": 0
+          },
+          {
+            "rule": "LEX004",
+            "status": "not_selected",
+            "findings": 0,
+            "baselined": 0
+          },
+          {
+            "rule": "LEX005",
+            "status": "not_selected",
+            "findings": 0,
+            "baselined": 0
+          },
+          {
+            "rule": "LEX006",
+            "status": "not_selected",
+            "findings": 0,
+            "baselined": 0
+          },
+          {
+            "rule": "LEX007",
+            "status": "not_selected",
+            "findings": 0,
+            "baselined": 0
+          },
+          {
+            "rule": "LEX008",
+            "status": "not_selected",
+            "findings": 0,
+            "baselined": 0
+          },
+          {
+            "rule": "LEX009",
+            "status": "not_selected",
+            "findings": 0,
+            "baselined": 0
+          },
+          {
+            "rule": "LEX010",
+            "status": "not_selected",
+            "findings": 0,
+            "baselined": 0
+          },
+          {
+            "rule": "LEX011",
+            "status": "not_selected",
+            "findings": 0,
+            "baselined": 0
+          },
+          {
+            "rule": "LEX012",
+            "status": "not_selected",
+            "findings": 0,
+            "baselined": 0
+          },
+          {
+            "rule": "LEX013",
+            "status": "not_selected",
+            "findings": 0,
+            "baselined": 0
+          },
+          {
+            "rule": "LEX014",
+            "status": "not_selected",
+            "findings": 0,
+            "baselined": 0
+          },
+          {
+            "rule": "LEX015",
+            "status": "not_selected",
+            "findings": 0,
+            "baselined": 0
+          },
+          {
+            "rule": "LEX016",
+            "status": "not_selected",
+            "findings": 0,
+            "baselined": 0
+          },
+          {
+            "rule": "LEX017",
+            "status": "not_selected",
+            "findings": 0,
+            "baselined": 0
+          },
+          {
+            "rule": "LEX018",
+            "status": "not_selected",
+            "findings": 0,
+            "baselined": 0
+          },
+          {
+            "rule": "LEX019",
+            "status": "not_selected",
+            "findings": 0,
+            "baselined": 0
+          },
+          {
+            "rule": "LEX020",
+            "status": "not_selected",
+            "findings": 0,
+            "baselined": 0
+          },
+          {
+            "rule": "LEX021",
+            "status": "not_selected",
+            "findings": 0,
+            "baselined": 0
+          },
+          {
+            "rule": "LEX022",
+            "status": "not_selected",
+            "findings": 0,
+            "baselined": 0
+          },
+          {
+            "rule": "LEX023",
+            "status": "not_selected",
+            "findings": 0,
+            "baselined": 0
+          },
+          {
+            "rule": "LEX024",
+            "status": "not_selected",
+            "findings": 0,
+            "baselined": 0
+          },
+          {
+            "rule": "LEX025",
+            "status": "not_selected",
+            "findings": 0,
+            "baselined": 0
+          },
+          {
+            "rule": "LIB001",
+            "status": "not_selected",
+            "findings": 0,
+            "baselined": 0
+          },
+          {
+            "rule": "LIB002",
+            "status": "not_selected",
+            "findings": 0,
+            "baselined": 0
+          },
+          {
+            "rule": "LIB003",
+            "status": "not_selected",
+            "findings": 0,
+            "baselined": 0
+          },
+          {
+            "rule": "METRIC001",
+            "status": "not_selected",
+            "findings": 0,
+            "baselined": 0
+          },
+          {
+            "rule": "METRIC002",
+            "status": "not_selected",
+            "findings": 0,
+            "baselined": 0
+          },
+          {
+            "rule": "METRIC003",
+            "status": "not_selected",
+            "findings": 0,
+            "baselined": 0
+          },
+          {
+            "rule": "METRIC004",
+            "status": "not_selected",
+            "findings": 0,
+            "baselined": 0
+          },
+          {
+            "rule": "METRIC005",
+            "status": "not_selected",
+            "findings": 0,
+            "baselined": 0
+          },
+          {
+            "rule": "METRIC006",
+            "status": "not_selected",
+            "findings": 0,
+            "baselined": 0
+          },
+          {
+            "rule": "METRIC007",
+            "status": "not_selected",
+            "findings": 0,
+            "baselined": 0
+          },
+          {
+            "rule": "METRIC008",
+            "status": "not_selected",
+            "findings": 0,
+            "baselined": 0
+          },
+          {
+            "rule": "METRIC009",
+            "status": "not_selected",
+            "findings": 0,
+            "baselined": 0
+          },
+          {
+            "rule": "METRIC010",
+            "status": "not_selected",
+            "findings": 0,
+            "baselined": 0
+          },
+          {
+            "rule": "METRIC011",
+            "status": "not_selected",
+            "findings": 0,
+            "baselined": 0
+          },
+          {
+            "rule": "METRIC012",
+            "status": "not_selected",
+            "findings": 0,
+            "baselined": 0
+          },
+          {
+            "rule": "METRIC013",
+            "status": "not_selected",
+            "findings": 0,
+            "baselined": 0
+          },
+          {
+            "rule": "METRIC014",
+            "status": "not_selected",
+            "findings": 0,
+            "baselined": 0
+          },
+          {
+            "rule": "OBO001",
+            "status": "not_selected",
+            "findings": 0,
+            "baselined": 0
+          },
+          {
+            "rule": "OBO002",
+            "status": "not_selected",
+            "findings": 0,
+            "baselined": 0
+          },
+          {
+            "rule": "OBO003",
+            "status": "not_selected",
+            "findings": 0,
+            "baselined": 0
+          },
+          {
+            "rule": "OBO004",
+            "status": "not_selected",
+            "findings": 0,
+            "baselined": 0
+          },
+          {
+            "rule": "OBO005",
+            "status": "not_selected",
+            "findings": 0,
+            "baselined": 0
+          },
+          {
+            "rule": "OBO006",
+            "status": "not_selected",
+            "findings": 0,
+            "baselined": 0
+          },
+          {
+            "rule": "OBO007",
+            "status": "not_selected",
+            "findings": 0,
+            "baselined": 0
+          },
+          {
+            "rule": "OBO008",
+            "status": "not_selected",
+            "findings": 0,
+            "baselined": 0
+          },
+          {
+            "rule": "OBO009",
+            "status": "not_selected",
+            "findings": 0,
+            "baselined": 0
+          },
+          {
+            "rule": "OBO010",
+            "status": "not_selected",
+            "findings": 0,
+            "baselined": 0
+          },
+          {
+            "rule": "OBO011",
+            "status": "not_selected",
+            "findings": 0,
+            "baselined": 0
+          },
+          {
+            "rule": "OBO012",
+            "status": "not_selected",
+            "findings": 0,
+            "baselined": 0
+          },
+          {
+            "rule": "OBO013",
+            "status": "not_selected",
+            "findings": 0,
+            "baselined": 0
+          },
+          {
+            "rule": "OBO014",
+            "status": "not_selected",
+            "findings": 0,
+            "baselined": 0
+          },
+          {
+            "rule": "OBO015",
+            "status": "not_selected",
+            "findings": 0,
+            "baselined": 0
+          },
+          {
+            "rule": "OBO016",
+            "status": "not_selected",
+            "findings": 0,
+            "baselined": 0
+          },
+          {
+            "rule": "OBO017",
+            "status": "not_selected",
+            "findings": 0,
+            "baselined": 0
+          },
+          {
+            "rule": "ONT001",
+            "status": "not_selected",
+            "findings": 0,
+            "baselined": 0
+          },
+          {
+            "rule": "ONT002",
+            "status": "not_selected",
+            "findings": 0,
+            "baselined": 0
+          },
+          {
+            "rule": "ONT003",
+            "status": "not_selected",
+            "findings": 0,
+            "baselined": 0
+          },
+          {
+            "rule": "ONT004",
+            "status": "not_selected",
+            "findings": 0,
+            "baselined": 0
+          },
+          {
+            "rule": "ONT005",
+            "status": "not_selected",
+            "findings": 0,
+            "baselined": 0
+          },
+          {
+            "rule": "ONT006",
+            "status": "not_selected",
+            "findings": 0,
+            "baselined": 0
+          },
+          {
+            "rule": "ONT007",
+            "status": "not_selected",
+            "findings": 0,
+            "baselined": 0
+          },
+          {
+            "rule": "ONT008",
+            "status": "not_selected",
+            "findings": 0,
+            "baselined": 0
+          },
+          {
+            "rule": "ONT009",
+            "status": "not_selected",
+            "findings": 0,
+            "baselined": 0
+          },
+          {
+            "rule": "OWL001",
+            "status": "not_selected",
+            "findings": 0,
+            "baselined": 0
+          },
+          {
+            "rule": "OWL002",
+            "status": "not_selected",
+            "findings": 0,
+            "baselined": 0
+          },
+          {
+            "rule": "OWL003",
+            "status": "not_selected",
+            "findings": 0,
+            "baselined": 0
+          },
+          {
+            "rule": "OWL004",
+            "status": "not_selected",
+            "findings": 0,
+            "baselined": 0
+          },
+          {
+            "rule": "OWL005",
+            "status": "not_selected",
+            "findings": 0,
+            "baselined": 0
+          },
+          {
+            "rule": "OWL006",
+            "status": "not_selected",
+            "findings": 0,
+            "baselined": 0
+          },
+          {
+            "rule": "OWL007",
+            "status": "not_selected",
+            "findings": 0,
+            "baselined": 0
+          },
+          {
+            "rule": "OWL008",
+            "status": "not_selected",
+            "findings": 0,
+            "baselined": 0
+          },
+          {
+            "rule": "OWL009",
+            "status": "not_selected",
+            "findings": 0,
+            "baselined": 0
+          },
+          {
+            "rule": "OWL010",
+            "status": "not_selected",
+            "findings": 0,
+            "baselined": 0
+          },
+          {
+            "rule": "OWL011",
+            "status": "not_selected",
+            "findings": 0,
+            "baselined": 0
+          },
+          {
+            "rule": "OWL012",
+            "status": "not_selected",
+            "findings": 0,
+            "baselined": 0
+          },
+          {
+            "rule": "OWL013",
+            "status": "not_selected",
+            "findings": 0,
+            "baselined": 0
+          },
+          {
+            "rule": "OWL014",
+            "status": "not_selected",
+            "findings": 0,
+            "baselined": 0
+          },
+          {
+            "rule": "OWL015",
+            "status": "not_selected",
+            "findings": 0,
+            "baselined": 0
+          },
+          {
+            "rule": "OWL016",
+            "status": "not_selected",
+            "findings": 0,
+            "baselined": 0
+          },
+          {
+            "rule": "OWL017",
+            "status": "not_selected",
+            "findings": 0,
+            "baselined": 0
+          },
+          {
+            "rule": "OWL018",
+            "status": "not_selected",
+            "findings": 0,
+            "baselined": 0
+          },
+          {
+            "rule": "OWL019",
+            "status": "not_selected",
+            "findings": 0,
+            "baselined": 0
+          },
+          {
+            "rule": "OWL020",
+            "status": "not_selected",
+            "findings": 0,
+            "baselined": 0
+          },
+          {
+            "rule": "OWL021",
+            "status": "not_selected",
+            "findings": 0,
+            "baselined": 0
+          },
+          {
+            "rule": "OWL022",
+            "status": "not_selected",
+            "findings": 0,
+            "baselined": 0
+          },
+          {
+            "rule": "OWL023",
+            "status": "not_selected",
+            "findings": 0,
+            "baselined": 0
+          },
+          {
+            "rule": "OWL024",
+            "status": "not_selected",
+            "findings": 0,
+            "baselined": 0
+          },
+          {
+            "rule": "OWL025",
+            "status": "not_selected",
+            "findings": 0,
+            "baselined": 0
+          },
+          {
+            "rule": "OWL026",
+            "status": "not_selected",
+            "findings": 0,
+            "baselined": 0
+          },
+          {
+            "rule": "OWL027",
+            "status": "not_selected",
+            "findings": 0,
+            "baselined": 0
+          },
+          {
+            "rule": "OWL028",
+            "status": "not_selected",
+            "findings": 0,
+            "baselined": 0
+          },
+          {
+            "rule": "OWL029",
+            "status": "not_selected",
+            "findings": 0,
+            "baselined": 0
+          },
+          {
+            "rule": "OWL030",
+            "status": "not_selected",
+            "findings": 0,
+            "baselined": 0
+          },
+          {
+            "rule": "OWL031",
+            "status": "not_selected",
+            "findings": 0,
+            "baselined": 0
+          },
+          {
+            "rule": "OWL032",
+            "status": "not_selected",
+            "findings": 0,
+            "baselined": 0
+          },
+          {
+            "rule": "OWL033",
+            "status": "not_selected",
+            "findings": 0,
+            "baselined": 0
+          },
+          {
+            "rule": "OWL034",
+            "status": "not_selected",
+            "findings": 0,
+            "baselined": 0
+          },
+          {
+            "rule": "OWL035",
+            "status": "not_selected",
+            "findings": 0,
+            "baselined": 0
+          },
+          {
+            "rule": "OWL036",
+            "status": "not_selected",
+            "findings": 0,
+            "baselined": 0
+          },
+          {
+            "rule": "OWL037",
+            "status": "not_selected",
+            "findings": 0,
+            "baselined": 0
+          },
+          {
+            "rule": "OWL038",
+            "status": "not_selected",
+            "findings": 0,
+            "baselined": 0
+          },
+          {
+            "rule": "OWL039",
+            "status": "not_selected",
+            "findings": 0,
+            "baselined": 0
+          },
+          {
+            "rule": "OWL040",
+            "status": "not_selected",
+            "findings": 0,
+            "baselined": 0
+          },
+          {
+            "rule": "OWL041",
+            "status": "not_selected",
+            "findings": 0,
+            "baselined": 0
+          },
+          {
+            "rule": "OWL042",
+            "status": "not_selected",
+            "findings": 0,
+            "baselined": 0
+          },
+          {
+            "rule": "OWL043",
+            "status": "not_selected",
+            "findings": 0,
+            "baselined": 0
+          },
+          {
+            "rule": "OWL044",
+            "status": "not_selected",
+            "findings": 0,
+            "baselined": 0
+          },
+          {
+            "rule": "OWL045",
+            "status": "not_selected",
+            "findings": 0,
+            "baselined": 0
+          },
+          {
+            "rule": "SEC001",
+            "status": "not_selected",
+            "findings": 0,
+            "baselined": 0
+          },
+          {
+            "rule": "SEC002",
+            "status": "not_selected",
+            "findings": 0,
+            "baselined": 0
+          },
+          {
+            "rule": "SEC003",
+            "status": "not_selected",
+            "findings": 0,
+            "baselined": 0
+          },
+          {
+            "rule": "SEC004",
+            "status": "not_selected",
+            "findings": 0,
+            "baselined": 0
+          },
+          {
+            "rule": "SEC005",
+            "status": "not_selected",
+            "findings": 0,
+            "baselined": 0
+          },
+          {
+            "rule": "SEC006",
+            "status": "not_selected",
+            "findings": 0,
+            "baselined": 0
+          },
+          {
+            "rule": "SEC007",
+            "status": "not_selected",
+            "findings": 0,
+            "baselined": 0
+          },
+          {
+            "rule": "SEC008",
+            "status": "not_selected",
+            "findings": 0,
+            "baselined": 0
+          },
+          {
+            "rule": "SEC009",
+            "status": "not_selected",
+            "findings": 0,
+            "baselined": 0
+          },
+          {
+            "rule": "SEC010",
+            "status": "not_selected",
+            "findings": 0,
+            "baselined": 0
+          },
+          {
+            "rule": "SEC011",
+            "status": "not_selected",
+            "findings": 0,
+            "baselined": 0
+          },
+          {
+            "rule": "SEC012",
+            "status": "not_selected",
+            "findings": 0,
+            "baselined": 0
+          },
+          {
+            "rule": "SEC013",
+            "status": "not_selected",
+            "findings": 0,
+            "baselined": 0
+          },
+          {
+            "rule": "SEC014",
+            "status": "not_selected",
+            "findings": 0,
+            "baselined": 0
+          },
+          {
+            "rule": "SEC015",
+            "status": "not_selected",
+            "findings": 0,
+            "baselined": 0
+          },
+          {
+            "rule": "SEC016",
+            "status": "not_selected",
+            "findings": 0,
+            "baselined": 0
+          },
+          {
+            "rule": "SEM001",
+            "status": "not_selected",
+            "findings": 0,
+            "baselined": 0
+          },
+          {
+            "rule": "SHACL001",
+            "status": "executed",
+            "findings": 2,
+            "baselined": 0
+          },
+          {
+            "rule": "SHQ001",
+            "status": "not_selected",
+            "findings": 0,
+            "baselined": 0
+          },
+          {
+            "rule": "SHQ002",
+            "status": "not_selected",
+            "findings": 0,
+            "baselined": 0
+          },
+          {
+            "rule": "SHQ003",
+            "status": "not_selected",
+            "findings": 0,
+            "baselined": 0
+          },
+          {
+            "rule": "SHQ004",
+            "status": "not_selected",
+            "findings": 0,
+            "baselined": 0
+          },
+          {
+            "rule": "SHQ005",
+            "status": "not_selected",
+            "findings": 0,
+            "baselined": 0
+          },
+          {
+            "rule": "SHQ006",
+            "status": "not_selected",
+            "findings": 0,
+            "baselined": 0
+          },
+          {
+            "rule": "SHQ007",
+            "status": "not_selected",
+            "findings": 0,
+            "baselined": 0
+          },
+          {
+            "rule": "SHQ008",
+            "status": "not_selected",
+            "findings": 0,
+            "baselined": 0
+          },
+          {
+            "rule": "SHQ009",
+            "status": "not_selected",
+            "findings": 0,
+            "baselined": 0
+          },
+          {
+            "rule": "SHQ010",
+            "status": "not_selected",
+            "findings": 0,
+            "baselined": 0
+          },
+          {
+            "rule": "SHQ011",
+            "status": "not_selected",
+            "findings": 0,
+            "baselined": 0
+          },
+          {
+            "rule": "SHQ012",
+            "status": "not_selected",
+            "findings": 0,
+            "baselined": 0
+          },
+          {
+            "rule": "SHQ013",
+            "status": "not_selected",
+            "findings": 0,
+            "baselined": 0
+          },
+          {
+            "rule": "SHQ014",
+            "status": "not_selected",
+            "findings": 0,
+            "baselined": 0
+          },
+          {
+            "rule": "SHQ015",
+            "status": "not_selected",
+            "findings": 0,
+            "baselined": 0
+          },
+          {
+            "rule": "SHQ016",
+            "status": "not_selected",
+            "findings": 0,
+            "baselined": 0
+          },
+          {
+            "rule": "SHQ017",
+            "status": "not_selected",
+            "findings": 0,
+            "baselined": 0
+          },
+          {
+            "rule": "SHQ018",
+            "status": "not_selected",
+            "findings": 0,
+            "baselined": 0
+          },
+          {
+            "rule": "SHQ019",
+            "status": "not_selected",
+            "findings": 0,
+            "baselined": 0
+          },
+          {
+            "rule": "SHQ020",
+            "status": "not_selected",
+            "findings": 0,
+            "baselined": 0
+          },
+          {
+            "rule": "SHQ021",
+            "status": "not_selected",
+            "findings": 0,
+            "baselined": 0
+          },
+          {
+            "rule": "SHQ022",
+            "status": "not_selected",
+            "findings": 0,
+            "baselined": 0
+          },
+          {
+            "rule": "SHQ023",
+            "status": "not_selected",
+            "findings": 0,
+            "baselined": 0
+          },
+          {
+            "rule": "SHQ024",
+            "status": "not_selected",
+            "findings": 0,
+            "baselined": 0
+          },
+          {
+            "rule": "SHQ025",
+            "status": "not_selected",
+            "findings": 0,
+            "baselined": 0
+          },
+          {
+            "rule": "SHQ026",
+            "status": "not_selected",
+            "findings": 0,
+            "baselined": 0
+          },
+          {
+            "rule": "SHQ027",
+            "status": "not_selected",
+            "findings": 0,
+            "baselined": 0
+          },
+          {
+            "rule": "SKOS001",
+            "status": "not_selected",
+            "findings": 0,
+            "baselined": 0
+          },
+          {
+            "rule": "SKOS002",
+            "status": "not_selected",
+            "findings": 0,
+            "baselined": 0
+          },
+          {
+            "rule": "SKOS003",
+            "status": "not_selected",
+            "findings": 0,
+            "baselined": 0
+          },
+          {
+            "rule": "SKOS004",
+            "status": "not_selected",
+            "findings": 0,
+            "baselined": 0
+          },
+          {
+            "rule": "SKOS005",
+            "status": "not_selected",
+            "findings": 0,
+            "baselined": 0
+          },
+          {
+            "rule": "SKOS006",
+            "status": "not_selected",
+            "findings": 0,
+            "baselined": 0
+          },
+          {
+            "rule": "SKOS007",
+            "status": "not_selected",
+            "findings": 0,
+            "baselined": 0
+          },
+          {
+            "rule": "SKOS008",
+            "status": "not_selected",
+            "findings": 0,
+            "baselined": 0
+          },
+          {
+            "rule": "SKOS009",
+            "status": "not_selected",
+            "findings": 0,
+            "baselined": 0
+          },
+          {
+            "rule": "SKOS010",
+            "status": "not_selected",
+            "findings": 0,
+            "baselined": 0
+          },
+          {
+            "rule": "SKOS011",
+            "status": "not_selected",
+            "findings": 0,
+            "baselined": 0
+          },
+          {
+            "rule": "SKOS012",
+            "status": "not_selected",
+            "findings": 0,
+            "baselined": 0
+          },
+          {
+            "rule": "SKOS013",
+            "status": "not_selected",
+            "findings": 0,
+            "baselined": 0
+          },
+          {
+            "rule": "SKOS014",
+            "status": "not_selected",
+            "findings": 0,
+            "baselined": 0
+          },
+          {
+            "rule": "SKOS015",
+            "status": "not_selected",
+            "findings": 0,
+            "baselined": 0
+          },
+          {
+            "rule": "SKOS016",
+            "status": "not_selected",
+            "findings": 0,
+            "baselined": 0
+          },
+          {
+            "rule": "SKOS017",
+            "status": "not_selected",
+            "findings": 0,
+            "baselined": 0
+          },
+          {
+            "rule": "SKOS018",
+            "status": "not_selected",
+            "findings": 0,
+            "baselined": 0
+          },
+          {
+            "rule": "SKOS019",
+            "status": "not_selected",
+            "findings": 0,
+            "baselined": 0
+          },
+          {
+            "rule": "SKOS020",
+            "status": "not_selected",
+            "findings": 0,
+            "baselined": 0
+          },
+          {
+            "rule": "SKOS021",
+            "status": "not_selected",
+            "findings": 0,
+            "baselined": 0
+          },
+          {
+            "rule": "TOOL001",
+            "status": "not_selected",
+            "findings": 0,
+            "baselined": 0
+          }
+        ]
+      },
+      "columnKind": "unicodeCodePoints"
+    }
+  ]
+}

@@ -1,0 +1,17 @@
+{
+  "schema_version": 1,
+  "rule": {
+    "id": "ALIGN001",
+    "family": "ALIGN",
+    "title": "Interoperability and alignment candidate ALIGN001",
+    "severity": null,
+    "category": "context-dependent",
+    "backend": "mapping registry or reasoner",
+    "scope": null,
+    "requires": null,
+    "status": "proposed",
+    "selectable": false,
+    "suggestion": null,
+    "test_requirement": "mapping fixture and review expectation"
+  }
+}

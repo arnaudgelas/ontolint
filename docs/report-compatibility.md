@@ -89,14 +89,15 @@ A new `ontolint*` property is additive; the report still validates against the S
 
 `tests/fixtures/reports/0.16.0/` holds real 0.16.0 outputs, generated from the `v0.16.0` tag (`manifest.json` records each command): the lint report in
 eleven shapes (default, clean, empty ontology, `--measurements`, `--quality-baseline`, `--baseline` with stale entries, `--shapes`, a failed
-rule (exit 2), several files, module grouping, a profile), the rule listing, the rule detail, a quality snapshot, a baseline file and two SARIF reports. They are never regenerated from newer code; a missing shape gets a new sample from its own tag.
-The SARIF `partialFingerprints` keys are not sampled yet (both SARIF samples are generated without `--sarif-fingerprints`), so nothing here protects them until a sample is added; `tests/golden/differential.json` pins their bytes for the current code (`sarif_fingerprints`, `multi_file_sarif_fingerprints`).
+rule (exit 2), several files, module grouping, a profile), the rule listing, the rule detail (for a plain rule, for an opt-in rule, which alone carries `opt_in`, and for a proposed rule, whose severity, scope and requires are null), a quality snapshot, a baseline file and two SARIF reports. They are never regenerated from newer code; a missing shape gets a new sample from its own tag.
+`tests/fixtures/reports/0.19.0/` holds the SARIF `partialFingerprints`, generated from the `v0.19.0` tag with `--sarif-fingerprints` (`manifest.json` records the command): two results that share an identity, so each carries `ontolintIdentity/v2`, `ontolintFingerprint/v1` and `primaryLocationLineHash`. The 0.16.0 tag is not the source: it writes the first two only, `primaryLocationLineHash` is newer (#289), and a sample without it would leave that key unprotected. `tests/golden/differential.json` also pins the bytes of the fingerprints for the current code (`sarif_fingerprints`, `multi_file_sarif_fingerprints`).
 `tests/test_report_compatibility.py` runs the same commands with the current code and requires that:
 
 1. **every key path and type of a sample is still there** (nothing removed, renamed or retyped; keys that hold data, such as the severity
    names under `summary` or the hashes under a baseline's `identities`, are compared as `{*}`);
 2. **every key path the current output adds is listed in the ledger below**, so an addition cannot ship without being named;
-3. the samples, the manifest and the ledger agree, and this page is linked from the README.
+3. **the closed enumerations stay closed**: the severity, confidence, execution status and rule-count status values (and the `summary` and `execution_summary` keys) that the current outputs hold are all in the closed sets of the table above, which the check reads from this page; a new value fails it, as the table says it must;
+4. the samples, the manifest and the ledger agree, and this page is linked from the README.
 
 The same samples also validate against the shipped JSON Schema of the lint report, `ontolint/schemas/lint-report.v1.schema.json`
 (`tests/test_report_schema.py`, issue #171); the other documents have their own (issue #172): `rule-listing.v1`, `rule-detail.v1`, `quality-snapshot.v1` (closed to unknown keys where its reader is,
