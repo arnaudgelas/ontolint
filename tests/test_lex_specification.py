@@ -244,6 +244,20 @@ def test_lex015_same_text_and_language_after_normalisation() -> None:
     assert _foci("LEX015", 'ex:A a owl:Class ; rdfs:label "a"@en ; skos:altLabel "a"@fr .') == []
 
 
+def test_lex015_a_hidden_label_is_compared_exactly_so_a_case_or_spacing_variant_is_kept() -> None:
+    # Decided in #341: a skos:hiddenLabel exists to hold variants for search, a case variant is one, and S13 only
+    # forbids the same literal.  A skos:altLabel is shown, so a case variant of the label adds nothing there.
+    pref = 'ex:A a owl:Class ; skos:prefLabel "Wavenumber"@en ;'
+    assert _foci("LEX015", pref + ' skos:hiddenLabel "WaveNumber"@en .') == []
+    assert _foci("LEX015", 'ex:A a owl:Class ; rdfs:label "a b"@en ; skos:hiddenLabel "A  B"@en .') == []
+    assert _foci("LEX015", pref + ' skos:altLabel "WaveNumber"@en .') == ["A"]
+    assert _foci("LEX015", pref + ' skos:hiddenLabel "Wavenumber"@en .') == ["A"]
+    assert _foci("LEX015", 'ex:A a owl:Class ; rdfs:label "a"@en ; skos:hiddenLabel "a"@en .') == ["A"]
+    # A literal that is also an altLabel is displayed, so it is folded: one finding.
+    both = pref + ' skos:altLabel "WaveNumber"@en ; skos:hiddenLabel "WaveNumber"@en .'
+    assert _foci("LEX015", both) == ["A"]
+
+
 def test_lex015_does_not_report_an_alt_label_equal_to_a_hidden_label() -> None:
     # Known gap: S13 also makes skos:altLabel and skos:hiddenLabel disjoint.
     assert _foci("LEX015", 'ex:A a owl:Class ; skos:altLabel "a"@en ; skos:hiddenLabel "a"@en .') == []
