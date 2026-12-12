@@ -217,7 +217,9 @@ the Action's `sarif-fingerprints: true`) writes `partialFingerprints` on every r
   that share that identity (1 for nearly every finding; the rank follows the message, never the line, so a finding of the
   same identity that comes or goes can take over another one's value: if code scanning keeps an alert by this value, that
   alert then names the other finding. This is accepted for the opt-in flag, as the cost of keeping such findings apart
-  without the line, issue #368);
+  without the line, issue #368). The sixteen digits are 64 bits of a hash, so the prefix is probabilistic: two distinct
+  identities of one file share it with a chance of about n² / 2⁶⁵ for n identities (3e-12 for 10,000), and the rank counts per
+  prefix, so such a pair still gets two values;
 * `ontolintIdentity/v2`: the full version 2 identity, the same value in a one-file and a multi-file run;
 * `ontolintFingerprint/v1`: the version 1 baseline hash, without the path, only on a result whose identity another
   result of the same file shares, so those results stay apart.
