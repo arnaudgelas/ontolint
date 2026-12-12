@@ -90,7 +90,7 @@ def test_skos002_deprecated_owners_and_blank_nodes_are_judged_and_other_resource
 
 
 def test_skos002_compares_exact_terms_so_case_and_whitespace_are_not_folded() -> None:
-    # S13 disjointness is on values: "a" and "A" are two values.  LEX015 folds both.
+    # S13 disjointness is on values: "a" and "A" are two values.  LEX015 folds an altLabel, not a hiddenLabel (#341).
     assert _foci("SKOS002", 'ex:c skos:altLabel "a"@en ; skos:hiddenLabel "A"@en .') == []
     assert _foci("SKOS002", 'ex:c skos:altLabel "a b"@en ; skos:hiddenLabel "a  b"@en .') == []
     assert _foci("SKOS002", 'ex:c skos:altLabel "a"@en ; skos:hiddenLabel "a "@en .') == []

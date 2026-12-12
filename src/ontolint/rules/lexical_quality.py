@@ -24,11 +24,14 @@ Terms, labels, main labels, definitions and languages are those of ``lexical`` (
 * **LEX014.** A label with a datatype other than ``xsd:string``, which includes ``rdf:langString`` written
   explicitly.  SKOS 5.3 S12: the range of the label properties is the plain literals (RDF 1.0), which RDF 1.1
   Concepts 3.3 replaces by ``xsd:string`` and ``rdf:langString``.  Confidence ``certain``.  Warning.
-* **LEX015.** An alternative label (``skos:altLabel``, ``skos:hiddenLabel``) whose normalised text and language
-  equal a main label of the same term.  SKOS Reference 5.4 S13: the three label properties are pairwise
-  disjoint; the rule is wider (case and inner whitespace ignored) and does not report an ``skos:altLabel`` that
-  equals a ``skos:hiddenLabel`` (decided in issue #155: SKOS002 reports the exact overlap, and no rule reports a
-  case or whitespace variant, which the 21-file calibration corpus does not contain).  Info.
+* **LEX015.** An alternative label (``skos:altLabel``, ``skos:hiddenLabel``) that repeats a main label of the same
+  term in the same language.  A ``skos:altLabel`` is compared with case and inner whitespace ignored; a
+  ``skos:hiddenLabel`` only when it is the same text, unless the same literal is also an ``skos:altLabel``, which
+  is displayed and so folded (decided in issue #341: a hidden label exists to hold variants for search, a case or
+  spacing variant is one, and the Wavenumber/WaveNumber of EMMO is not a repeat).  SKOS Reference 5.4 S13: the
+  three label properties are pairwise disjoint; the rule does not report an ``skos:altLabel`` that equals a
+  ``skos:hiddenLabel`` (decided in issue #155: SKOS002 reports the exact overlap, and no rule reports a case or
+  whitespace variant, which the 21-file calibration corpus does not contain).  Info.
 * **LEX016.** An alternative label that is a main label of another owned term, same normalised text and
   language.  One finding per alternative label, naming the first other term.  Excluded: a blank alternative
   label.  A deprecated term owns no label here, as in LEX004 (decided in issue #155); a deprecated term that
@@ -192,6 +195,7 @@ class TermText:
     labels: list[Literal] = field(default_factory=list[Literal])
     primary: list[Literal] = field(default_factory=list[Literal])
     alternatives: list[Literal] = field(default_factory=list[Literal])
+    shown: list[Literal] = field(default_factory=list[Literal])
     definitions: list[Literal] = field(default_factory=list[Literal])
     skos_definitions: list[Literal] = field(default_factory=list[Literal])
 
@@ -219,6 +223,7 @@ def _gather(ctx: RuleContext, term: URIRef) -> TermText:
         labels=_literals(ctx, term, ctx.labels),
         primary=_literals(ctx, term, ctx.main_label_predicates(term)),
         alternatives=_literals(ctx, term, ALTERNATIVE_LABELS),
+        shown=_literals(ctx, term, (SKOS.altLabel,)),
         definitions=_literals(ctx, term, ctx.descriptions),
         skos_definitions=_literals(ctx, term, (SKOS.definition,)),
     )
@@ -292,9 +297,19 @@ def _label_types(ctx: RuleContext, term: URIRef) -> None:
 
 
 def _alternatives(ctx: RuleContext, term: URIRef, text: TermText) -> None:
-    own = {(_norm(label), _language(label)) for label in text.primary}
+    folded = {(_norm(label), _language(label)) for label in text.primary}
+    exact = {(str(label), _language(label)) for label in text.primary}
+    shown = set(text.shown)
     for alternative in text.alternatives:
-        if (_norm(alternative), _language(alternative)) in own:
+        # A skos:hiddenLabel holds variants for search, and a case or spacing variant is one: it repeats a label only
+        # when it is the same text (#341).  A skos:altLabel is displayed, so its variants are folded; a literal that is
+        # both is an altLabel too, so it is folded.
+        repeats = (
+            (_norm(alternative), _language(alternative)) in folded
+            if alternative in shown
+            else ((str(alternative), _language(alternative)) in exact)
+        )
+        if repeats:
             ctx.add(
                 "LEX015",
                 term,

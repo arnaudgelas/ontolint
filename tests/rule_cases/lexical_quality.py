@@ -63,6 +63,10 @@ CASES = {
         [
             ttl("different text", 'ex:A a owl:Class ; skos:prefLabel "Car" ; skos:altLabel "Auto" .'),
             ttl("other language", 'ex:A a owl:Class ; skos:prefLabel "Car"@en ; skos:altLabel "Car"@fr .'),
+            ttl(
+                "hidden label differs by case",
+                'ex:A a owl:Class ; skos:prefLabel "Wavenumber"@en ; skos:hiddenLabel "WaveNumber"@en .',
+            ),
         ],
     ),
     "LEX016": rule_cases(

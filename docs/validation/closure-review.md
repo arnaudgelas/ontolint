@@ -150,6 +150,9 @@ for these three ontologies. Each is for the maintainer of ontolint to decide, so
 * **D3. Should LEX015 compare a `skos:hiddenLabel` with the preferred label after case folding?** A hidden label exists to hold
   variants for search, and a case variant is one; SKOS S13 only forbids the same literal. The message calls it an "alternative
   label". Three findings in EMMO, none in the other closures.
+  **Decided in #341: no.** LEX015 folds an `skos:altLabel` and compares an `skos:hiddenLabel` as the same text only, so the three
+  EMMO findings above (recorded before the decision, and not re-recorded) disappear on the next run; a hidden label identical to a label is still reported (and by SKOS002 as an error when
+  that label is `skos:prefLabel`).
 
 ## Not done
 

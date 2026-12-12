@@ -44,6 +44,10 @@ optional-for-consumers keys ``catalogue`` and ``rule_counts``, and the SARIF run
 ``differential.json``, every changed line a ``sha256:`` value); no message, focus, severity, fingerprint,
 text report or exit code moved.
 
+Deliberate golden update (LEX015 and the hidden label, issue #341): the LEX015 text and the catalogue row
+changed, so the catalogue hash moved.  Only ``sha256:`` lines of ``differential.json`` and
+``single_graph_reports.json`` changed; no finding, message, focus, severity or exit code did.
+
 Deliberate golden update (SHACL001 evidence): each SHACL001 finding gained the optional JSON key
 ``evidence``, every field of its SHACL validation result.  It is additive, like ``path``, so the
 legacy view drops both and ``legacy_rules.json`` did not move; neither did any message, focus,

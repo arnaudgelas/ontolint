@@ -740,7 +740,7 @@ ex:A a owl:Class ; rdfs:label "A"^^xsd:string .
 - **Module:** [`lexical_quality`](#module-lexical_quality)
 - **Fix:** Remove alternative labels that equal the term's own label in the same language.
 
-**Specification.** An alternative label (``skos:altLabel``, ``skos:hiddenLabel``) whose normalised text and language equal a main label of the same term.  SKOS Reference 5.4 S13: the three label properties are pairwise disjoint; the rule is wider (case and inner whitespace ignored) and does not report an ``skos:altLabel`` that equals a ``skos:hiddenLabel`` (decided in issue #155: SKOS002 reports the exact overlap, and no rule reports a case or whitespace variant, which the 21-file calibration corpus does not contain).  Info.
+**Specification.** An alternative label (``skos:altLabel``, ``skos:hiddenLabel``) that repeats a main label of the same term in the same language.  A ``skos:altLabel`` is compared with case and inner whitespace ignored; a ``skos:hiddenLabel`` only when it is the same text, unless the same literal is also an ``skos:altLabel``, which is displayed and so folded (decided in issue #341: a hidden label exists to hold variants for search, a case or spacing variant is one, and the Wavenumber/WaveNumber of EMMO is not a repeat).  SKOS Reference 5.4 S13: the three label properties are pairwise disjoint; the rule does not report an ``skos:altLabel`` that equals a ``skos:hiddenLabel`` (decided in issue #155: SKOS002 reports the exact overlap, and no rule reports a case or whitespace variant, which the 21-file calibration corpus does not contain).  Info.
 
 *Flagged:* `altLabel equals prefLabel`
 
@@ -760,6 +760,12 @@ ex:A a owl:Class ; skos:prefLabel "Car" ; skos:altLabel "Auto" .
 
 ```turtle
 ex:A a owl:Class ; skos:prefLabel "Car"@en ; skos:altLabel "Car"@fr .
+```
+
+*Clean:* `hidden label differs by case`
+
+```turtle
+ex:A a owl:Class ; skos:prefLabel "Wavenumber"@en ; skos:hiddenLabel "WaveNumber"@en .
 ```
 
 #### LEX016: Alternative label is another term's label
