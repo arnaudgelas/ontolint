@@ -18,13 +18,12 @@ ROOT = Path(__file__).parent.parent
 PAGE = (ROOT / "docs" / "validation" / "closure-review.md").read_text(encoding="utf-8")
 COUNTS = json.loads((ROOT / "docs" / "validation" / "rule-counts.json").read_text(encoding="utf-8"))["runs"]
 RUNS = ("cco-umbrella/umbrella", "cco-umbrella/modules", "emmo/closure", "automatce-edit/closure")
-EMMO_FINDINGS = 594  # 7 before the ownership of a closure ignored the borrowed declarations of its root
+EMMO_FINDINGS = 593  # 7 before the ownership of a closure ignored the borrowed declarations of its root
 CLASSES = (
     "true positive",
     "true positive, by decision",
     "true positive, informative",
     "unclear (D1)",
-    "unclear (D2)",
     "unclear (D3)",
 )
 HEADING = re.compile(r"^## `(?P<run>[^`]+)`: (?P<total>\d+) findings", re.MULTILINE)
@@ -91,10 +90,11 @@ def test_every_unclear_row_names_a_decision_and_every_decision_is_named_by_a_row
     }
     decisions = set(re.findall(r"^\* \*\*(D\d)\.", PAGE, re.MULTILINE))
 
-    assert named == decisions == {"D1", "D2", "D3"}
+    assert decisions == {"D1", "D2", "D3"}
+    assert named == {"D1", "D3"}  # D2 (IRI004) was decided in #340: its rows are gone, its decision stays on the page
 
 
 def test_the_defect_the_review_found_is_described_with_its_test_and_its_effect() -> None:
     assert "tests/test_closure_ownership.py" in PAGE
-    assert "7 findings become 594" in PAGE
+    assert "7 findings become 594" in PAGE  # the defect's own effect; #340 then removed IRI004's finding
     assert sum(_recorded("emmo/closure").values()) == EMMO_FINDINGS
