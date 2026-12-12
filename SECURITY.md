@@ -3,8 +3,8 @@
 ontolint reads ontologies, which are untrusted input. A file that makes it reach the network,
 read outside the working directory, expand entities without bound, run out of memory or time
 beyond its configured limits, crash instead of reporting a finding, or report a clean result for
-an input it did not actually check is a security problem. See "Input safety" in the
-[README](README.md#input-safety) for the guarantees the loader is meant to give.
+an input it did not actually check is a security problem. See [Input safety](docs/input-safety.md)
+for the loader's safeguards and limitations.
 
 ## Reporting a vulnerability
 

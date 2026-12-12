@@ -69,8 +69,8 @@ def test_without_the_flag_there_is_no_timing_anywhere(monkeypatch: pytest.Monkey
     assert "Timing:" not in _run(["kitchen_sink.ttl", "--fail-on", "never"], monkeypatch)[1]
 
 
-def test_the_flag_is_in_the_help_and_the_readme() -> None:
-    assert "--timing" in (ROOT / "README.md").read_text(encoding="utf-8")
+def test_the_flag_is_in_the_help_and_the_reports_guide() -> None:
+    assert "--timing" in (ROOT / "docs" / "reports.md").read_text(encoding="utf-8")
     help_text = io.StringIO()
     with contextlib.redirect_stdout(help_text), pytest.raises(SystemExit):
         main(["--help"])

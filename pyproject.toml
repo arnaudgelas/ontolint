@@ -30,7 +30,7 @@ dependencies = [
 Homepage = "https://github.com/arnaudgelas/ontolint"
 Source = "https://github.com/arnaudgelas/ontolint"
 Issues = "https://github.com/arnaudgelas/ontolint/issues"
-Documentation = "https://github.com/arnaudgelas/ontolint/blob/main/docs/rules.md"
+Documentation = "https://github.com/arnaudgelas/ontolint/blob/main/README.md#documentation"
 
 [project.scripts]
 ontolint = "ontolint:main"

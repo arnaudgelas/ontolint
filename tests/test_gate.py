@@ -66,7 +66,7 @@ def test_ci_and_the_contributor_docs_use_the_gate_script() -> None:
     for tool in ("pytest", "mypy", "pyright", "ruff", "pip-audit"):
         assert f"uv run {tool}" not in workflow, f"ci.yml runs {tool} outside the gate"
     assert "scripts/gate.py" in (ROOT / "docs" / "adding-rules.md").read_text(encoding="utf-8")
-    assert "scripts/gate.py" in (ROOT / "README.md").read_text(encoding="utf-8")
+    assert "scripts/gate.py" in (ROOT / "docs" / "development.md").read_text(encoding="utf-8")
 
 
 def test_smoke_mode_runs_only_the_marked_cross_platform_tests_without_the_suite_wide_coverage_floor(

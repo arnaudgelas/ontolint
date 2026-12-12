@@ -8,10 +8,13 @@ a code block or a code span is not a link, and checks what a link names against 
 
 from __future__ import annotations
 
+import shlex
 from pathlib import Path
 
 import doc_links
 import pytest
+
+from ontolint import main
 
 ROOT = Path(__file__).parent.parent
 SOURCES = sorted([ROOT / "README.md", ROOT / "llms.txt", *(ROOT / "docs").rglob("*.md")])
@@ -27,6 +30,26 @@ def test_the_checked_pages_are_the_readme_llms_txt_and_every_page_of_docs() -> N
 
     assert {"README.md", "llms.txt", "docs/rules.md", "docs/releasing.md"} <= names
     assert len(names) > 40, "docs/ has about fifty pages; a glob that finds few has stopped looking"
+
+
+def test_the_readme_quick_start_reports_the_missing_label_and_passes_after_the_fix(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    readme = (ROOT / "README.md").read_text(encoding="utf-8")
+    ontology = readme.split("\n```turtle\n", 1)[1].split("\n```", 1)[0]
+    command = readme.split("\n```bash\n", 1)[1].split("\n```", 1)[0]
+    expected = readme.split("\n```text\n", 1)[1].split("\n```", 1)[0]
+    fix = readme.split("Change the last line to `", 1)[1].split("`", 1)[0]
+
+    monkeypatch.chdir(tmp_path)
+    path = tmp_path / "ontology.ttl"
+    path.write_text(ontology + "\n", encoding="utf-8")
+    args = shlex.split(command)[1:]
+    assert main(args) == 1
+    assert expected in capsys.readouterr().out
+
+    path.write_text(ontology.rsplit("\n", 1)[0] + "\n" + fix + "\n", encoding="utf-8")
+    assert main(args) == 0
 
 
 # The checker itself, on a tree built in the test: each case is a link a reader would meet.

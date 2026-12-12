@@ -976,12 +976,12 @@ def test_only_the_runs_that_study_the_flag_pass_it_and_the_plain_run_does_not() 
     assert OBSERVE.count('sarif-fingerprints: "true"') == 3
 
 
-def test_the_observation_page_names_the_workflow_and_the_readme_points_to_the_page() -> None:
+def test_the_observation_page_names_the_workflow_and_the_reports_guide_points_to_the_page() -> None:
     page = (ROOT / "docs" / "sarif-fingerprints-observation.md").read_text()
     assert "observe-sarif-fingerprints.yml" in page and (WORKFLOWS / "observe-sarif-fingerprints.yml").is_file()
     assert "opt-in in 0.17.0" in page
-    readme = (ROOT / "README.md").read_text()
-    assert "docs/sarif-fingerprints-observation.md" in readme and "stays opt-in in 0.17.0" in readme
+    reports = (ROOT / "docs" / "reports.md").read_text(encoding="utf-8")
+    assert "sarif-fingerprints-observation.md" in reports and "flag stays opt-in" in reports
     for category in re.findall(r"`(ontolint-observe-[\w-]+)`", page):
         assert category in _opened_categories(), category
 
@@ -1078,8 +1078,8 @@ def test_the_refusal_runs_under_powershell() -> None:
     assert result.stdout.startswith("::error title=ontolint Action::")
 
 
-def test_the_readme_says_what_the_action_refuses() -> None:
-    readme = (ROOT / "README.md").read_text()
-    assert "It runs on Linux and macOS runners only" in readme
-    assert "on a Windows runner the Action stops with one error" in readme
-    assert "PowerShell" in readme  # the refusal's shell, so the promise holds without Git Bash
+def test_the_action_guide_says_what_the_action_refuses() -> None:
+    guide = (ROOT / "docs" / "github-action.md").read_text(encoding="utf-8")
+    assert "It runs on Linux and macOS runners only" in guide
+    assert "on a Windows runner the Action stops with one error" in guide
+    assert "PowerShell" in guide  # the refusal's shell, so the promise holds without Git Bash
