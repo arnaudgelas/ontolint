@@ -69,3 +69,8 @@ neither.
 
 The workflows that run on a push or a pull request (`ci.yml`, `smoke.yml`, `release.yml`) are not listed: they are not
 on a timer. The tests that a switch skips are in the table above.
+
+A smoke job that ends cancelled with no step recorded never got a runner (run 47881083477, `Smoke (macos-latest)`,
+issue #399: 19 min 36 s, `runner_id` 0, no steps, although the job already had `timeout-minutes: 15`). Such a job is
+not green and not a failure of the change: re-run the failed job. `timeout-minutes` is documented as a limit on a job's
+running time, and nothing here shows it bounds the wait for a runner, so the workflow does not rely on it for that.
