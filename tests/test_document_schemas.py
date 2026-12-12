@@ -146,7 +146,8 @@ def test_the_listing_the_cli_writes_validates_and_has_every_catalogue_rule(monke
 
 def test_the_0_16_0_listing_and_detail_validate() -> None:
     _validate("listing", json.loads((SAMPLES / "rules-list.json").read_text(encoding="utf-8")))
-    _validate("detail", json.loads((SAMPLES / "rule-explain.json").read_text(encoding="utf-8")))
+    for name in ("rule-explain", "rule-explain-opt-in", "rule-explain-proposed"):
+        _validate("detail", json.loads((SAMPLES / f"{name}.json").read_text(encoding="utf-8")))
 
 
 def test_the_listing_keys_follow_the_catalogue_columns() -> None:

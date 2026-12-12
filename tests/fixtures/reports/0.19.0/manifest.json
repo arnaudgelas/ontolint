@@ -1,0 +1,24 @@
+{
+  "tool": "ontolint 0.19.0",
+  "generated_from": "git tag v0.19.0",
+  "cwd": "tests/fixtures",
+  "samples": [
+    {
+      "file": "sarif-fingerprints.sarif",
+      "kind": "sarif",
+      "args": [
+        "reports/inputs/shared_identity.ttl",
+        "--shapes",
+        "reports/inputs/shared_identity_shapes.ttl",
+        "--select",
+        "SHACL001",
+        "--format",
+        "sarif",
+        "--fail-on",
+        "never",
+        "--sarif-fingerprints"
+      ],
+      "exit": 0
+    }
+  ]
+}

@@ -219,6 +219,28 @@
         "clean_shapes.ttl"
       ],
       "exit": 0
+    },
+    {
+      "file": "rule-explain-opt-in.json",
+      "kind": "rule-explain",
+      "args": [
+        "--explain",
+        "OBO001",
+        "--format",
+        "json"
+      ],
+      "exit": 0
+    },
+    {
+      "file": "rule-explain-proposed.json",
+      "kind": "rule-explain",
+      "args": [
+        "--explain",
+        "ALIGN001",
+        "--format",
+        "json"
+      ],
+      "exit": 0
     }
   ]
 }

@@ -1,0 +1,18 @@
+{
+  "schema_version": 1,
+  "rule": {
+    "id": "OBO001",
+    "family": "OBO",
+    "title": "OBO term IRI that does not follow the PREFIX_0000000 pattern",
+    "severity": "warning",
+    "category": "context-dependent",
+    "backend": "rdflib",
+    "scope": "term",
+    "requires": "none",
+    "status": "implemented",
+    "selectable": true,
+    "opt_in": true,
+    "suggestion": "Mint OBO identifiers as http://purl.obolibrary.org/obo/PREFIX_NNNNNNN (optionally PREFIX_SUBSPACE_NNNNNNN).",
+    "test_requirement": "OBO fixture"
+  }
+}

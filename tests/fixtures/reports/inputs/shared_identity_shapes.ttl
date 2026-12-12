@@ -1,0 +1,15 @@
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+@prefix sh: <http://www.w3.org/ns/shacl#> .
+@prefix ex: <https://example.test/obs#> .
+
+ex:TodoShape a sh:NodeShape ;
+    sh:targetSubjectsOf rdfs:comment ;
+    sh:sparql [
+        sh:message "{?note}" ;
+        sh:select """
+            SELECT $this ?note WHERE {
+                $this <http://www.w3.org/2000/01/rdf-schema#comment> ?note .
+                FILTER(STRSTARTS(STR(?note), "TODO"))
+            }
+        """ ;
+    ] .
