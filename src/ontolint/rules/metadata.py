@@ -7,6 +7,7 @@ from typing import TYPE_CHECKING
 from rdflib import URIRef
 from rdflib.namespace import DCTERMS, OWL
 
+from ontolint.catalogue import category_of
 from ontolint.models import RuleBackend, RuleScope, RuleSpec, Severity
 
 from .support import META_CREATOR, META_LICENSE, describing_nodes
@@ -36,7 +37,7 @@ SPECS: tuple[RuleSpec, ...] = (
         "Missing ontology declaration",
         Severity.WARNING,
         "Declare a stable ontology IRI using rdf:type owl:Ontology.",
-        "heuristic",
+        category_of("ONT001"),
         RuleBackend.RDFLIB,
         RuleScope.ONTOLOGY,
         "metadata",
@@ -47,7 +48,7 @@ SPECS: tuple[RuleSpec, ...] = (
         "Multiple ontology declarations",
         Severity.WARNING,
         "Prefer one primary owl:Ontology declaration per standalone ontology document.",
-        "heuristic",
+        category_of("ONT002"),
         RuleBackend.RDFLIB,
         RuleScope.ONTOLOGY,
         "metadata",
@@ -58,7 +59,7 @@ SPECS: tuple[RuleSpec, ...] = (
         "Missing ontology license",
         Severity.WARNING,
         "Add dcterms:license (or an agreed equivalent) to the ontology.",
-        "heuristic",
+        category_of("ONT003"),
         RuleBackend.RDFLIB,
         RuleScope.ONTOLOGY,
         "metadata",
@@ -69,7 +70,7 @@ SPECS: tuple[RuleSpec, ...] = (
         "Missing ontology version",
         Severity.INFO,
         "Add owl:versionIRI or owl:versionInfo according to your release policy.",
-        "heuristic",
+        category_of("ONT004"),
         RuleBackend.RDFLIB,
         RuleScope.ONTOLOGY,
         "metadata",
@@ -80,7 +81,7 @@ SPECS: tuple[RuleSpec, ...] = (
         "Missing ontology creator or creation date",
         Severity.INFO,
         "Add creator and creation date provenance (e.g. dcterms:creator and dcterms:created).",
-        "heuristic",
+        category_of("ONT005"),
         RuleBackend.RDFLIB,
         RuleScope.ONTOLOGY,
         "metadata",
@@ -91,7 +92,7 @@ SPECS: tuple[RuleSpec, ...] = (
         "Missing ontology description",
         Severity.WARNING,
         "Describe the ontology with dcterms:description or rdfs:comment.",
-        "heuristic",
+        category_of("ONT006"),
         RuleBackend.RDFLIB,
         RuleScope.ONTOLOGY,
         "metadata",

@@ -26,6 +26,7 @@ from rdflib import Graph, Literal, URIRef
 from rdflib.namespace import DC, DCTERMS, OWL, XSD
 from rdflib.term import Node
 
+from ontolint.catalogue import category_of
 from ontolint.models import RuleBackend, RuleScope, RuleSpec, Severity
 from ontolint.redaction import clip
 
@@ -129,7 +130,7 @@ def _spec(rule_id: str, title: str, severity: Severity, suggestion: str) -> Rule
         title,
         severity,
         suggestion,
-        "context-dependent",
+        category_of(rule_id),
         RuleBackend.RDFLIB,
         RuleScope.ONTOLOGY,
         "fair_offline",

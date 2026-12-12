@@ -77,12 +77,13 @@ The rules:
 
 from __future__ import annotations
 
+from ontolint.catalogue import category_of
 from ontolint.models import RuleBackend, RuleScope, RuleSpec, Severity
 
 
 def _spec(rule_id: str, title: str, suggestion: str) -> RuleSpec:
     return RuleSpec(
-        rule_id, "SEC", title, Severity.ERROR, suggestion, "deterministic", RuleBackend.CLI, RuleScope.INPUT, ""
+        rule_id, "SEC", title, Severity.ERROR, suggestion, category_of(rule_id), RuleBackend.CLI, RuleScope.INPUT, ""
     )
 
 

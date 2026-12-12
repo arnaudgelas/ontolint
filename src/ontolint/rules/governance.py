@@ -8,6 +8,7 @@ from rdflib import URIRef
 from rdflib.namespace import DCTERMS, OWL, RDF, RDFS
 from rdflib.term import Node
 
+from ontolint.catalogue import category_of
 from ontolint.models import RuleBackend, RuleScope, RuleSpec, Severity
 
 from .owl import is_deprecated, owned_checker, owning_term
@@ -24,7 +25,7 @@ SPECS: tuple[RuleSpec, ...] = (
         "Reference to a deprecated term",
         Severity.WARNING,
         "Migrate non-annotation references to deprecated terms or justify them.",
-        "heuristic",
+        category_of("GOV001"),
         RuleBackend.RDFLIB,
         RuleScope.AXIOM,
         "governance",
@@ -35,7 +36,7 @@ SPECS: tuple[RuleSpec, ...] = (
         "Unpinned or invalid ontology import",
         Severity.INFO,
         "Pin or resolve imported ontology versions in an explicit import manifest.",
-        "heuristic",
+        category_of("GOV002"),
         RuleBackend.RDFLIB,
         RuleScope.ONTOLOGY,
         "governance",
@@ -46,7 +47,7 @@ SPECS: tuple[RuleSpec, ...] = (
         "Undeclared local vocabulary term",
         Severity.WARNING,
         "Review references to local undeclared vocabulary terms.",
-        "heuristic",
+        category_of("GOV003"),
         RuleBackend.RDFLIB,
         RuleScope.AXIOM,
         "governance",

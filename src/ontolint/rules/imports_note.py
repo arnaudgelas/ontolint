@@ -16,6 +16,7 @@ from typing import TYPE_CHECKING
 from rdflib import BNode
 from rdflib.namespace import OWL
 
+from ontolint.catalogue import category_of
 from ontolint.models import RuleBackend, RuleScope, RuleSpec, Severity
 
 from .support import display_iri, stable_blank_id
@@ -35,7 +36,7 @@ SPECS: tuple[RuleSpec, ...] = (
         "Map the imports to local files with --follow-imports and a catalog-v001.xml (or --catalog), or put local "
         "copies in a folder (for example with robot mirror) and pass --import-dir; ontolint never fetches imports "
         "from the network. Use --ignore SEC007 to silence this note.",
-        "deterministic",
+        category_of("SEC007"),
         RuleBackend.RDFLIB,
         RuleScope.ONTOLOGY,
         "imports_note",

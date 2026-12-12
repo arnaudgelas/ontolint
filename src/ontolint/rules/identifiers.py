@@ -41,6 +41,7 @@ from typing import TYPE_CHECKING
 from rdflib import Literal, URIRef
 from rdflib.namespace import OWL
 
+from ontolint.catalogue import category_of
 from ontolint.models import RuleBackend, RuleScope, RuleSpec, Severity
 from ontolint.ownership import OBO_NAMESPACE
 
@@ -57,7 +58,7 @@ SPECS: tuple[RuleSpec, ...] = (
         "Whitespace or non-absolute IRI",
         Severity.WARNING,
         "Use stable absolute IRIs; avoid whitespace in identifiers.",
-        "deterministic",
+        category_of("IRI001"),
         RuleBackend.RDFLIB,
         RuleScope.TERM,
         "identifiers",
@@ -68,7 +69,7 @@ SPECS: tuple[RuleSpec, ...] = (
         "Ontology IRI contains a file extension",
         Severity.WARNING,
         "Consider an extension-independent ontology identifier (policy-dependent).",
-        "heuristic",
+        category_of("IRI002"),
         RuleBackend.RDFLIB,
         RuleScope.ONTOLOGY,
         "identifiers",
@@ -79,7 +80,7 @@ SPECS: tuple[RuleSpec, ...] = (
         "Local-name collision across namespaces",
         Severity.INFO,
         "Check whether duplicate local identifiers across namespaces confuse users.",
-        "heuristic",
+        category_of("IRI003"),
         RuleBackend.RDFLIB,
         RuleScope.VOCABULARY,
         "identifiers",

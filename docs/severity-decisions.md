@@ -122,6 +122,9 @@ installed, so no claim here rests on how they behave.
    `--explain`, SARIF rule properties) and `confidence` (per finding: JSON, SARIF result properties; `certain` or `heuristic`,
    default `heuristic`). They disagree today for many rules (see "Inconsistencies"). The issue's "confidence" rows mean the
    per-finding value; the SKOS row means the category.
+   Since #240 a rule's category is written once, in `src/ontolint/data/rule_catalogue.csv` (every rule module reads it with
+   `ontolint.catalogue.category_of`); changing it there moves `--list-rules`, `--explain`, SARIF, the goldens and the generated
+   rule pages, and `tests/test_category_confidence.py` holds every `deterministic` rule to `certain` findings.
 5. **What every accepted row changes in the repository.** Measured by applying every row at once in the working tree and
    running 22 test modules (then discarding): 48 tests failed, in `tests/test_differential.py` (45: every CLI case embeds the rule
    metadata, so `tests/golden/differential.json` changes wherever a rule's severity or category appears, whether or not a

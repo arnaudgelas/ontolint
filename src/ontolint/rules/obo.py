@@ -84,6 +84,7 @@ from rdflib import Graph, Literal, URIRef
 from rdflib.namespace import DC, DCTERMS, OWL, RDF, RDFS, SKOS, XSD
 from rdflib.term import Node
 
+from ontolint.catalogue import category_of
 from ontolint.models import RuleBackend, RuleScope, RuleSpec, Severity
 from ontolint.redaction import clip
 
@@ -152,7 +153,7 @@ RO_RELATIONS: dict[str, str] = {
 
 
 def _spec(rule_id: str, title: str, severity: Severity, suggestion: str, scope: RuleScope) -> RuleSpec:
-    return RuleSpec(rule_id, "OBO", title, severity, suggestion, "context-dependent", RuleBackend.RDFLIB, scope, "obo")
+    return RuleSpec(rule_id, "OBO", title, severity, suggestion, category_of(rule_id), RuleBackend.RDFLIB, scope, "obo")
 
 
 SPECS: tuple[RuleSpec, ...] = (

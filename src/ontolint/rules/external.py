@@ -133,6 +133,7 @@ in ``--select`` or ``--ignore`` (by id, or as the ``INPUT`` or ``TOOL`` family) 
 
 from __future__ import annotations
 
+from ontolint.catalogue import category_of
 from ontolint.models import Requirement, RuleBackend, RuleScope, RuleSpec, Severity
 
 SPECS: tuple[RuleSpec, ...] = (
@@ -142,7 +143,7 @@ SPECS: tuple[RuleSpec, ...] = (
         "SHACL validation violation",
         Severity.ERROR,
         "Fix the supplied SHACL shapes or data, and inspect the SHACL report.",
-        "deterministic",
+        category_of("SHACL001"),
         RuleBackend.PYSHACL,
         RuleScope.SHAPES,
         "",
@@ -154,7 +155,7 @@ SPECS: tuple[RuleSpec, ...] = (
         "RDF input could not be parsed",
         Severity.ERROR,
         "Fix RDF syntax or explicitly choose the input serialization format.",
-        "deterministic",
+        category_of("INPUT001"),
         RuleBackend.CLI,
         RuleScope.INPUT,
         "",
@@ -165,7 +166,7 @@ SPECS: tuple[RuleSpec, ...] = (
         "Linter tool or configuration failure",
         Severity.ERROR,
         "Correct the configuration or execution error and run the linter again.",
-        "deterministic",
+        category_of("TOOL001"),
         RuleBackend.CLI,
         RuleScope.TOOL,
         "",
@@ -176,7 +177,7 @@ SPECS: tuple[RuleSpec, ...] = (
         "OWL profile violation reported by ROBOT",
         Severity.ERROR,
         "Correct the reported OWL profile violations, or select the intended OWL profile.",
-        "deterministic",
+        category_of("SEM001"),
         RuleBackend.ROBOT_DOCKER,
         RuleScope.ONTOLOGY,
         "",

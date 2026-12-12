@@ -57,6 +57,7 @@ from rdflib import BNode, Literal, URIRef
 from rdflib.namespace import RDF
 from rdflib.term import Node
 
+from ontolint.catalogue import category_of
 from ontolint.models import RuleBackend, RuleScope, RuleSpec, Severity
 from ontolint.redaction import userinfo_password, userinfo_without_password
 
@@ -98,7 +99,7 @@ SPECS: tuple[RuleSpec, ...] = (
         "Deeply nested or very long blank-node structure",
         Severity.WARNING,
         "Flatten the structure or give intermediate nodes IRIs; recursive consumers can exhaust their stack on it.",
-        "deterministic",
+        category_of("SEC004"),
         RuleBackend.RDFLIB,
         RuleScope.INPUT,
         "safety",
@@ -109,7 +110,7 @@ SPECS: tuple[RuleSpec, ...] = (
         "Unreasonably large literal value",
         Severity.WARNING,
         "Store large payloads outside the ontology and reference them by IRI.",
-        "deterministic",
+        category_of("SEC005"),
         RuleBackend.RDFLIB,
         RuleScope.INPUT,
         "safety",
@@ -120,7 +121,7 @@ SPECS: tuple[RuleSpec, ...] = (
         "IRI with an unsafe scheme",
         Severity.WARNING,
         "Use http(s), urn or another resolvable-by-design scheme instead of file:, javascript:, data: or similar.",
-        "deterministic",
+        category_of("SEC008"),
         RuleBackend.RDFLIB,
         RuleScope.INPUT,
         "safety",
@@ -131,7 +132,7 @@ SPECS: tuple[RuleSpec, ...] = (
         "Control or bidirectional-override characters",
         Severity.WARNING,
         "Remove control and bidirectional-override characters; they can disguise the text a reader sees.",
-        "deterministic",
+        category_of("SEC012"),
         RuleBackend.RDFLIB,
         RuleScope.INPUT,
         "safety",
@@ -143,7 +144,7 @@ SPECS: tuple[RuleSpec, ...] = (
         Severity.ERROR,
         "Remove the user:password@ part of the IRI and rotate the exposed credential; the report masks it, so find it "
         "at the SARIF region or in the source.",
-        "deterministic",
+        category_of("SEC014"),
         RuleBackend.RDFLIB,
         RuleScope.INPUT,
         "safety",
@@ -155,7 +156,7 @@ SPECS: tuple[RuleSpec, ...] = (
         Severity.WARNING,
         "Remove the user@ part of the IRI; if it is a token, rotate it and keep it out of the ontology. The report "
         "masks it, so find it at the SARIF region or in the source.",
-        "context-dependent",
+        category_of("SEC016"),
         RuleBackend.RDFLIB,
         RuleScope.INPUT,
         "safety",

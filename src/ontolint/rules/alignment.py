@@ -33,6 +33,7 @@ from rdflib import Graph, URIRef
 from rdflib.namespace import DCTERMS, OWL, RDFS, SKOS
 from rdflib.term import Node
 
+from ontolint.catalogue import category_of
 from ontolint.context import CLASS_TYPES, PROPERTY_TYPES
 from ontolint.models import RuleBackend, RuleScope, RuleSpec, Severity
 
@@ -69,9 +70,17 @@ _PREFIXES = ((str(SKOS), "skos:"), (str(OWL), "owl:"))
 _KNOWN_NAMES = {re.sub(r"[^a-z0-9]", "", str(p).rsplit("#", 1)[-1].lower()): p for p in _MAPPING}
 
 
-def _spec(rule_id: str, title: str, severity: Severity, suggestion: str, category: str) -> RuleSpec:
+def _spec(rule_id: str, title: str, severity: Severity, suggestion: str) -> RuleSpec:
     return RuleSpec(
-        rule_id, "ALIGN", title, severity, suggestion, category, RuleBackend.RDFLIB, RuleScope.TERM, "alignment"
+        rule_id,
+        "ALIGN",
+        title,
+        severity,
+        suggestion,
+        category_of(rule_id),
+        RuleBackend.RDFLIB,
+        RuleScope.TERM,
+        "alignment",
     )
 
 
@@ -81,56 +90,48 @@ SPECS: tuple[RuleSpec, ...] = (
         "Misspelt SKOS or OWL mapping predicate",
         Severity.WARNING,
         "Use the exact SKOS or OWL mapping property IRI (for example skos:exactMatch); the asserted one is unknown.",
-        "heuristic",
     ),
     _spec(
         "ALIGN003",
         "exactMatch chain conflicting with broadMatch, narrowMatch or relatedMatch",
         Severity.ERROR,
         "skos:exactMatch is transitive and disjoint with broad/narrowMatch; drop one mapping of the chain.",
-        "deterministic",
     ),
     _spec(
         "ALIGN004",
         "Contradictory hierarchical or associative mapping strengths",
         Severity.WARNING,
         "Keep one mapping strength per pair: broadMatch, narrowMatch and relatedMatch exclude each other.",
-        "deterministic",
     ),
     _spec(
         "ALIGN005",
         "Term with several distinct exactMatch targets in one namespace",
         Severity.WARNING,
         "Keep one exactMatch per target namespace, or relate the targets to each other if they are the same thing.",
-        "context-dependent",
     ),
     _spec(
         "ALIGN007",
         "Symmetric SKOS mapping asserted in one direction only",
         Severity.INFO,
         "Assert the inverse skos:exactMatch/closeMatch too, since both terms are described in this file.",
-        "context-dependent",
     ),
     _spec(
         "ALIGN009",
         "Mapping between a class and a property",
         Severity.WARNING,
         "Map classes to classes and properties to properties; the declared kinds are incompatible.",
-        "context-dependent",
     ),
     _spec(
         "ALIGN013",
         "Duplicate mapping through several predicates",
         Severity.INFO,
         "Keep the most precise mapping predicate; the same pair is related by several equivalent assertions.",
-        "context-dependent",
     ),
     _spec(
         "ALIGN014",
         "broadMatch or narrowMatch contradicting the asserted hierarchy",
         Severity.WARNING,
         "Reverse the mapping or fix the hierarchy; the file places the broader term below the narrower one.",
-        "deterministic",
     ),
     replace(
         _spec(
@@ -138,7 +139,6 @@ SPECS: tuple[RuleSpec, ...] = (
             "Declared mapping set without version, creator or licence",
             Severity.INFO,
             "Add a version, a creator and a licence to the sssom:MappingSet.",
-            "heuristic",
         ),
         scope=RuleScope.ONTOLOGY,
     ),

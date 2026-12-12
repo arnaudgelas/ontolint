@@ -73,6 +73,7 @@ from typing import TYPE_CHECKING
 from rdflib import Literal, URIRef
 from rdflib.namespace import OWL, RDFS
 
+from ontolint.catalogue import category_of
 from ontolint.graph import hierarchy_depths, strongly_connected_components, transitively_redundant_edges
 from ontolint.models import RuleBackend, RuleScope, RuleSpec, Severity
 
@@ -97,7 +98,7 @@ SPECS: tuple[RuleSpec, ...] = (
             "Inspect whether the class is intentional: it has no sub/superclass or equivalence link, "
             "is not deprecated and is never used as a domain, range, restriction filler or type."
         ),
-        "heuristic",
+        category_of("CLS001"),
         RuleBackend.RDFLIB,
         RuleScope.TERM,
         "classes",
@@ -108,7 +109,7 @@ SPECS: tuple[RuleSpec, ...] = (
         "Class without instances or subclasses",
         Severity.INFO,
         "Check whether this class is intentionally uninstantiated, abstract, or imported.",
-        "heuristic",
+        category_of("CLS002"),
         RuleBackend.RDFLIB,
         RuleScope.TERM,
         "classes",
@@ -119,7 +120,7 @@ SPECS: tuple[RuleSpec, ...] = (
         "Asserted subclass cycle",
         Severity.WARNING,
         "Review the asserted subclass cycle; an OWL subclass cycle is not by itself inconsistent.",
-        "deterministic",
+        category_of("CLS003"),
         RuleBackend.RDFLIB,
         RuleScope.VOCABULARY,
         "classes",
@@ -130,7 +131,7 @@ SPECS: tuple[RuleSpec, ...] = (
         "Transitively redundant subclass axiom",
         Severity.INFO,
         "Remove a redundant asserted subclass axiom if it adds no documentation value.",
-        "deterministic",
+        category_of("CLS004"),
         RuleBackend.RDFLIB,
         RuleScope.TERM,
         "classes",
@@ -141,7 +142,7 @@ SPECS: tuple[RuleSpec, ...] = (
         "Excessive hierarchy depth",
         Severity.INFO,
         "Review unusually deep asserted hierarchy and possible re-modeling.",
-        "heuristic",
+        category_of("CLS005"),
         RuleBackend.RDFLIB,
         RuleScope.TERM,
         "classes",
@@ -152,7 +153,7 @@ SPECS: tuple[RuleSpec, ...] = (
         "Excessive direct superclasses",
         Severity.INFO,
         "Review the intended meaning of multiple direct superclasses.",
-        "heuristic",
+        category_of("CLS006"),
         RuleBackend.RDFLIB,
         RuleScope.TERM,
         "classes",
@@ -163,7 +164,7 @@ SPECS: tuple[RuleSpec, ...] = (
         "Long single-child taxonomic chain",
         Severity.INFO,
         "Check long single-child taxonomic chains for needless subdivisions.",
-        "heuristic",
+        category_of("CLS007"),
         RuleBackend.RDFLIB,
         RuleScope.TERM,
         "classes",
@@ -174,7 +175,7 @@ SPECS: tuple[RuleSpec, ...] = (
         "Class with excessive asserted properties",
         Severity.INFO,
         "Consider splitting classes or using property groups/shapes where appropriate.",
-        "heuristic",
+        category_of("CLS008"),
         RuleBackend.RDFLIB,
         RuleScope.TERM,
         "classes",
@@ -185,7 +186,7 @@ SPECS: tuple[RuleSpec, ...] = (
         "Equivalent classes with identical labels",
         Severity.INFO,
         "Check whether class equivalence is purposeful and not merely a duplicate name.",
-        "heuristic",
+        category_of("CLS009"),
         RuleBackend.RDFLIB,
         RuleScope.TERM,
         "classes",
@@ -196,7 +197,7 @@ SPECS: tuple[RuleSpec, ...] = (
         "Class equivalent to itself",
         Severity.INFO,
         "Review the use of owl:equivalentClass on the class itself.",
-        "heuristic",
+        category_of("OWL012"),
         RuleBackend.RDFLIB,
         RuleScope.AXIOM,
         "classes",

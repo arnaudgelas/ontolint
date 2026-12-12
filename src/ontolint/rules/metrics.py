@@ -135,6 +135,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
+from ontolint.catalogue import category_of
 from ontolint.models import RuleBackend, RuleScope, RuleSpec, Severity
 
 from .bounds import MAXIMUM, MINIMUM, breached
@@ -147,7 +148,9 @@ FOCUS_FALLBACK = "urn:ontolint:graph"
 
 
 def _spec(rule_id: str, title: str, severity: Severity, suggestion: str, scope: RuleScope) -> RuleSpec:
-    return RuleSpec(rule_id, "METRIC", title, severity, suggestion, "heuristic", RuleBackend.RDFLIB, scope, "metrics")
+    return RuleSpec(
+        rule_id, "METRIC", title, severity, suggestion, category_of(rule_id), RuleBackend.RDFLIB, scope, "metrics"
+    )
 
 
 SPECS: tuple[RuleSpec, ...] = (

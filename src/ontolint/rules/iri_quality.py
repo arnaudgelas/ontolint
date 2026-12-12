@@ -84,6 +84,7 @@ from typing import TYPE_CHECKING
 
 from rdflib import Graph, Literal, URIRef
 
+from ontolint.catalogue import category_of
 from ontolint.context import KINDS
 from ontolint.models import RuleBackend, RuleScope, RuleSpec, Severity
 from ontolint.ownership import OBO_NAMESPACE
@@ -100,14 +101,10 @@ PERCENT_ESCAPE = re.compile(r"%[0-9A-Fa-f]{2}")
 REPEATED_SEPARATOR = re.compile(r"(?:_{2,}|-{2,})")
 
 
-_EXACT = frozenset({"IRI009"})
-"""The rules whose condition is exact and forbidden or given a fixed meaning by the cited specification: their findings
-are ``certain``, so their category is ``deterministic`` (decision D1 of ``docs/severity-decisions.md``, issue #180)."""
-
-
 def _spec(rule_id: str, title: str, severity: Severity, suggestion: str, scope: RuleScope) -> RuleSpec:
-    category = "deterministic" if rule_id in _EXACT else "heuristic"
-    return RuleSpec(rule_id, "IRI", title, severity, suggestion, category, RuleBackend.RDFLIB, scope, "iri_quality")
+    return RuleSpec(
+        rule_id, "IRI", title, severity, suggestion, category_of(rule_id), RuleBackend.RDFLIB, scope, "iri_quality"
+    )
 
 
 SPECS: tuple[RuleSpec, ...] = (

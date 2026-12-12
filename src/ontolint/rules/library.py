@@ -38,6 +38,7 @@ from urllib.parse import urlsplit
 from rdflib import Graph, Literal, URIRef
 from rdflib.namespace import RDF
 
+from ontolint.catalogue import category_of
 from ontolint.models import LibraryMember, PatternLibrary, Requirement, RuleBackend, RuleScope, RuleSpec, Severity
 from ontolint.ownership import is_builtin
 
@@ -53,7 +54,7 @@ SPECS: tuple[RuleSpec, ...] = (
         "Pattern library index entry names no member ontology",
         Severity.WARNING,
         "Give the entry the member's ontology IRI, or link it to the member (for example with rdfs:isDefinedBy).",
-        "heuristic",
+        category_of("LIB001"),
         RuleBackend.RDFLIB,
         RuleScope.TERM,
         "library",
@@ -65,7 +66,7 @@ SPECS: tuple[RuleSpec, ...] = (
         "Pattern library member missing from the index",
         Severity.WARNING,
         "Add an index entry for the pattern ontology, or remove the file from the library.",
-        "heuristic",
+        category_of("LIB002"),
         RuleBackend.RDFLIB,
         RuleScope.ONTOLOGY,
         "library",
@@ -77,7 +78,7 @@ SPECS: tuple[RuleSpec, ...] = (
         "Pattern library member refers to a pattern the library lacks",
         Severity.WARNING,
         "Correct the IRI, or add the pattern ontology it names to the library.",
-        "heuristic",
+        category_of("LIB003"),
         RuleBackend.RDFLIB,
         RuleScope.ONTOLOGY,
         "library",

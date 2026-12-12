@@ -26,6 +26,7 @@ from typing import TYPE_CHECKING
 from rdflib import Literal, URIRef
 from rdflib.namespace import DC, DCTERMS, OWL, RDF, RDFS, SKOS, XSD
 
+from ontolint.catalogue import category_of
 from ontolint.models import RuleBackend, RuleScope, RuleSpec, Severity
 
 from .support import ntriples_literal, quoted_text, term_text
@@ -63,7 +64,7 @@ SPECS: tuple[RuleSpec, ...] = (
         "Whitespace-padded annotation value",
         Severity.WARNING,
         "Trim the leading and trailing whitespace of the annotation value.",
-        "heuristic",
+        category_of("LEX025"),
         RuleBackend.RDFLIB,
         RuleScope.TERM,
         "annotation_whitespace",

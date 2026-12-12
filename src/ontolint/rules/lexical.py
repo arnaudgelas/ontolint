@@ -72,6 +72,7 @@ from typing import TYPE_CHECKING
 from rdflib import Literal, URIRef
 from rdflib.namespace import OWL, RDFS, SKOS
 
+from ontolint.catalogue import category_of
 from ontolint.models import RuleBackend, RuleScope, RuleSpec, Severity
 
 from .iri_lexical_extras import OPAQUE_NAME
@@ -107,7 +108,7 @@ SPECS: tuple[RuleSpec, ...] = (
         "Term without label",
         Severity.WARNING,
         "Add rdfs:label or an accepted alternative to the declared local term.",
-        "heuristic",
+        category_of("LEX001"),
         RuleBackend.RDFLIB,
         RuleScope.TERM,
         "lexical",
@@ -118,7 +119,7 @@ SPECS: tuple[RuleSpec, ...] = (
         "Term without definition",
         Severity.INFO,
         "Add a natural-language definition (rdfs:comment, skos:definition, or dcterms:description).",
-        "heuristic",
+        category_of("LEX002"),
         RuleBackend.RDFLIB,
         RuleScope.TERM,
         "lexical",
@@ -129,7 +130,7 @@ SPECS: tuple[RuleSpec, ...] = (
         "Multiple labels in one language",
         Severity.WARNING,
         "Use one language-specific primary label per term and language.",
-        "heuristic",
+        category_of("LEX003"),
         RuleBackend.RDFLIB,
         RuleScope.TERM,
         "lexical",
@@ -140,7 +141,7 @@ SPECS: tuple[RuleSpec, ...] = (
         "Duplicate label across terms",
         Severity.INFO,
         "Differentiate labels or formally document and link genuinely equivalent concepts.",
-        "heuristic",
+        category_of("LEX004"),
         RuleBackend.RDFLIB,
         RuleScope.VOCABULARY,
         "lexical",
@@ -151,7 +152,7 @@ SPECS: tuple[RuleSpec, ...] = (
         "Blank or whitespace-padded label",
         Severity.WARNING,
         "Trim whitespace or replace empty labels.",
-        "heuristic",
+        category_of("LEX005"),
         RuleBackend.RDFLIB,
         RuleScope.TERM,
         "lexical",
@@ -162,7 +163,7 @@ SPECS: tuple[RuleSpec, ...] = (
         "Mixed plain and language-tagged labels",
         Severity.INFO,
         "Use a consistent label language-tag policy.",
-        "heuristic",
+        category_of("LEX006"),
         RuleBackend.RDFLIB,
         RuleScope.VOCABULARY,
         "lexical",
@@ -173,7 +174,7 @@ SPECS: tuple[RuleSpec, ...] = (
         "Mixed identifier naming styles",
         Severity.INFO,
         "Use one configured naming convention for comparable term identifiers.",
-        "heuristic",
+        category_of("LEX007"),
         RuleBackend.RDFLIB,
         RuleScope.VOCABULARY,
         "lexical",
@@ -184,7 +185,7 @@ SPECS: tuple[RuleSpec, ...] = (
         "Missing label in a required language",
         Severity.INFO,
         "Add the required preferred language label.",
-        "heuristic",
+        category_of("LEX008"),
         RuleBackend.RDFLIB,
         RuleScope.TERM,
         "lexical",
@@ -195,7 +196,7 @@ SPECS: tuple[RuleSpec, ...] = (
         "Label capitalization inconsistent with term kind",
         Severity.INFO,
         "Review capitalization and wording relative to the namespace policy.",
-        "heuristic",
+        category_of("LEX009"),
         RuleBackend.RDFLIB,
         RuleScope.TERM,
         "lexical",

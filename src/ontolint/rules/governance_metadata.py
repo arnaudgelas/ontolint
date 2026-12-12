@@ -17,6 +17,7 @@ from rdflib import Literal, URIRef
 from rdflib.namespace import DC, DCTERMS, OWL, RDF, RDFS, SKOS, XSD
 from rdflib.term import Node
 
+from ontolint.catalogue import category_of
 from ontolint.context import KINDS
 from ontolint.models import RuleBackend, RuleScope, RuleSpec, Severity
 
@@ -104,7 +105,7 @@ SPECS: tuple[RuleSpec, ...] = (
         "Ontology without a contact or maintainer",
         Severity.INFO,
         "Add a dcterms:publisher, dcat:contactPoint or foaf:maintainer so users know whom to contact.",
-        "heuristic",
+        category_of("GOV004"),
         RuleBackend.RDFLIB,
         RuleScope.ONTOLOGY,
         "governance_metadata",
@@ -115,7 +116,7 @@ SPECS: tuple[RuleSpec, ...] = (
         "Deprecated term without a replacement or reason",
         Severity.WARNING,
         "Add dcterms:isReplacedBy or an obsolescence reason (rdfs:comment, skos:historyNote) to deprecated terms.",
-        "heuristic",
+        category_of("GOV008"),
         RuleBackend.RDFLIB,
         RuleScope.TERM,
         "governance_metadata",
@@ -126,7 +127,7 @@ SPECS: tuple[RuleSpec, ...] = (
         "Term without creator attribution",
         Severity.INFO,
         "Add dcterms:creator or dcterms:contributor to the terms that lack attribution.",
-        "heuristic",
+        category_of("GOV009"),
         RuleBackend.RDFLIB,
         RuleScope.TERM,
         "governance_metadata",
@@ -137,7 +138,7 @@ SPECS: tuple[RuleSpec, ...] = (
         "Term without creation or modification date",
         Severity.INFO,
         "Add dcterms:created or dcterms:modified to the terms that lack a date.",
-        "heuristic",
+        category_of("GOV010"),
         RuleBackend.RDFLIB,
         RuleScope.TERM,
         "governance_metadata",
@@ -148,7 +149,7 @@ SPECS: tuple[RuleSpec, ...] = (
         "Versioned ontology without change history",
         Severity.INFO,
         "Record changes with skos:changeNote, vann:changes or owl:priorVersion.",
-        "heuristic",
+        category_of("GOV011"),
         RuleBackend.RDFLIB,
         RuleScope.ONTOLOGY,
         "governance_metadata",
@@ -159,7 +160,7 @@ SPECS: tuple[RuleSpec, ...] = (
         "Term without a status",
         Severity.INFO,
         "Add a status such as vs:term_status to the terms that lack one.",
-        "heuristic",
+        category_of("GOV012"),
         RuleBackend.RDFLIB,
         RuleScope.TERM,
         "governance_metadata",
@@ -170,7 +171,7 @@ SPECS: tuple[RuleSpec, ...] = (
         "Obsolete term still used in axioms",
         Severity.WARNING,
         "Replace references to owl:DeprecatedClass/owl:DeprecatedProperty terms or retire the referencing axiom.",
-        "heuristic",
+        category_of("GOV013"),
         RuleBackend.RDFLIB,
         RuleScope.AXIOM,
         "governance_metadata",
@@ -181,7 +182,7 @@ SPECS: tuple[RuleSpec, ...] = (
         "Term defined outside the base namespace",
         Severity.INFO,
         "Move the definition to the owning vocabulary or keep only an import stub for external terms.",
-        "heuristic",
+        category_of("GOV014"),
         RuleBackend.RDFLIB,
         RuleScope.TERM,
         "governance_metadata",
@@ -192,7 +193,7 @@ SPECS: tuple[RuleSpec, ...] = (
         "Versioned ontology without review or approval metadata",
         Severity.INFO,
         "Record review or approval with dcterms:dateAccepted, schema:reviewedBy or pav:curatedBy.",
-        "heuristic",
+        category_of("GOV017"),
         RuleBackend.RDFLIB,
         RuleScope.ONTOLOGY,
         "governance_metadata",

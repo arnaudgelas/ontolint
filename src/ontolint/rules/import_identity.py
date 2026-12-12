@@ -35,6 +35,7 @@ from typing import TYPE_CHECKING
 
 from rdflib import URIRef
 
+from ontolint.catalogue import category_of
 from ontolint.models import ImportMismatch, RuleBackend, RuleScope, RuleSpec, Severity
 
 if TYPE_CHECKING:
@@ -51,7 +52,7 @@ SPECS: tuple[RuleSpec, ...] = (
         Severity.WARNING,
         "Correct the catalog entry (or the owl:imports IRI) so the file declares the imported IRI, or give the "
         "file that ontology or version IRI.",
-        "deterministic",
+        category_of("ONT009"),
         RuleBackend.RDFLIB,
         RuleScope.ONTOLOGY,
         "import_identity",

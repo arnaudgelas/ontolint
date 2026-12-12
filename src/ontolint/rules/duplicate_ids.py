@@ -66,6 +66,7 @@ from typing import TYPE_CHECKING
 
 from rdflib import URIRef
 
+from ontolint.catalogue import category_of
 from ontolint.models import RuleBackend, RuleScope, RuleSpec, Severity, SharedIdentity
 
 if TYPE_CHECKING:
@@ -79,7 +80,7 @@ SPECS: tuple[RuleSpec, ...] = (
         Severity.WARNING,
         "Keep one document per release: remove the stale copy, give every release its own version IRI, and "
         "give a fork its own ontology IRI.",
-        "deterministic",
+        category_of("ONT007"),
         RuleBackend.RDFLIB,
         RuleScope.SET,
         "duplicate_ids",
@@ -90,7 +91,7 @@ SPECS: tuple[RuleSpec, ...] = (
         "Identical copies of one ontology in several documents",
         Severity.INFO,
         "Keep one copy, or generate the others from it (robot mirror, a release step) so they cannot drift apart.",
-        "deterministic",
+        category_of("ONT008"),
         RuleBackend.RDFLIB,
         RuleScope.SET,
         "duplicate_ids",
