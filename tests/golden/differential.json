@@ -121,28 +121,28 @@
    "legacy_json_view": "sha256:7c2413e8e904a665b27b9fd935db23f70a6cf5a88a43ebf9c8527a50f949b588 (45343 chars)",
    "to_file": {
     "exit": 1,
-    "file": "sha256:18de9c66eae265d2d8439939d45cc85be0532729d29a1a8453b022e0e90559d9 (192281 chars)",
+    "file": "sha256:e248512dff02e7852f0c10a6b1b9a3a41942d8c7573f07625102f0d8fc324de8 (192281 chars)",
     "stderr": "",
     "stdout": ""
    },
    "to_stdout": {
     "exit": 1,
     "stderr": "",
-    "stdout": "sha256:18de9c66eae265d2d8439939d45cc85be0532729d29a1a8453b022e0e90559d9 (192281 chars)"
+    "stdout": "sha256:e248512dff02e7852f0c10a6b1b9a3a41942d8c7573f07625102f0d8fc324de8 (192281 chars)"
    }
   },
   "ignore_family_json": {
    "legacy_json_view": "sha256:ef99008c71a460934f178cb7c5751b0ff44ae3318b33c8dc843a605b08bf0dc8 (41455 chars)",
    "to_file": {
     "exit": 1,
-    "file": "sha256:f77babfec39ba7f0c612dce6a6f662f2b144a1387aece96d63ee28b14baa9336 (188349 chars)",
+    "file": "sha256:d5d62b8269ac4ae1b0a3bc070ef2d15d680e1d38412599c270e5f3f0620bde56 (188349 chars)",
     "stderr": "",
     "stdout": ""
    },
    "to_stdout": {
     "exit": 1,
     "stderr": "",
-    "stdout": "sha256:f77babfec39ba7f0c612dce6a6f662f2b144a1387aece96d63ee28b14baa9336 (188349 chars)"
+    "stdout": "sha256:d5d62b8269ac4ae1b0a3bc070ef2d15d680e1d38412599c270e5f3f0620bde56 (188349 chars)"
    }
   },
   "ignore_text_reports_skips": {
@@ -162,18 +162,18 @@
    "legacy_json_view": "{\n  \"summary\": {},\n  \"findings\": []\n}\n",
    "to_file": {
     "exit": 0,
-    "file": "sha256:29323169cd65bf546663d143f797ed4670527737c01d8e2d1d141553cce74c78 (142207 chars)",
+    "file": "sha256:ba5ce817008c879fab49166023a527c2e69e06c0af2e523c50bb9b6bea5f8686 (142207 chars)",
     "stderr": "",
     "stdout": ""
    },
    "to_stdout": {
     "exit": 0,
     "stderr": "",
-    "stdout": "sha256:29323169cd65bf546663d143f797ed4670527737c01d8e2d1d141553cce74c78 (142207 chars)"
+    "stdout": "sha256:ba5ce817008c879fab49166023a527c2e69e06c0af2e523c50bb9b6bea5f8686 (142207 chars)"
    },
    "with_baseline": {
     "exit": 0,
-    "stdout": "sha256:fd9000b256af44515b9069ac3c60142aca512ced460570df9379eff746c28774 (284464 chars)"
+    "stdout": "sha256:de7f6cf7eee2669f79e5ba79bce33ef26a0cd8466969d70a4b186e34159263ea (284464 chars)"
    },
    "write_baseline": {
     "count": 0,
@@ -184,32 +184,32 @@
    "legacy_json_view": "{\n  \"summary\": {\n    \"info\": 4,\n    \"error\": 1\n  },\n  \"findings\": [\n    {\n      \"rule\": \"SHQ001\",\n      \"severity\": \"info\",\n      \"focus\": \"https://example.test/clean#PS\",\n      \"message\": \"Property shape lacks sh:name.\",\n      \"suggestion\": \"Add sh:name to property shapes to support generated forms and documentation.\",\n      \"confidence\": \"heuristic\"\n    },\n    {\n      \"rule\": \"SHQ002\",\n      \"severity\": \"info\",\n      \"focus\": \"https://example.test/clean#PS\",\n      \"message\": \"Property shape lacks sh:description.\",\n      \"suggestion\": \"Add sh:description to non-trivial property shapes.\",\n      \"confidence\": \"heuristic\"\n    },\n    {\n      \"rule\": \"SHQ003\",\n      \"severity\": \"info\",\n      \"focus\": \"https://example.test/clean#PS\",\n      \"message\": \"Constraint-bearing shape lacks sh:message.\",\n      \"suggestion\": \"Add sh:message to constraint-bearing shapes for better diagnostics.\",\n      \"confidence\": \"heuristic\"\n    },\n    {\n      \"rule\": \"SHQ004\",\n      \"severity\": \"info\",\n      \"focus\": \"https://example.test/clean#S\",\n      \"message\": \"Node shape lacks rdfs:label or rdfs:comment.\",\n      \"suggestion\": \"Add label and comment to published node shapes.\",\n      \"confidence\": \"heuristic\"\n    },\n    {\n      \"rule\": \"SHACL001\",\n      \"severity\": \"error\",\n      \"focus\": \"https://example.test/clean#t\",\n      \"message\": \"Value is not Literal with datatype xsd:integer [shape: https://example.test/clean#PS]\",\n      \"suggestion\": \"Fix the supplied SHACL shapes or data, and inspect the SHACL report.\",\n      \"confidence\": \"certain\"\n    }\n  ]\n}\n",
    "to_file": {
     "exit": 1,
-    "file": "sha256:06d90fc9e1f090fb24bc212f92bc48721b2dfda201e8a1343eb58f3ee5c9a0e6 (143488 chars)",
+    "file": "sha256:b7d40371bad53658fa2d806630e9da35e30f5210344004926263945a3be22dc3 (143488 chars)",
     "stderr": "",
     "stdout": ""
    },
    "to_stdout": {
     "exit": 1,
     "stderr": "",
-    "stdout": "sha256:06d90fc9e1f090fb24bc212f92bc48721b2dfda201e8a1343eb58f3ee5c9a0e6 (143488 chars)"
+    "stdout": "sha256:b7d40371bad53658fa2d806630e9da35e30f5210344004926263945a3be22dc3 (143488 chars)"
    }
   },
   "json_config": {
    "legacy_json_view": "sha256:f3b7cd408e3c0b979bd59cf4eef169b12490b116d36902f134669dc9e6a934e0 (62704 chars)",
    "to_file": {
     "exit": 1,
-    "file": "sha256:c85f89e281189a6f66063e2d2c356dbf296b5f587f76e485321b39f290abb1ce (212059 chars)",
+    "file": "sha256:529de1e0478396c0c170bbb6d848d17ecac3878ab60588df9ed8e103c71b0ca5 (212059 chars)",
     "stderr": "",
     "stdout": ""
    },
    "to_stdout": {
     "exit": 1,
     "stderr": "",
-    "stdout": "sha256:c85f89e281189a6f66063e2d2c356dbf296b5f587f76e485321b39f290abb1ce (212059 chars)"
+    "stdout": "sha256:529de1e0478396c0c170bbb6d848d17ecac3878ab60588df9ed8e103c71b0ca5 (212059 chars)"
    },
    "with_baseline": {
     "exit": 0,
-    "stdout": "sha256:d4e10c99e10381a907bfe693a8c85e24856c261ee2130dcc2063dbade2d41a3d (354359 chars)"
+    "stdout": "sha256:8793275cd934ecd5c6ef970936c966d3c0f411ab2d8a0c90098a9d587a8db674 (354359 chars)"
    },
    "write_baseline": {
     "count": 208,
@@ -220,18 +220,18 @@
    "legacy_json_view": "sha256:7c2413e8e904a665b27b9fd935db23f70a6cf5a88a43ebf9c8527a50f949b588 (45343 chars)",
    "to_file": {
     "exit": 1,
-    "file": "sha256:18de9c66eae265d2d8439939d45cc85be0532729d29a1a8453b022e0e90559d9 (192281 chars)",
+    "file": "sha256:e248512dff02e7852f0c10a6b1b9a3a41942d8c7573f07625102f0d8fc324de8 (192281 chars)",
     "stderr": "",
     "stdout": ""
    },
    "to_stdout": {
     "exit": 1,
     "stderr": "",
-    "stdout": "sha256:18de9c66eae265d2d8439939d45cc85be0532729d29a1a8453b022e0e90559d9 (192281 chars)"
+    "stdout": "sha256:e248512dff02e7852f0c10a6b1b9a3a41942d8c7573f07625102f0d8fc324de8 (192281 chars)"
    },
    "with_baseline": {
     "exit": 0,
-    "stdout": "sha256:cdef93a0aa7d6e60eca9ca18e8256f0214695e6061ddfd5cfe4e2e69b8e30aa0 (334546 chars)"
+    "stdout": "sha256:25507b03936142108dc238fae984002c69a09339d39f2c06c85b778a7852d4fa (334546 chars)"
    },
    "write_baseline": {
     "count": 138,
@@ -242,60 +242,60 @@
    "legacy_json_view": "sha256:0c7cc58e62733bb6b0bf1bb35944ecfea72333a600e065e2db5f6d70fc4f0cfc (45891 chars)",
    "to_file": {
     "exit": 1,
-    "file": "sha256:d319d1aa3119df97c5285f23c7debcf5671dfe95e4a84fe2139a8413e0b30027 (192825 chars)",
+    "file": "sha256:942a0393f118a0242ad582c7adcaaea0911a7e5caaa9e4b602ca086e837adffe (192825 chars)",
     "stderr": "",
     "stdout": ""
    },
    "to_stdout": {
     "exit": 1,
     "stderr": "",
-    "stdout": "sha256:d319d1aa3119df97c5285f23c7debcf5671dfe95e4a84fe2139a8413e0b30027 (192825 chars)"
+    "stdout": "sha256:942a0393f118a0242ad582c7adcaaea0911a7e5caaa9e4b602ca086e837adffe (192825 chars)"
    }
   },
   "json_robot_ok": {
    "legacy_json_view": "sha256:7c2413e8e904a665b27b9fd935db23f70a6cf5a88a43ebf9c8527a50f949b588 (45343 chars)",
    "to_file": {
     "exit": 1,
-    "file": "sha256:0535441868187adc4da4d2b99168d8fa0ce13d4053cf42669a3f484ed0a52077 (192243 chars)",
+    "file": "sha256:73f619ebb6ec4ee32939eba94bfc97f97709e78a3ccd498a2827f9c6933046b4 (192243 chars)",
     "stderr": "",
     "stdout": ""
    },
    "to_stdout": {
     "exit": 1,
     "stderr": "",
-    "stdout": "sha256:0535441868187adc4da4d2b99168d8fa0ce13d4053cf42669a3f484ed0a52077 (192243 chars)"
+    "stdout": "sha256:73f619ebb6ec4ee32939eba94bfc97f97709e78a3ccd498a2827f9c6933046b4 (192243 chars)"
    }
   },
   "json_robot_unsupported": {
    "legacy_json_view": "sha256:7c2413e8e904a665b27b9fd935db23f70a6cf5a88a43ebf9c8527a50f949b588 (45343 chars)",
    "to_file": {
     "exit": 2,
-    "file": "sha256:065fd03afd3bc59cea8402abd071e240a6a78713cf40f7b3341e6ba40100ebe9 (192526 chars)",
+    "file": "sha256:95d89b31dcfab90238f0870429885330454ebf70bcdd46496823227897529a81 (192526 chars)",
     "stderr": "TOOL001: rule SEM001 unsupported for kitchen_sink.ttl: the docker executable was not found on PATH\n",
     "stdout": ""
    },
    "to_stdout": {
     "exit": 2,
     "stderr": "TOOL001: rule SEM001 unsupported for kitchen_sink.ttl: the docker executable was not found on PATH\n",
-    "stdout": "sha256:065fd03afd3bc59cea8402abd071e240a6a78713cf40f7b3341e6ba40100ebe9 (192526 chars)"
+    "stdout": "sha256:95d89b31dcfab90238f0870429885330454ebf70bcdd46496823227897529a81 (192526 chars)"
    }
   },
   "json_shapes": {
    "legacy_json_view": "sha256:8184d5b17fefe01ae2edd280dff052be2e081ca857954797c955e4c4fd3e83fb (48454 chars)",
    "to_file": {
     "exit": 1,
-    "file": "sha256:1fe3a2d3bc22ee99e8fe0d9f8490ee6a45c0f00861106795f64f0289b2f1d174 (194835 chars)",
+    "file": "sha256:d5033f05643859445c2354bc32671b815291d1e3299f9a9326d03305dcdb1926 (194835 chars)",
     "stderr": "",
     "stdout": ""
    },
    "to_stdout": {
     "exit": 1,
     "stderr": "",
-    "stdout": "sha256:1fe3a2d3bc22ee99e8fe0d9f8490ee6a45c0f00861106795f64f0289b2f1d174 (194835 chars)"
+    "stdout": "sha256:d5033f05643859445c2354bc32671b815291d1e3299f9a9326d03305dcdb1926 (194835 chars)"
    },
    "with_baseline": {
     "exit": 0,
-    "stdout": "sha256:0a125e32dd02a478bf898aa79d03bdbe2582f00f49123e148fa8d45891c53cf6 (336202 chars)"
+    "stdout": "sha256:b51304c7718b79602abba72845662bdd38a9578c468245500bf84b7e0d0d0c4c (336202 chars)"
    },
    "write_baseline": {
     "count": 148,
@@ -306,14 +306,14 @@
    "legacy_json_view": "sha256:5f7030a9ede5b49f2fe669ec6cff3c07be628141b5736b46c99869976a925f82 (51789 chars)",
    "to_file": {
     "exit": 1,
-    "file": "sha256:871992f15ff72c2612bf68f2349c81812f145dc1f718f489103fc0b6c5ceec58 (199477 chars)",
+    "file": "sha256:7000ced8af78f19c60f8e6dc614bc4b2e71fb7c569436904eb95a98483620e74 (199477 chars)",
     "stderr": "",
     "stdout": ""
    },
    "to_stdout": {
     "exit": 1,
     "stderr": "",
-    "stdout": "sha256:871992f15ff72c2612bf68f2349c81812f145dc1f718f489103fc0b6c5ceec58 (199477 chars)"
+    "stdout": "sha256:7000ced8af78f19c60f8e6dc614bc4b2e71fb7c569436904eb95a98483620e74 (199477 chars)"
    }
   },
   "list_rules_json": {
@@ -385,14 +385,14 @@
    "legacy_json_view": "sha256:7c2413e8e904a665b27b9fd935db23f70a6cf5a88a43ebf9c8527a50f949b588 (45343 chars)",
    "to_file": {
     "exit": 1,
-    "file": "sha256:37514841f96d0c7b3642740510cb7fe073b3f3e2ca4deb106fe0efbdee2ec679 (217107 chars)",
+    "file": "sha256:82b769b925055755b58dba15a9e8cb2e7f56be8a5009264feea26b79da7316e1 (217107 chars)",
     "stderr": "",
     "stdout": ""
    },
    "to_stdout": {
     "exit": 1,
     "stderr": "",
-    "stdout": "sha256:37514841f96d0c7b3642740510cb7fe073b3f3e2ca4deb106fe0efbdee2ec679 (217107 chars)"
+    "stdout": "sha256:82b769b925055755b58dba15a9e8cb2e7f56be8a5009264feea26b79da7316e1 (217107 chars)"
    }
   },
   "multi_file_one_broken": {
@@ -411,27 +411,27 @@
   "multi_file_sarif": {
    "to_file": {
     "exit": 1,
-    "file": "sha256:f978e6d3f35f8d6c639d61f772569091173f532247d98830eb95ba40d90e4cbc (364052 chars)",
+    "file": "sha256:1a2a7cba93b39d40c9077aecdf6b7914563d775e5ce549c65ab56c55281b9f74 (364052 chars)",
     "stderr": "",
     "stdout": ""
    },
    "to_stdout": {
     "exit": 1,
     "stderr": "",
-    "stdout": "sha256:f978e6d3f35f8d6c639d61f772569091173f532247d98830eb95ba40d90e4cbc (364052 chars)"
+    "stdout": "sha256:1a2a7cba93b39d40c9077aecdf6b7914563d775e5ce549c65ab56c55281b9f74 (364052 chars)"
    }
   },
   "multi_file_sarif_fingerprints": {
    "to_file": {
     "exit": 1,
-    "file": "sha256:61e53443d5f65ae9af2700809d257c4a91ca683eafc2dfe8dfced3de1f2787eb (393170 chars)",
+    "file": "sha256:6ba602b399097383cc43581f39ba4f4ec1c25868684521e524426984f69e4755 (393170 chars)",
     "stderr": "",
     "stdout": ""
    },
    "to_stdout": {
     "exit": 1,
     "stderr": "",
-    "stdout": "sha256:61e53443d5f65ae9af2700809d257c4a91ca683eafc2dfe8dfced3de1f2787eb (393170 chars)"
+    "stdout": "sha256:6ba602b399097383cc43581f39ba4f4ec1c25868684521e524426984f69e4755 (393170 chars)"
    }
   },
   "multi_file_text": {
@@ -464,14 +464,14 @@
    "legacy_json_view": "sha256:24372b5492ac5ed4161b68c3cd0183a07791aec328f5b11225553e7571d90f31 (5595 chars)",
    "to_file": {
     "exit": 1,
-    "file": "sha256:0fec0e725fbb74a9a4c9479231cf41ccd6c253992118b4345edc2f0e2127357f (62344 chars)",
+    "file": "sha256:9558f835622b6c62ca4885e57797dedec5f4bd452b53bc4f0f218fa9a1fa1d30 (62344 chars)",
     "stderr": "",
     "stdout": ""
    },
    "to_stdout": {
     "exit": 1,
     "stderr": "",
-    "stdout": "sha256:0fec0e725fbb74a9a4c9479231cf41ccd6c253992118b4345edc2f0e2127357f (62344 chars)"
+    "stdout": "sha256:9558f835622b6c62ca4885e57797dedec5f4bd452b53bc4f0f218fa9a1fa1d30 (62344 chars)"
    }
   },
   "profile_strict_text": {
@@ -490,54 +490,54 @@
   "sarif_default": {
    "to_file": {
     "exit": 1,
-    "file": "sha256:55b3225b720d0f52b90a5f080cc63bb6d6a0e377f918108120a6966dbc14b247 (344887 chars)",
+    "file": "sha256:b313375a333fed236a30b59e8c64b9567fa9d442d32e84f0d7995d66b9087aa0 (344887 chars)",
     "stderr": "",
     "stdout": ""
    },
    "to_stdout": {
     "exit": 1,
     "stderr": "",
-    "stdout": "sha256:55b3225b720d0f52b90a5f080cc63bb6d6a0e377f918108120a6966dbc14b247 (344887 chars)"
+    "stdout": "sha256:b313375a333fed236a30b59e8c64b9567fa9d442d32e84f0d7995d66b9087aa0 (344887 chars)"
    }
   },
   "sarif_fingerprints": {
    "to_file": {
     "exit": 1,
-    "file": "sha256:28e1d7cd5a87c1f93c219460f31a613c0d53bec02aa9dd06cfb789c89f0e8d8a (374005 chars)",
+    "file": "sha256:d38bc9dd2a37568c306ad019cf0403bcd39ad21a2aaa2325fce7885a275fa594 (374005 chars)",
     "stderr": "",
     "stdout": ""
    },
    "to_stdout": {
     "exit": 1,
     "stderr": "",
-    "stdout": "sha256:28e1d7cd5a87c1f93c219460f31a613c0d53bec02aa9dd06cfb789c89f0e8d8a (374005 chars)"
+    "stdout": "sha256:d38bc9dd2a37568c306ad019cf0403bcd39ad21a2aaa2325fce7885a275fa594 (374005 chars)"
    }
   },
   "sarif_shapes": {
    "to_file": {
     "exit": 1,
-    "file": "sha256:3f1e556679fee4c12a300d00a7b8bfe5e563ce3ea5dd4e884a81db60359e441e (333742 chars)",
+    "file": "sha256:1cafe7b44397ee2b496a1b2ccb95abc76f13e684bb09c08f6ac4cb8338ab23f8 (333742 chars)",
     "stderr": "",
     "stdout": ""
    },
    "to_stdout": {
     "exit": 1,
     "stderr": "",
-    "stdout": "sha256:3f1e556679fee4c12a300d00a7b8bfe5e563ce3ea5dd4e884a81db60359e441e (333742 chars)"
+    "stdout": "sha256:1cafe7b44397ee2b496a1b2ccb95abc76f13e684bb09c08f6ac4cb8338ab23f8 (333742 chars)"
    }
   },
   "select_and_ignore_json": {
    "legacy_json_view": "{\n  \"summary\": {\n    \"warning\": 3,\n    \"info\": 2\n  },\n  \"findings\": [\n    {\n      \"rule\": \"ONT002\",\n      \"severity\": \"warning\",\n      \"focus\": \"(ontology)\",\n      \"message\": \"2 owl:Ontology declarations found.\",\n      \"suggestion\": \"Prefer one primary owl:Ontology declaration per standalone ontology document.\",\n      \"confidence\": \"heuristic\"\n    },\n    {\n      \"rule\": \"ONT003\",\n      \"severity\": \"warning\",\n      \"focus\": \"https://example.test/onto.owl\",\n      \"message\": \"Ontology has no license annotation.\",\n      \"suggestion\": \"Add dcterms:license (or an agreed equivalent) to the ontology.\",\n      \"confidence\": \"certain\"\n    },\n    {\n      \"rule\": \"ONT006\",\n      \"severity\": \"warning\",\n      \"focus\": \"https://example.test/onto.owl\",\n      \"message\": \"Missing ontology description.\",\n      \"suggestion\": \"Describe the ontology with dcterms:description or rdfs:comment.\",\n      \"confidence\": \"heuristic\"\n    },\n    {\n      \"rule\": \"ONT004\",\n      \"severity\": \"info\",\n      \"focus\": \"https://example.test/onto.owl\",\n      \"message\": \"No versionIRI/versionInfo.\",\n      \"suggestion\": \"Add owl:versionIRI or owl:versionInfo according to your release policy.\",\n      \"confidence\": \"heuristic\"\n    },\n    {\n      \"rule\": \"ONT005\",\n      \"severity\": \"info\",\n      \"focus\": \"https://example.test/onto.owl\",\n      \"message\": \"Missing creator and dcterms:created provenance.\",\n      \"suggestion\": \"Add creator and creation date provenance (e.g. dcterms:creator and dcterms:created).\",\n      \"confidence\": \"heuristic\"\n    }\n  ]\n}\n",
    "to_file": {
     "exit": 0,
-    "file": "sha256:12f1fb74f4b1cc5205116b89c59466b0dea2e1f68d470e751e9fe622168b0b2c (35603 chars)",
+    "file": "sha256:6d5e6c7d6845477b9c6144333c12d0c506704ee38f657e0cc06fe56d0f3573d5 (35603 chars)",
     "stderr": "",
     "stdout": ""
    },
    "to_stdout": {
     "exit": 0,
     "stderr": "",
-    "stdout": "sha256:12f1fb74f4b1cc5205116b89c59466b0dea2e1f68d470e751e9fe622168b0b2c (35603 chars)"
+    "stdout": "sha256:6d5e6c7d6845477b9c6144333c12d0c506704ee38f657e0cc06fe56d0f3573d5 (35603 chars)"
    }
   },
   "select_empty_entry": {
@@ -557,14 +557,14 @@
    "legacy_json_view": "{\n  \"summary\": {\n    \"warning\": 7,\n    \"info\": 2\n  },\n  \"findings\": [\n    {\n      \"rule\": \"IRI002\",\n      \"severity\": \"warning\",\n      \"focus\": \"https://example.test/onto.owl\",\n      \"message\": \"Ontology IRI contains a serialization file extension.\",\n      \"suggestion\": \"Consider an extension-independent ontology identifier (policy-dependent).\",\n      \"confidence\": \"heuristic\"\n    },\n    {\n      \"rule\": \"IRI002\",\n      \"severity\": \"warning\",\n      \"focus\": \"https://example.test/second.ttl\",\n      \"message\": \"Ontology IRI contains a serialization file extension.\",\n      \"suggestion\": \"Consider an extension-independent ontology identifier (policy-dependent).\",\n      \"confidence\": \"heuristic\"\n    },\n    {\n      \"rule\": \"LEX001\",\n      \"severity\": \"warning\",\n      \"focus\": \"https://example.test/onto#c3\",\n      \"message\": \"Term has no label.\",\n      \"suggestion\": \"Add rdfs:label or an accepted alternative to the declared local term.\",\n      \"confidence\": \"certain\"\n    },\n    {\n      \"rule\": \"LEX001\",\n      \"severity\": \"warning\",\n      \"focus\": \"https://example.test/onto#camelCase\",\n      \"message\": \"Term has no label.\",\n      \"suggestion\": \"Add rdfs:label or an accepted alternative to the declared local term.\",\n      \"confidence\": \"certain\"\n    },\n    {\n      \"rule\": \"ONT002\",\n      \"severity\": \"warning\",\n      \"focus\": \"(ontology)\",\n      \"message\": \"2 owl:Ontology declarations found.\",\n      \"suggestion\": \"Prefer one primary owl:Ontology declaration per standalone ontology document.\",\n      \"confidence\": \"heuristic\"\n    },\n    {\n      \"rule\": \"ONT003\",\n      \"severity\": \"warning\",\n      \"focus\": \"https://example.test/onto.owl\",\n      \"message\": \"Ontology has no license annotation.\",\n      \"suggestion\": \"Add dcterms:license (or an agreed equivalent) to the ontology.\",\n      \"confidence\": \"certain\"\n    },\n    {\n      \"rule\": \"ONT006\",\n      \"severity\": \"warning\",\n      \"focus\": \"https://example.test/onto.owl\",\n      \"message\": \"Missing ontology description.\",\n      \"suggestion\": \"Describe the ontology with dcterms:description or rdfs:comment.\",\n      \"confidence\": \"heuristic\"\n    },\n    {\n      \"rule\": \"ONT004\",\n      \"severity\": \"info\",\n      \"focus\": \"https://example.test/onto.owl\",\n      \"message\": \"No versionIRI/versionInfo.\",\n      \"suggestion\": \"Add owl:versionIRI or owl:versionInfo according to your release policy.\",\n      \"confidence\": \"heuristic\"\n    },\n    {\n      \"rule\": \"ONT005\",\n      \"severity\": \"info\",\n      \"focus\": \"https://example.test/onto.owl\",\n      \"message\": \"Missing creator and dcterms:created provenance.\",\n      \"suggestion\": \"Add creator and creation date provenance (e.g. dcterms:creator and dcterms:created).\",\n      \"confidence\": \"heuristic\"\n    }\n  ]\n}\n",
    "to_file": {
     "exit": 0,
-    "file": "sha256:70a27331971033c1aba43ead1983ea1be813cd85c2a30c08c026433fae7b5852 (46031 chars)",
+    "file": "sha256:a2694a172b5351996485d3e83dad11798d5656cf4ca7a6a4fa50037bb674472b (46031 chars)",
     "stderr": "",
     "stdout": ""
    },
    "to_stdout": {
     "exit": 0,
     "stderr": "",
-    "stdout": "sha256:70a27331971033c1aba43ead1983ea1be813cd85c2a30c08c026433fae7b5852 (46031 chars)"
+    "stdout": "sha256:a2694a172b5351996485d3e83dad11798d5656cf4ca7a6a4fa50037bb674472b (46031 chars)"
    }
   },
   "select_unknown": {
