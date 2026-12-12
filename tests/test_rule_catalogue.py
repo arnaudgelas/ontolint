@@ -15,7 +15,7 @@ ROBOT_REPORT = (
     "Use of undeclared class: <http://e/C> [SubClassOf(<http://e/A> <http://e/C>)]"
 )
 
-CATALOGUE = Path(__file__).parents[1] / "data" / "rule_catalogue.csv"
+CATALOGUE = Path(__file__).parents[1] / "src" / "ontolint" / "data" / "rule_catalogue.csv"
 CATALOGUE_RULE_COUNT = 313
 
 

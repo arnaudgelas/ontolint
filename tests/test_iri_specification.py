@@ -24,7 +24,7 @@ from ontolint import Linter
 
 NS = "https://example.test/onto#"
 OBO = "http://purl.obolibrary.org/obo/"
-CATALOGUE = Path(__file__).resolve().parent.parent / "data" / "rule_catalogue.csv"
+CATALOGUE = Path(__file__).resolve().parent.parent / "src" / "ontolint" / "data" / "rule_catalogue.csv"
 
 
 def _built(iris: tuple[str, ...] = (), onts: tuple[str, ...] = (), kind: URIRef = OWL.Class) -> Graph:

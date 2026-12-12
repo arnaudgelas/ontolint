@@ -2,8 +2,8 @@
 
 `OOPS_crosswalk.csv` and `OntoSniff_crosswalk.csv` map the entries of two published catalogues of
 ontology pitfalls to ontolint rule IDs. They are traceability aids, not claims of identical
-behaviour. `rule_catalogue.csv` is ontolint's own catalogue (a copy ships in
-`src/ontolint/data/`).
+behaviour. ontolint's own catalogue, `rule_catalogue.csv`, lives in
+`src/ontolint/data/`.
 
 ## Sources and attribution
 

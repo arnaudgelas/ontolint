@@ -2,7 +2,7 @@
 
 The original roadmap listed 18 `OPS` entries in the rule catalogue. They describe how the tool
 runs and reports, not defects in an ontology, so they are not lint rules and no longer appear in
-`data/rule_catalogue.csv`. This page tracks them as features instead.
+`src/ontolint/data/rule_catalogue.csv`. This page tracks them as features instead.
 
 Status values: **exists** (implemented and tested), **partial** (some of it exists), **TODO**.
 
