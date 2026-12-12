@@ -3,9 +3,10 @@
 GitHub Issues are the authoritative backlog. Use milestone and label views for current priority,
 ownership, dependencies and acceptance criteria.
 
-- [v0.19.0 work](https://github.com/arnaudgelas/ontolint/issues?q=is%3Aissue+is%3Aopen+milestone%3Av0.19.0)
 - [v0.20.0 work](https://github.com/arnaudgelas/ontolint/issues?q=is%3Aissue+is%3Aopen+milestone%3Av0.20.0)
 - [v0.21.0 work](https://github.com/arnaudgelas/ontolint/issues?q=is%3Aissue+is%3Aopen+milestone%3Av0.21.0)
+- [v0.22.0 work](https://github.com/arnaudgelas/ontolint/issues?q=is%3Aissue+is%3Aopen+milestone%3Av0.22.0)
+- [v0.23.0 work](https://github.com/arnaudgelas/ontolint/issues?q=is%3Aissue+is%3Aopen+milestone%3Av0.23.0)
 - [Unscheduled open issues](https://github.com/arnaudgelas/ontolint/issues?q=is%3Aissue+is%3Aopen+no%3Amilestone)
 
 The project preserves these product constraints while issues are selected and implemented.

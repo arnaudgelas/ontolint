@@ -111,8 +111,8 @@ def test_every_severity_and_status_of_the_catalogue_and_the_rules_is_in_the_sche
     assert {spec.severity.value for spec in RULE_SPECS} <= set(SCHEMA["$defs"]["severity"]["enum"])
 
 
-def test_the_readme_refers_to_the_schema() -> None:
-    assert SCHEMA_NAME in (ROOT / "README.md").read_text(encoding="utf-8")
+def test_the_reports_guide_refers_to_the_schema() -> None:
+    assert SCHEMA_NAME in (ROOT / "docs" / "reports.md").read_text(encoding="utf-8")
 
 
 # --- every shape validates ----------------------------------------------------------------------------------------
