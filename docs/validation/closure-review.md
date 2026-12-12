@@ -1,18 +1,18 @@
 # Closure review: what ontolint reports on CCO, EMMO and automatce
 
 Issue #328, part of the epic #39. The recorded closure runs of the pinned corpus
-([`rule-counts.json`](rule-counts.json), [`corpus.md`](corpus.md)) report 1,745 findings on four runs. This page says, for every
+([`rule-counts.json`](rule-counts.json), [`corpus.md`](corpus.md)) report 1,732 findings on four runs. This page says, for every
 rule that reports on each of them, whether the finding is right, and what was done where it is not. It is the review this
 repository can do and check itself; asking the maintainers of the three ontologies is a separate, optional step (#330).
 
 | Run | Source | Closure | Findings |
 | --- | --- | --- | --- |
-| `cco-umbrella/umbrella` | Common Core Ontologies `662f3a6f`, `AllCoreOntology.ttl` | 12 files, 14,014 triples | 340 |
-| `cco-umbrella/modules` | the same, the eleven modules linted as eleven inputs | each input is its own closure | 702 |
-| `emmo/closure` | EMMO 1.0.4 `ad9b707c`, `emmo.ttl` | 43 files, 19,303 triples | 594 |
+| `cco-umbrella/umbrella` | Common Core Ontologies `662f3a6f`, `AllCoreOntology.ttl` | 12 files, 14,014 triples | 339 |
+| `cco-umbrella/modules` | the same, the eleven modules linted as eleven inputs | each input is its own closure | 691 |
+| `emmo/closure` | EMMO 1.0.4 `ad9b707c`, `emmo.ttl` | 43 files, 19,303 triples | 593 |
 | `automatce-edit/closure` | automatce `7b9e9880`, the ODK edit file read through ROBOT | 12 files, 11,290 triples | 109 |
 
-ontolint 0.18.0 plus the change of this review (below). Reproduce a run with `scripts/corpus.py fetch DIR` and
+ontolint 0.19.0 plus the change of this review (below) and the decision D2 (#340). Reproduce a run with `scripts/corpus.py fetch DIR` and
 `scripts/corpus_counts.py check DIR`; the findings of one run are `ontolint` with the arguments of its manifest entry and
 `--format json --fail-on never`.
 
@@ -53,7 +53,7 @@ properties (in a namespace its IRI derives), or none at all behaves as before. T
 (two tests failed first; four tests guard what must not change). Of the 25 recorded runs only `emmo/closure` changes:
 **7 findings become 594**, all of them about its own terms. The CCO and automatce runs, and every single-file run, are unchanged.
 
-## `cco-umbrella/umbrella`: 340 findings
+## `cco-umbrella/umbrella`: 339 findings
 
 | Rule | Findings | Class | Checked |
 | --- | ---: | --- | --- |
@@ -66,9 +66,8 @@ properties (in a namespace its IRI derives), or none at all behaves as before. T
 | `GOV004` | 1 | true positive, informative | the header names no contact, publisher or maintainer |
 | `GOV017` | 1 | true positive, informative | a versioned header without review or approval metadata |
 | `ONT005` | 1 | true positive, informative | the header has no creator and no `dcterms:created` |
-| `IRI004` | 1 | unclear (D2) | no term IRI starts with the ontology IRI `…/AllCoreOntology`; the terms are `…/ont00000323` |
 
-## `cco-umbrella/modules`: 702 findings
+## `cco-umbrella/modules`: 691 findings
 
 The eleven modules are eleven inputs, each linted with its own closure (its imports are the other modules it needs). A finding
 about a term of a module is therefore reported **once for each input whose closure contains it**: the term-level findings here are
@@ -86,11 +85,10 @@ works and is not a defect. What is specific to this run is the header of each mo
 | `GOV004` | 11 | true positive, informative | each of the eleven headers names no contact, publisher or maintainer |
 | `GOV017` | 11 | true positive, informative | each of the eleven headers is versioned and records no review or approval |
 | `ONT005` | 11 | true positive, informative | each of the eleven headers has no creator and no `dcterms:created` |
-| `IRI004` | 11 | unclear (D2) | as in the umbrella run, once for each module header |
 | `GOV011` | 3 | true positive, informative | `ExtendedRelationOntology`, `GeospatialOntology` and `TimeOntology` carry `owl:versionInfo` and no change history |
 | `METRIC010` | 3 | true positive, informative | read, not recomputed: 51 of 51, 98 of 124 and 118 of 128 structural references point to another namespace (threshold 0.5) |
 
-## `emmo/closure`: 594 findings (after the fix above)
+## `emmo/closure`: 593 findings (after the fix above and the decision D2)
 
 | Rule | Findings | Class | Checked |
 | --- | ---: | --- | --- |
@@ -113,7 +111,6 @@ works and is not a defect. What is specific to this run is the header of each mo
 | `CLS005` | 1 | true positive, informative | asserted subtree depth 23 (threshold 10) |
 | `LEX007` | 1 | true positive, informative | 2,021 underscore identifiers, 11 camel case, 12 other |
 | `GOV017` | 1 | true positive, informative | the header is versioned and records no review or approval |
-| `IRI004` | 1 | unclear (D2) | the ontology IRI is `https://w3id.org/emmo/emmo`; the terms are in `https://w3id.org/emmo#` |
 
 ## `automatce-edit/closure`: 109 findings
 
@@ -140,16 +137,22 @@ for these three ontologies. Each is for the maintainer of ontolint to decide, so
   ("a domain implied through `owl:inverseOf` or a superproperty is not considered", and the whole OWL family reads the asserted
   graph only, `docs/rules/owl.md`). In EMMO, which has deep
   property hierarchies, 118 of 119 OWL005 findings and 93 of 106 OWL006 findings are properties that do have an entailed domain or
-  range: 225 of its 594 findings. RDFS entailment gives the sub-property the domain; the labels, definitions and notes
+  range: 225 of its 593 findings. RDFS entailment gives the sub-property the domain; the labels, definitions and notes
   already follow `rdfs:subPropertyOf` (PREDICATE-CLOSURE). A change would only remove findings.
-* **D2. Is "no term IRI starts with the ontology IRI" (IRI004) right for ontologies whose terms sit beside their ontology IRI?**
-  The rule exempts `http://purl.obolibrary.org/obo/` and says that terms are minted under the ontology IRI. It reports 12 of the 12
-  CCO headers (terms `https://www.commoncoreontologies.org/ont…`, ontology IRI `…/AgentOntology`, the OBO convention outside the
-  OBO namespace) and EMMO (terms in `https://w3id.org/emmo#`, ontology IRI `https://w3id.org/emmo/emmo`; the specification names the
-  `o.owl` with terms in `o#` case as a gap). Nothing else reports on the recorded closures' headers so consistently.
 * **D3. Should LEX015 compare a `skos:hiddenLabel` with the preferred label after case folding?** A hidden label exists to hold
   variants for search, and a case variant is one; SKOS S13 only forbids the same literal. The message calls it an "alternative
   label". Three findings in EMMO, none in the other closures.
+
+## Decided
+
+* **D2. Is "no term IRI starts with the ontology IRI" (IRI004) right for ontologies whose terms sit beside their ontology IRI?
+  Decided (#340): no, exempt them.** IRI004 reported 12 of the 12 CCO headers (terms `https://www.commoncoreontologies.org/ont…`,
+  ontology IRI `…/AgentOntology`) and EMMO (terms in `https://w3id.org/emmo#`, ontology IRI `https://w3id.org/emmo/emmo`), the
+  only finding on those headers that was a fault of the rule. A term whose namespace is exactly the directory the ontology IRI
+  sits in, or that directory written with `#`, now relates the term to the ontology, and so does an ontology IRI that differs from
+  the terms' namespace only by a file extension (the namespace ownership derives). The rows of IRI004 are removed above
+  (1, 11 and 1 findings, 13 in all; 1,745 findings become 1,732). The specification is `docs/rules/iri.md`; the pinned cases are in
+  `tests/test_iri_specification.py`.
 
 ## Not done
 
