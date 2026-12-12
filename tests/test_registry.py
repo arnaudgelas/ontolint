@@ -74,9 +74,9 @@ def test_catalogue_is_complete_typed_and_has_unique_ids() -> None:
     assert all(row.backend and row.test_requirement for row in rows)
 
 
-def test_packaged_catalogue_is_identical_to_the_canonical_data_file() -> None:
+def test_the_catalogue_has_no_second_copy() -> None:
     packaged = ROOT / "src" / "ontolint" / "data" / "rule_catalogue.csv"
-    assert packaged.read_bytes() == (ROOT / "data" / "rule_catalogue.csv").read_bytes()
+    assert not (ROOT / "data" / "rule_catalogue.csv").exists()
     with packaged.open(encoding="utf-8", newline="") as file:
         assert [row["rule_id"] for row in csv.DictReader(file)] == [row.rule_id for row in load_catalogue()]
 

@@ -4,14 +4,14 @@ A new rule family touches **one new source file, one new test file and the catal
 file other than a single registration line (and the catalogue CSV rows) is edited, so several people
 or agents can add families in parallel.
 
-The catalogue (`data/rule_catalogue.csv`, mirrored byte-for-byte in `src/ontolint/data/`) is the
+The catalogue (`src/ontolint/data/rule_catalogue.csv`) is the
 authority on what is planned: a rule is `proposed` until it is implemented, and a registered rule
 must be `implemented`.  `--list-rules` shows proposed and unsupported rules separately, and a test
 guarantees that proposed rules are never reported as executed.
 
 ## Steps
 
-1. **Pick the rows.**  Find your rules in `data/rule_catalogue.csv`.  The row's `backend` and
+1. **Pick the rows.**  Find your rules in `src/ontolint/data/rule_catalogue.csv`.  The row's `backend` and
    `test_requirement` tell you what is expected.  Rules that need a backend ontolint does not have
    (SPARQL runner, OWL reasoner, ontology diff, network) stay `proposed`; do not fake them with
    RDFLib approximations.
@@ -57,9 +57,9 @@ guarantees that proposed rules are never reported as executed.
    the engine's execution order, `SEVERITY` and `FIXES`.  Rules that need an adapter or the CLI front
    end instead of a graph `run` go in `rules/external.py` with `module=""`.  A family that must never run by default
    (like `OBO` and `FAIR`) is added to `OPT_IN_FAMILIES` in `src/ontolint/profiles.py`, with a profile if useful.
-4. **Flip the catalogue rows** to `implemented` in `data/rule_catalogue.csv` and copy the file to
-   `src/ontolint/data/rule_catalogue.csv`.  Keep `title`, `family` and `category` identical to the
-   spec.  Update `CATALOGUE_ROW_COUNT` in `tests/test_registry.py` if rows were added or removed (`IMPLEMENTED_COUNT` is derived), and drop the ids from `tests/planned_rule_intents.py`.
+4. **Flip the catalogue rows** to `implemented` in `src/ontolint/data/rule_catalogue.csv`.  Keep `title` and
+   `family` identical to the spec.  The row's `category` is the rule's category and is written nowhere else: build the
+   spec with `category_of(rule_id)` (from `ontolint.catalogue`), as every rule module does, and never with a literal.  Update `CATALOGUE_ROW_COUNT` in `tests/test_registry.py` if rows were added or removed (`IMPLEMENTED_COUNT` is derived), and drop the ids from `tests/planned_rule_intents.py`.
    The `test_requirement` column is a contract: satisfy it with the tests below.
 5. **Add per-rule tests** in `tests/rule_cases/<family>.py` exporting `CASES` (see
    `tests/rule_harness.py`).  For **every** rule provide at least one positive and one negative case:
