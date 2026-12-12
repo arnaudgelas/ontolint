@@ -247,7 +247,7 @@ tool version or host). `--write-quality-snapshot` is for one ontology file (a cl
 ```
 
 - `format` is `ontolint-quality-snapshot`; `version` is `1`. **A change to what the file means or holds
-  increments the version, and a reader refuses a version it does not read.** A reader refuses every key it
+  increments the version, and a reader refuses a version it does not read.** (The release that bumps it also reads the previous version: `docs/report-compatibility.md`.) A reader refuses every key it
   does not know, so no snapshot is read loosely.
 - `measurements` is every measurement of the catalogue, in its order, each as `--measurements` publishes it
   (`id`, `definition_version`, `kind`, `population`, then the value fields of its kind, or `reason` when it

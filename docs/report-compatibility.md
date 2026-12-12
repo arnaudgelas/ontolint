@@ -13,8 +13,8 @@ version bump and a named changelog entry, and is never silent.
 | Lint report (`lint`) | `--format json` | `schema_version` | `1` | no |
 | Rule listing (`rules-list`) | `--list-rules --format json` | `schema_version` | `1` | no |
 | Rule detail (`rule-explain`) | `--explain RULE --format json` | `schema_version` | `1` | no |
-| Quality snapshot (`quality-snapshot`) | `--write-quality-snapshot` | `format` (`ontolint-quality-snapshot`) and `version` | `1` | yes, `--quality-baseline` and `--compare-quality`: **closed**, refuses a version or a key it does not know |
-| Baseline file (`baseline`) | `--write-baseline` | `version` | `2` | yes, `--baseline`: reads any version, ignores sections it does not know |
+| Quality snapshot (`quality-snapshot`) | `--write-quality-snapshot` | `format` (`ontolint-quality-snapshot`) and `version` | `1` | yes, `--quality-baseline` and `--compare-quality`: **closed**, refuses a version or a key it does not know; a version bump reads two versions, see [the two documents ontolint reads](#the-two-documents-ontolint-reads-issue-265) |
+| Baseline file (`baseline`) | `--write-baseline` | `version` | `2` | yes, `--baseline`: reads any version, ignores sections it does not know; its schema is writer-only, see [the two documents ontolint reads](#the-two-documents-ontolint-reads-issue-265) |
 | SARIF report (`sarif`) | `--format sarif` | SARIF's own `version` (`2.1.0`); ontolint's additions are in `properties` | n/a | no |
 
 The version keys differ for historical reasons and are **not renamed** (a rename is a breaking change). DQV output
@@ -100,8 +100,33 @@ The SARIF `partialFingerprints` keys are not sampled yet (both SARIF samples are
 
 The same samples also validate against the shipped JSON Schema of the lint report, `ontolint/schemas/lint-report.v1.schema.json`
 (`tests/test_report_schema.py`, issue #171); the other documents have their own (issue #172): `rule-listing.v1`, `rule-detail.v1`, `quality-snapshot.v1` (closed to unknown keys where its reader is,
-since ontolint itself reads it; the reader also checks cross-field invariants a schema cannot express) and `baseline.v2` (open: its reader ignores sections it does not know), all in `ontolint/schemas/`
+since ontolint itself reads it; the reader also checks cross-field invariants a schema cannot express) and `baseline.v2` (open: its reader ignores sections it does not know; a writer-only schema, see the next section), all in `ontolint/schemas/`
 (`tests/test_document_schemas.py`).
+
+## The two documents ontolint reads (issue #265)
+
+**Quality snapshot: one version at a time, and a bump reads two.** Today the reader reads exactly version 1 and refuses every other
+(`quality.SNAPSHOT_VERSION`); there is no second version to read, so there is nothing to build now. The rule for the release that
+bumps it: that release reads **both the new version and the one before it** (a snapshot committed as a quality baseline outlives the
+release that wrote it, and refusing it would force every user to regenerate the baseline on upgrade), ships one schema per version
+(`quality-snapshot.v1`, `quality-snapshot.v2`), names the bump and the release that drops the older version in the changelog, and drops the
+older version one minor release later, as for any deprecation. A reader never reads a version newer than its own. Rejected:
+*refuse the old version at once* (breaks committed baselines with no window), and *read every past version for ever* (the reader is
+closed on purpose, so each old shape would stay a second parser to maintain and test).
+
+**Baseline file: `baseline.v2` is a writer-only schema.** It describes what `--write-baseline` writes (`version` is the constant `2`).
+It is not a validator of every file `--baseline` reads: the reader also accepts version 1 (0.10: `fingerprints` only), a file with no
+`version`, and a later version, and ignores sections it does not know. A consumer that validates an old or hand-edited baseline with
+this schema gets a refusal for a file ontolint reads fine; to know whether ontolint reads a file, run `--baseline` on it. Rejected: a
+`baseline.v1` schema (a frozen format nothing writes any more, and a missing `version` is neither 1 nor 2 for a schema), and an
+any-version schema (it would drop the constant that pins what the writer emits and describe almost nothing). Neither changes what
+ontolint reads or writes, and neither is needed while the schema only claims the writer.
+
+**What the schemas do not check.** The snapshot schema refuses what the reader refuses as a shape (an unknown key, a version other than 1, a
+wrong type, a missing key) but not the cross-field rules and the number-width rules: a count equal to its term set, term sets sorted and within the denominator, unique
+measurement ids, ascending buckets, a namespace split that sums to its numerator, an integer written as a float (`1.0`, in a count or in `version`). `--compare-quality`
+is the full validator. `tests/test_schema_reader_parity.py` mutates a snapshot and pins which mutations the schema accepts and the
+reader refuses, so the gap is a list that changes only on purpose, and it pins that the schema never refuses what the reader reads.
 
 ## Why a run exits 2
 
