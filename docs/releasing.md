@@ -33,7 +33,7 @@ section by hand if a subject reads badly; the script will not touch earlier sect
    Copy the rows of the ledger of `docs/report-compatibility.md` ("Ledger: additions since the 0.16.0 samples") into the changelog under the name of each
    report, and increment a document's version key for any breaking change the policy lists; `tests/test_report_compatibility.py` fails for a key that
    is added without a ledger row or removed from a frozen sample.
-2. **Review the corpus diff.** The release owner fetches the pinned corpus and runs the three checks; each needs the
+2. **Review the corpus diff.** The release owner fetches the pinned corpus and runs the four checks; each needs the
    network once, for `fetch`, and none is part of the mandatory CI:
 
    ```bash
@@ -42,12 +42,14 @@ section by hand if a subject reads badly; the script will not touch earlier sect
    uv run python scripts/metric_corpus.py check DIR         # the METRIC measurements; exit 1 when one changed
    uv run python scripts/shq_scope_count.py fetch DIR_SHQ   # five production shapes graphs, by commit
    uv run python scripts/shq_scope_count.py check DIR_SHQ   # SHQ001-SHQ003 scope counts; exit 1 when they differ
+   uv run python scripts/owl_restriction_count.py fetch DIR_OWL   # three OWL 1 era test data repositories, by commit
+   uv run python scripts/owl_restriction_count.py check DIR_OWL   # OWL035 restriction counts; exit 1 and the versions when they differ
    ```
 
    The release owner reads each diff. A rule that **doubled** is flagged by `corpus_counts.py diff` and needs a cause,
    a change of status (a file that now exits 2) needs one before anything else. Every change is explained in the
    changelog under the rule that moved (a commit that changed it, or a defect it now reports), and then recorded
-   with `corpus_counts.py record DIR`, `metric_corpus.py measure DIR` and `shq_scope_count.py count DIR_SHQ`, committed
+   with `corpus_counts.py record DIR`, `metric_corpus.py measure DIR`, `shq_scope_count.py count DIR_SHQ` and `owl_restriction_count.py count DIR_OWL`, committed
    with the release. A difference nobody can explain stops the release; the checks themselves block nothing, the
    reviewer does. The weekly `corpus.yml` job (`docs/ci-schedule.md`) runs the same checks between releases, so a
    change shows up in a red weekly run before the release, not for the first time at it (the job compares with the

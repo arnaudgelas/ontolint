@@ -10,8 +10,10 @@ from __future__ import annotations
 
 import re
 from pathlib import Path
+from typing import Any
 
 import pytest
+import yaml
 
 ROOT = Path(__file__).parent.parent
 WORKFLOWS = ROOT / ".github" / "workflows"
@@ -55,30 +57,90 @@ def test_the_corpus_job_is_weekly_manual_read_only_and_fetches_before_it_checks(
     assert CORPUS.index("scripts/shq_scope_count.py fetch") < CORPUS.index("scripts/shq_scope_count.py check")
 
 
-def test_the_corpus_job_runs_the_three_checks_and_a_difference_is_a_failure() -> None:
-    for command in (
-        "scripts/corpus_counts.py check",
-        "scripts/metric_corpus.py check",
-        "scripts/shq_scope_count.py check",
-    ):
-        assert command in CORPUS, command
-    # Each check keeps its own exit status, so that a difference is red whatever follows and nothing else is hidden.
-    assert CORPUS.count('exit "$status"') == 3
-    assert CORPUS.count("|| status=$?") == 3
-    assert CORPUS.count("2>&1 || status=$?") == 3, (
-        "a refusal printed on stderr (a failed fetch, a bad directory) is kept"
+def test_the_corpus_job_runs_the_checks_and_a_difference_is_a_failure() -> None:
+    checks = [step for step in _corpus_steps() if re.search(r"scripts/\w+\.py check", str(step.get("run", "")))]
+
+    assert {step["id"] for step in checks} == {"counts", "metrics", "shq", "owl035"}
+    for step in checks:
+        script = str(step["run"])
+        # Each check keeps its own exit status, so that a difference is red whatever follows and nothing else is hidden.
+        assert script.rstrip().endswith('exit "$status"'), step["id"]
+        assert "2>&1 || status=$?" in script, f"{step['id']}: a refusal printed on stderr is kept"
+        assert step["if"] == "${{ !cancelled() }}", f"{step['id']}: runs even when the one before it failed"
+    assert not [step["name"] for step in _corpus_steps() if "continue-on-error" in step]
+
+
+def _corpus_steps() -> list[dict[str, Any]]:
+    return yaml.safe_load(CORPUS)["jobs"]["corpus"]["steps"]
+
+
+def _step_running(command: str) -> int:
+    """The index of the one step of the corpus job whose script runs ``command``."""
+    found = [i for i, step in enumerate(_corpus_steps()) if command in str(step.get("run", ""))]
+    assert len(found) == 1, f"{command!r} must run in exactly one step, found {len(found)}"
+    return found[0]
+
+
+def test_the_corpus_job_fetches_then_checks_the_owl035_restrictions_before_the_diff_is_uploaded() -> None:
+    steps = _corpus_steps()
+    fetch = _step_running("scripts/owl_restriction_count.py fetch")
+    check = _step_running("scripts/owl_restriction_count.py check")
+    upload = next(i for i, step in enumerate(steps) if str(step.get("uses", "")).startswith("actions/upload-artifact@"))
+
+    assert fetch < check < upload
+    assert steps[check]["if"] == "${{ !cancelled() }}", "it runs even when a check before it failed"
+    assert steps[check]["id"] == "owl035"
+    assert "continue-on-error" not in steps[check] and "continue-on-error" not in steps[fetch]
+
+
+def test_the_owl035_check_writes_its_diff_where_the_upload_finds_it_and_keeps_its_exit_status() -> None:
+    steps = _corpus_steps()
+    script = str(steps[_step_running("scripts/owl_restriction_count.py check")]["run"])
+    upload = next(step for step in steps if str(step.get("uses", "")).startswith("actions/upload-artifact@"))
+
+    assert "$RUNNER_TEMP/diff/owl-restrictions.txt" in script
+    assert "2>&1 || status=$?" in script, "a refusal on stderr, which names the versions, is kept"
+    assert '>> "$GITHUB_STEP_SUMMARY"' in script
+    assert script.rstrip().endswith('exit "$status"'), "a difference is red, whatever follows"
+    assert upload["with"]["path"] == "${{ runner.temp }}/diff/"
+    # Fetched into the same directory it is checked in, and not into the corpus the other checks read.
+    fetch = str(steps[_step_running("scripts/owl_restriction_count.py fetch")]["run"])
+    assert '"$RUNNER_TEMP/owl"' in fetch
+    assert '"$RUNNER_TEMP/owl"' in script
+
+
+def test_every_script_check_the_corpus_job_runs_is_in_the_release_steps_and_the_schedule_page() -> None:
+    """Read from the workflow, not from a list kept here: a check added to the job and not documented fails."""
+    row = next(line for line in SCHEDULE.splitlines() if line.startswith("| [`corpus.yml`]"))
+    section = SCHEDULE[SCHEDULE.index("### Reproduce a run") :]
+    step_two = RELEASING[RELEASING.index("2. **Review the corpus diff.**") : RELEASING.index("3. `git commit")]
+    checks = sorted(
+        {m[0] for step in _corpus_steps() for m in re.finditer(r"scripts/\w+\.py check", str(step.get("run", "")))}
     )
-    assert "continue-on-error" not in CORPUS
-    assert CORPUS.count("if: ${{ !cancelled() }}") == 3, "each check runs even when the one before it failed"
+
+    assert "scripts/owl_restriction_count.py check" in checks
+    for command in checks:
+        assert command in row, f"{command} is not in the corpus.yml row of docs/ci-schedule.md"
+        assert command in section, f"{command} is not in 'Reproduce a run' of docs/ci-schedule.md"
+        assert command in step_two, f"{command} is not in step 2 of docs/releasing.md"
+        fetch = command.replace(" check", " fetch")
+        if fetch in str(_corpus_steps()):
+            assert fetch in section and fetch in step_two, fetch
 
 
 def test_the_diff_goes_to_the_job_summary_and_is_uploaded_when_the_job_fails() -> None:
-    assert CORPUS.count('>> "$GITHUB_STEP_SUMMARY"') == 3
-    assert CORPUS.count('if [ "$status" -ne 0 ]; then cat') == 3, "an unchanged corpus writes nothing to the summary"
-    upload = CORPUS[CORPUS.index("name: Upload the diff") :]
-    assert "if: ${{ !success() }}" in upload  # failure() would skip it on a cancel or a timeout
-    assert "actions/upload-artifact@" in upload
-    assert "if-no-files-found: ignore" in upload  # a job that fails before a check has no diff to upload
+    steps = _corpus_steps()
+    checks = [step for step in steps if re.search(r"scripts/\w+\.py check", str(step.get("run", "")))]
+    for step in checks:
+        # An unchanged corpus writes nothing to the summary.
+        assert re.search(
+            r'if \[ "\$status" -ne 0 \]; then cat "[^"]+" >> "\$GITHUB_STEP_SUMMARY"; fi', str(step["run"])
+        ), step["id"]
+    upload = steps[-1]
+    assert upload["name"] == "Upload the diff"
+    assert upload["if"] == "${{ !success() }}"  # failure() would skip it on a cancel or a timeout
+    assert upload["uses"].startswith("actions/upload-artifact@")
+    assert upload["with"]["if-no-files-found"] == "ignore"  # a job that fails before a check has no diff to upload
 
 
 def test_the_release_instructions_name_each_check_and_what_to_do_with_a_difference() -> None:
