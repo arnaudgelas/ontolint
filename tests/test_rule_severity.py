@@ -14,11 +14,14 @@ wrong instead:
   grades per finding by accident, and a D2 rule that stopped doing it is noticed;
 * every rule a graph evaluates has a positive case that is run (:data:`NOT_A_GRAPH_RULE` lists the thirteen that do not,
   and must equal the set found), so that no rule escapes the third check for want of a case;
-* the rows of the decision record that no other test pins (``tests/test_severity_decisions.py`` and
-  ``tests/test_shq_severity_decisions.py`` pin the rest) are checked against the registry, and against the record.
+* the "keep error" / "keep warning" rows of the decision record, which no other test pins
+  (``tests/test_severity_decisions.py`` and ``tests/test_shq_severity_decisions.py`` pin the rest), are read from the
+  record's table, not copied, and checked against the registry;
+* a rule that reports a severity of its own for some finding is one of :data:`PER_FINDING`: a finding that no case
+  reaches cannot show it, so the calls that pass ``severity=`` are read from the source.
 
 None of these restates the registry: the first reads what the reference publishes, the second a rule of the record,
-the third what the rules emit, the fifth the record's own rows.
+the third what the rules emit, the fifth the record's own rows, the sixth the source of the rules.
 
 Collecting this module runs no rule: the emitted severities are computed once, by a fixture, and the parametrisation
 reads the rule ids of the cases (issue #350).
@@ -26,6 +29,7 @@ reads the rule ids of the cases (issue #350).
 
 from __future__ import annotations
 
+import ast
 import re
 from pathlib import Path
 
@@ -41,6 +45,12 @@ ROOT = Path(__file__).resolve().parent.parent
 PAGES = sorted((ROOT / "docs" / "rules").glob("*.md"))
 RECORD = (ROOT / "docs" / "severity-decisions.md").read_text(encoding="utf-8")
 HEADING = re.compile(r"^#### ([A-Z]+[0-9]+): ")
+KEEP = re.compile(r"\bkeeps?\s+(error|warning|info)\b")
+SEVERITY_WORD = re.compile(r"\b(?:error|warning|info)\b")
+#: Rows whose "keep" is scoped to part of a rule ("SHQ008 derived integer types keep the error"), so the row does not
+#: state the rule's severity; ``tests/test_shq_severity_decisions.py`` pins it.
+SCOPED_KEEP = {"SHQ008, SHQ018"}
+RULE_ID = re.compile(r"\b[A-Z]+[0-9]+\b")
 SEVERITY = re.compile(r"^- \*\*Severity:\*\* (error|warning|info)$")
 REGENERATE = "uv run python tests/rule_docs_generator.py"
 
@@ -48,14 +58,6 @@ REGENERATE = "uv run python tests/rule_docs_generator.py"
 PER_FINDING = {
     "SHQ011": {"error", "warning"},  # `\/` and `[]a]` are warnings, `[[a]` and every other malformed pattern an error
     "SHQ015": {"error", "warning"},  # an unknown letter is an error, flags without a pattern a warning
-}
-
-#: Rows of the record that no other test pins: the severity kept ("keep error", "keep warning").
-RECORDED = {
-    "OWL035": "error",  # keep error; 0 of 8,258 restrictions in OWL 1 era test data carry both a minimum and a maximum
-    "OWL038": "error",  # keep error
-    "METRIC001": "warning",  # keep warning: no curated file fails
-    "METRIC002": "warning",  # keep warning
 }
 
 #: Rules that no graph evaluates: the CLI front end, ROBOT and pySHACL report them, so their cases are probes (a
@@ -183,11 +185,99 @@ def test_a_rule_that_grades_each_finding_still_does(rule_id: str, emitted: dict[
     assert emitted[rule_id] == PER_FINDING[rule_id]
 
 
+def _recorded() -> tuple[dict[str, str], list[str]]:
+    """The severity each row of the decision table that keeps one states, and the rows that cannot be read.
+
+    A row whose decision says "keep" (any case, any markup) and names a severity right after it is read; one that
+    mentions a severity but not after "keep" is a problem (it is not clear what it keeps); one that keeps something
+    else (``keep heuristic``, ``keep the widened condition``) is not a severity row.  A rule that is not registered is
+    a problem too, so a renamed or removed rule cannot drop out silently.
+    """
+    section = RECORD.split("### The rows", 1)[1].split("\n## ", 1)[0]
+    kept: dict[str, str] = {}
+    problems: list[str] = []
+    for line in section.splitlines():
+        if not line.startswith("|"):
+            continue
+        rules, _, rest = line.strip().strip("|").partition("|")
+        decision = re.sub(r"\s+", " ", re.sub(r"[`*_]", "", rest.split("|")[0])).strip().lower()
+        if "keep" not in decision or rules.strip() in SCOPED_KEEP:
+            continue
+        keep = KEEP.search(decision)
+        if keep is None:
+            if SEVERITY_WORD.search(decision):
+                problems.append(f"row {rules.strip()!r}: cannot tell which severity it keeps in {decision!r}")
+            continue
+        ids = RULE_ID.findall(rules)
+        problems += [
+            f"row {rules.strip()!r}: {rule_id} is not a registered rule" for rule_id in ids if rule_id not in SPECS
+        ]
+        kept.update({rule_id: keep.group(1) for rule_id in ids if rule_id in SPECS})
+    return kept, problems
+
+
+RECORDED, UNREADABLE = _recorded()
+
+
+def test_every_row_that_keeps_a_severity_can_be_read() -> None:
+    """The parser reads at least one row, and every row that keeps a severity names a registered rule and one word."""
+    assert RECORDED, "no row of docs/severity-decisions.md keeps a severity: the parser reads nothing"
+    assert not UNREADABLE, UNREADABLE
+
+
 @pytest.mark.parametrize(("rule_id", "severity"), sorted(RECORDED.items()))
 def test_a_recorded_severity_is_the_registered_one(rule_id: str, severity: str) -> None:
-    assert re.search(rf"\b{rule_id}\b", RECORD), (
-        f"{rule_id} is not in docs/severity-decisions.md: the row has no record"
-    )
     assert SPECS[rule_id].severity.value == severity, (
         f"{rule_id}: docs/severity-decisions.md keeps {severity}, registered as {SPECS[rule_id].severity.value}"
     )
+
+
+def _rules_that_pass_a_severity() -> set[str]:
+    """The rule ids of the ``add(...)`` calls that pass ``severity=`` in the rule modules.
+
+    Fails loudly on a shape it cannot read: ``severity=`` on a call that is not ``<x>.add("LITERAL", ...)`` (a wrapper,
+    an alias, ``getattr``), an alias of ``.add`` (``report = ctx.add``), a ``getattr(..., "add")`` call, and a ``**``
+    splat into ``.add``.  It does not follow a severity that a wrapper receives positionally or builds elsewhere.
+    """
+    found: set[str] = set()
+    for module in sorted((ROOT / "src" / "ontolint" / "rules").glob("*.py")):
+        for node in ast.walk(ast.parse(module.read_text(encoding="utf-8"))):
+            where = f"{module.name}:{getattr(node, 'lineno', 0)}"
+            if isinstance(node, ast.Assign | ast.AnnAssign) and _is_add(node.value):
+                pytest.fail(f"{where} binds .add to a name: call it as ctx.add so that severity= can be read")
+            if not isinstance(node, ast.Call):
+                continue
+            if isinstance(node.func, ast.Call) and _is_getattr_add(node.func):
+                pytest.fail(f"{where} calls getattr(..., 'add'): call it as ctx.add so that severity= can be read")
+            keywords = {keyword.arg for keyword in node.keywords}
+            is_add = isinstance(node.func, ast.Attribute) and node.func.attr == "add"
+            if is_add and None in keywords:
+                pytest.fail(f"{where} splats ** into .add: pass severity= by name so that it can be read")
+            if "severity" not in keywords:
+                continue
+            code = node.args[0] if node.args else None
+            if not (is_add and isinstance(code, ast.Constant) and isinstance(code.value, str)):
+                pytest.fail(f"{where} passes severity= other than as <x>.add('RULE', ...): it cannot be checked")
+            found.add(code.value)
+    return found
+
+
+def _is_add(node: ast.AST | None) -> bool:
+    return (isinstance(node, ast.Attribute) and node.attr == "add") or (
+        isinstance(node, ast.Call) and _is_getattr_add(node)
+    )
+
+
+def _is_getattr_add(node: ast.Call) -> bool:
+    return (
+        isinstance(node.func, ast.Name)
+        and node.func.id == "getattr"
+        and len(node.args) > 1
+        and isinstance(node.args[1], ast.Constant)
+        and node.args[1].value == "add"
+    )
+
+
+def test_only_a_rule_that_grades_each_finding_passes_a_severity() -> None:
+    """A branch that reports another severity for an input that no case reaches is invisible to the emitted check."""
+    assert _rules_that_pass_a_severity() == set(PER_FINDING)
