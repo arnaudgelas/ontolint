@@ -137,12 +137,14 @@ def test_every_taken_measurement_of_a_real_run_is_published_and_the_absent_ones_
     published = values(Graph().parse(out))
     for m in taken:
         if m["kind"] == RATIO_KIND:
-            assert int(published[f"{m['id']}:1:numerator"]) == m["numerator"]
-            assert int(published[f"{m['id']}:1:denominator"]) == m["denominator"]
+            assert int(published[f"{m['id']}:{m['definition_version']}:numerator"]) == m["numerator"]
+            assert int(published[f"{m['id']}:{m['definition_version']}:denominator"]) == m["denominator"]
         elif m["kind"] == COUNT_KIND:
-            assert int(published[f"{m['id']}:1:value"]) == m["value"]
+            assert int(published[f"{m['id']}:{m['definition_version']}:value"]) == m["value"]
         else:
-            assert int(published[f"{m['id']}:1:terms"]) == sum(b[COUNT_KIND] for b in m["buckets"])
+            assert int(published[f"{m['id']}:{m['definition_version']}:terms"]) == sum(
+                b[COUNT_KIND] for b in m["buckets"]
+            )
     assert not any(a["id"] in key for a in absent for key in published)
 
 

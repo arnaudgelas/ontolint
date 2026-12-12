@@ -619,7 +619,7 @@ SPECS: tuple[MeasurementSpec, ...] = (
     ),
     MeasurementSpec(
         "unsigned_properties",
-        1,
+        2,  # version 1 read the asserted domain and range only; 2 follows rdfs:subPropertyOf (issue #339)
         RATIO,
         "owned_object_and_datatype_properties",
         _unsigned_properties,

@@ -334,12 +334,13 @@ def vector_of(name: str, file_report: Mapping[str, Any]) -> dict[str, dict[str, 
     vector: dict[str, dict[str, int]] = {}
     for measurement_id in sorted(needed):
         found = published.get(measurement_id)
-        if found is None or found.get("definition_version") != DEFINITION_VERSION:
-            raise SystemExit(f"{name}: {measurement_id} is absent or not of definition version {DEFINITION_VERSION}")
+        version = DEFINITION_VERSIONS.get(measurement_id, 1)
+        if found is None or found.get("definition_version") != version:
+            raise SystemExit(f"{name}: {measurement_id} is absent or not of definition version {version}")
         keys = ("value",) if found["kind"] == "count" else ("numerator", "denominator")
         if any(not isinstance(found.get(key), int) for key in keys):
             raise SystemExit(f"{name}: {measurement_id} has no value ({found.get('reason', 'no reason given')})")
-        vector[measurement_id] = {"definition_version": DEFINITION_VERSION, **{key: found[key] for key in keys}}
+        vector[measurement_id] = {"definition_version": version, **{key: found[key] for key in keys}}
     return vector
 
 
@@ -391,7 +392,8 @@ def parse_forced(messages: Mapping[str, str]) -> dict[str, dict[str, Any]]:
 
 
 PRINT_TOLERANCE = 0.005  # a forced mean is printed to two decimals
-DEFINITION_VERSION = 1  # the measurement definitions the readings below were written against (measurements.md)
+# The measurement definitions the readings below were written against (measurements.md): version 1 unless named.
+DEFINITION_VERSIONS = {"unsigned_properties": 2}  # 2: follows rdfs:subPropertyOf, as OWL005 and OWL006 (issue #339)
 
 
 @dataclass(frozen=True)
