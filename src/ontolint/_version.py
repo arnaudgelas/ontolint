@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from importlib import metadata
 
-FALLBACK_VERSION = "0.18.1"
+FALLBACK_VERSION = "0.19.0"
 
 
 def package_version() -> str:
