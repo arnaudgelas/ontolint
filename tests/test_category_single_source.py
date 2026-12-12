@@ -12,6 +12,7 @@ from __future__ import annotations
 import csv
 import io
 import json
+import os
 import shutil
 import subprocess
 import sys
@@ -20,6 +21,7 @@ from pathlib import Path
 import pytest
 
 import ontolint
+from ontolint import catalogue
 from ontolint.catalogue import category_of
 
 PACKAGE = Path(ontolint.__file__).resolve().parent
@@ -49,7 +51,7 @@ def test_every_rule_category_follows_the_catalogue(tmp_path: Path) -> None:
 
     result = subprocess.run(  # noqa: S603 - the interpreter running the tests, on a literal program
         [sys.executable, "-c", PROBE],
-        env={"PYTHONPATH": str(tmp_path)},
+        env={**os.environ, "PYTHONPATH": str(tmp_path)},
         capture_output=True,
         text=True,
         check=True,
@@ -66,3 +68,9 @@ def test_every_rule_category_follows_the_catalogue(tmp_path: Path) -> None:
 def test_a_rule_the_catalogue_does_not_list_has_no_category() -> None:
     with pytest.raises(KeyError, match="ZZZ999"):
         category_of("ZZZ999")
+
+
+def test_a_category_outside_the_closed_set_is_an_error(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(catalogue, "_categories", lambda: {"ZZZ001": "deterministc"})
+    with pytest.raises(ValueError, match="deterministc"):
+        category_of("ZZZ001")
