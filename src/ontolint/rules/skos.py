@@ -23,10 +23,10 @@ subclass typing, ``RuleContext.concepts``).  Specifications:
   node.  Condition: the same literal is a value of two or three of those properties of one resource.
   Literals compare as RDF 1.1 terms: lexical form and language tag (case-insensitively) must both match,
   ``"a"`` equals ``"a"^^xsd:string``, but ``"a"`` and ``"a"@en`` differ.  Case and whitespace are not
-  folded (LEX015 folds them, and reports only the pairs that involve ``rdfs:label`` or
-  ``skos:prefLabel``, so an ``altLabel`` and a ``hiddenLabel`` that differ only in case are reported by
-  no rule: an open decision).  Exclusions: same text with a different language tag; non-owned IRIs;
-  sub-properties of the label properties (not entailed).  A deprecated resource is checked.  One
+  folded (LEX015 folds them for an ``altLabel``, never for a ``hiddenLabel`` (#341), and reports only the pairs
+  that involve ``rdfs:label`` or ``skos:prefLabel``, so an ``altLabel`` and a ``hiddenLabel`` that differ
+  only in case are reported by no rule: decided in #155).  Exclusions: same text with a different language tag;
+  non-owned IRIs; sub-properties of the label properties (not entailed).  A deprecated resource is checked.  One
   finding per resource and literal.  Severity error, confidence certain, category deterministic: the
   triples violate integrity condition S13 (the three label properties are pairwise disjoint).
   Fixtures: tests/test_skos_specification.py and tests/test_spec_skos_errors.py.
