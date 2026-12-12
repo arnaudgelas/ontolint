@@ -58,7 +58,7 @@ the SHACL coverage, an empty shapes graph).
 | `class_fanout` | 1 | ratio | `owned_parent_classes` | direct subclass edges, over the classes that have one | METRIC004 | yes | 0/0 |
 | `orphan_classes` | 1 | ratio | `owned_classes` | the classes `CLS001` reports | METRIC005 | yes | 0/0 |
 | `relation_properties_per_class` | 1 | ratio | `owned_classes` | owned properties that are not annotation-only, over owned classes | METRIC006, METRIC007 | yes | 0/0 |
-| `unsigned_properties` | 1 | ratio | `owned_object_and_datatype_properties` | the properties `OWL005` and `OWL006` both report | METRIC008 | yes | 0/0 |
+| `unsigned_properties` | 2 | ratio | `owned_object_and_datatype_properties` | the properties `OWL005` and `OWL006` both report | METRIC008 | yes | 0/0 |
 | `label_language_coverage` | 1 | ratio | `labelled_owned_terms` | labelled terms with a language-tagged label | METRIC009 | yes | 0/0 |
 | `foreign_references` | 1 | ratio | `structural_references` | references to a foreign namespace, split by namespace | METRIC010 | no | 0/0 |
 | `unresolved_imports` | 1 | count | `graph` | distinct `owl:imports` IRIs not loaded | METRIC011 | no | 0 |
@@ -103,7 +103,10 @@ concepts and individuals are in no population.
 - **`unsigned_properties`.** The population is the owned IRIs typed `owl:ObjectProperty` or
   `owl:DatatypeProperty`; the numerator those with neither a domain (`rdfs:domain`,
   `schema:domainIncludes`, `dcam:domainIncludes`) nor a range (likewise) that are not deprecated.
-  A domain reached through an inverse or a superproperty is not looked for.
+  A domain or range counts when a property above it states it, through asserted `rdfs:subPropertyOf` and
+  `owl:equivalentProperty` links (OWL005 and OWL006 read the same); one reached through an inverse is not looked for.
+  Definition version 2 (issue #339): version 1 read the property's own triples only, so a quality snapshot taken
+  before is `not_comparable` for this measurement until it is taken again.
 - **`label_language_coverage`.** The population is the owned classes and properties with at least
   one `Literal` label (as for `class_label_coverage`); the numerator those with a language-tagged
   one. An `xsd:string` label is untagged; unlabelled terms are not in the population.

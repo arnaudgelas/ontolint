@@ -37,6 +37,10 @@ The catalogue version is the definition version of each measurement, which is pa
 changed definition is another metric. The rule catalogue has no version of its own; the ontolint version
 identifies it.
 
+Since 0.20.0 (issue #339) `unsigned_properties` is at definition version 2, so its metric IRIs are
+`urn:ontolint:metric:unsigned_properties:2:numerator` and `...:2:denominator`; the version 1 IRIs are no longer
+published. A consumer that stored version 1 values must not compare them with version 2 ones.
+
 ## IRIs
 
 Everything ontolint mints is in `urn:ontolint:` and is not hosted: `urn:ontolint:metric:<id>:<definition

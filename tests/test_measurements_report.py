@@ -33,8 +33,16 @@ KEYS = ("measurements", "measurement_partitions")
 USAGE_ERROR = 2
 
 
+VERSIONS = {"unsigned_properties": 2}  # the others are at 1 (issue #339 moved this one)
+
+
 def _ratio(measurement_id: str, population: str, numerator: int, denominator: int, **extra: Any) -> dict[str, Any]:
-    head = {"id": measurement_id, "definition_version": 1, "kind": "ratio", "population": population}
+    head = {
+        "id": measurement_id,
+        "definition_version": VERSIONS.get(measurement_id, 1),
+        "kind": "ratio",
+        "population": population,
+    }
     return {**head, "numerator": numerator, "denominator": denominator, **extra}
 
 

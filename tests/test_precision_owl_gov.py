@@ -22,6 +22,7 @@ def foci(turtle: str, rule: str, **options: Any) -> list[str]:
 
 EX = BASE
 PROP = "ex:p a owl:ObjectProperty ."
+FOREIGN = "https://other.example/ns#"
 
 
 @pytest.mark.parametrize("namespace", ["http://schema.org/", "https://schema.org/", "http://purl.org/dc/dcam/"])
@@ -235,3 +236,54 @@ def test_ont005_accepts_creator_like_predicates(creator: str) -> None:
     assert hits(f'{onto} ; dcterms:created "2020-01-01" ; {creator} "A" .', "ONT005") == []
     assert len(hits(f'{onto} ; {creator} "A" .', "ONT005")) == 1
     assert len(hits(f'{onto} ; dcterms:created "2020-01-01" .', "ONT005")) == 1
+
+
+SUB = "ex:q a owl:ObjectProperty . ex:p a owl:ObjectProperty ; rdfs:subPropertyOf ex:q ."
+
+
+def test_owl005_owl006_count_a_signature_inherited_through_sub_property_of() -> None:
+    """Issue #339: RDFS entails the sub-property's domain and range; a property that has one is not open."""
+    assert foci(f"{SUB} ex:q rdfs:domain ex:A ; rdfs:range ex:B .", "OWL005") == []
+    assert foci(f"{SUB} ex:q rdfs:domain ex:A ; rdfs:range ex:B .", "OWL006") == []
+    # each side is independent, and the super-property itself is still judged on what it states
+    assert foci(f"{SUB} ex:q rdfs:domain ex:A .", "OWL006") == [EX + "p", EX + "q"]
+    assert foci(f"{SUB} ex:q rdfs:range ex:B .", "OWL005") == [EX + "p", EX + "q"]
+
+
+def test_owl005_owl006_inherit_over_a_chain_equivalence_and_the_hints() -> None:
+    chain = "ex:r a owl:ObjectProperty ; rdfs:subPropertyOf ex:p . ex:q a owl:ObjectProperty ; rdfs:domain ex:A ."
+    assert foci(f"ex:p a owl:ObjectProperty ; rdfs:subPropertyOf ex:q . {chain}", "OWL005") == []
+    equivalent = (
+        "ex:q a owl:ObjectProperty ; rdfs:domain ex:A . ex:p a owl:ObjectProperty ; owl:equivalentProperty ex:q ."
+    )
+    assert foci(equivalent, "OWL005") == []
+    hinted = f"{SUB} ex:q <https://schema.org/domainIncludes> ex:A ."
+    assert foci(hinted, "OWL005") == []
+    assert foci(hinted, "OWL006") == [EX + "p", EX + "q"]
+
+
+def test_owl005_owl006_inherit_from_a_foreign_or_undeclared_super_property_that_is_in_the_graph() -> None:
+    foreign = f"ex:p a owl:ObjectProperty ; rdfs:subPropertyOf <{FOREIGN}q> . <{FOREIGN}q> rdfs:domain ex:A ."
+    assert foci(foreign, "OWL005", base=BASE) == []
+    # a super-property that states nothing, or that is not in the graph at all, gives nothing
+    assert foci("ex:p a owl:ObjectProperty ; rdfs:subPropertyOf ex:q .", "OWL005") == [EX + "p"]
+    assert foci("ex:p a owl:ObjectProperty ; rdfs:subPropertyOf owl:topObjectProperty .", "OWL005") == [EX + "p"]
+
+
+def test_owl005_owl006_a_sub_property_does_not_give_its_super_property_a_signature() -> None:
+    upward = "ex:q a owl:ObjectProperty . ex:p a owl:ObjectProperty ; rdfs:subPropertyOf ex:q ; rdfs:domain ex:A ."
+    assert foci(upward, "OWL005") == [EX + "q"]
+
+
+def test_owl005_owl006_terminate_on_a_sub_property_cycle() -> None:
+    cycle = (
+        "ex:a a owl:ObjectProperty ; rdfs:subPropertyOf ex:b . ex:b a owl:ObjectProperty ; rdfs:subPropertyOf ex:a ."
+    )
+    assert foci(cycle, "OWL005") == [EX + "a", EX + "b"]
+    assert foci(f"{cycle} ex:b rdfs:domain ex:A .", "OWL005") == []
+    assert foci("ex:a a owl:ObjectProperty ; rdfs:subPropertyOf ex:a .", "OWL005") == [EX + "a"]
+
+
+def test_a_deprecated_super_property_still_gives_its_sub_property_its_signature() -> None:
+    deprecated = f"{SUB} ex:q rdfs:domain ex:A ; owl:deprecated true ."
+    assert foci(deprecated, "OWL005") == []

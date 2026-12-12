@@ -1048,7 +1048,7 @@ ex:p50 a owl:AnnotationProperty  .
 - **Module:** [`metrics`](#module-metrics)
 - **Fix:** Declare rdfs:domain or rdfs:range on object and datatype properties where the intent is clear.
 
-**Specification.** (``metric_max_unsigned_property_ratio``, 0.5.)  Owned ``owl:ObjectProperty`` and ``owl:DatatypeProperty`` nodes; the numerator is those that both OWL005 and OWL006 report: no ``rdfs:domain`` or ``domainIncludes`` and no ``rdfs:range`` or ``rangeIncludes`` (schema.org and dcam), not deprecated.  Exclusions: annotation-only and ``rdf:Property``-only properties; a domain reached through an inverse or a superproperty is not looked for.  Gated on the number of these object and datatype properties.  Reads ``unsigned_properties``. *Info:* signatures are optional in RDFS and often left open on purpose.
+**Specification.** (``metric_max_unsigned_property_ratio``, 0.5.)  Owned ``owl:ObjectProperty`` and ``owl:DatatypeProperty`` nodes; the numerator is those that both OWL005 and OWL006 report: no ``rdfs:domain`` or ``domainIncludes`` and no ``rdfs:range`` or ``rangeIncludes`` (schema.org and dcam), not deprecated.  Exclusions: annotation-only and ``rdf:Property``-only properties; a domain reached through an inverse is not looked for, one reached through a superproperty is (as in OWL005 and OWL006, issue #339).  Gated on the number of these object and datatype properties.  Reads ``unsigned_properties``. *Info:* signatures are optional in RDFS and often left open on purpose.
 
 *Flagged:* `no signatures`
 

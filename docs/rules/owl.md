@@ -30,7 +30,7 @@ OWL modelling rules: OWL001-OWL011, OWL013-OWL015, DATA001, DATA002 (specified a
 
 OWL012 (self-equivalence) is emitted by `ontolint.rules.classes`.
 
-All rules read the asserted graph only: no import is followed and nothing is inferred (no ``rdfs:subPropertyOf``, ``rdfs:subClassOf`` or ``owl:inverseOf`` closure). "Owned" means ``ctx.local`` (`ontolint.ownership`), which is the ``--base`` or the ontology header's namespace; when that owns no declared term and no namespace holds most of them, every IRI that is not an RDF, RDFS, OWL or XSD term is owned, a foreign one included. "Declared" means typed by the named class in an asserted ``rdf:type`` triple. ``ctx.properties`` is the set of owned IRIs typed ``owl:ObjectProperty``, ``owl:DatatypeProperty``, ``owl:AnnotationProperty`` or ``rdf:Property``; ``ctx.classes`` the owned IRIs typed ``owl:Class`` or ``rdfs:Class``. The OWL 2 references are the Structural Specification (SS), its RDF mapping (MAP) and the Direct Semantics (DS); section and table numbers and quoted phrases of the cited specifications were not independently verified (issues #182 and #247). Specifications:
+All rules read the asserted graph only: no import is followed and nothing is inferred (no ``rdfs:subPropertyOf``, ``rdfs:subClassOf`` or ``owl:inverseOf`` closure), except that OWL005 and OWL006 follow ``rdfs:subPropertyOf`` and ``owl:equivalentProperty`` (see there). "Owned" means ``ctx.local`` (`ontolint.ownership`), which is the ``--base`` or the ontology header's namespace; when that owns no declared term and no namespace holds most of them, every IRI that is not an RDF, RDFS, OWL or XSD term is owned, a foreign one included. "Declared" means typed by the named class in an asserted ``rdf:type`` triple. ``ctx.properties`` is the set of owned IRIs typed ``owl:ObjectProperty``, ``owl:DatatypeProperty``, ``owl:AnnotationProperty`` or ``rdf:Property``; ``ctx.classes`` the owned IRIs typed ``owl:Class`` or ``rdfs:Class``. The OWL 2 references are the Structural Specification (SS), its RDF mapping (MAP) and the Direct Semantics (DS); section and table numbers and quoted phrases of the cited specifications were not independently verified (issues #182 and #247). Specifications:
 
 *Specified under each rule: OWL001, OWL002, OWL003, OWL004, OWL005, OWL006, OWL007, OWL008, OWL009, OWL010, OWL011, OWL012, OWL013, OWL014, OWL015, [DATA001](data.md), [DATA002](data.md).*
 
@@ -296,7 +296,7 @@ Linter options: `base='https://example.test/onto#'`.
 - **Module:** [`owl`](#module-owl)
 - **Fix:** Consider declaring domain or explaining why a global domain is inappropriate.
 
-**Specification.** Every property in ``ctx.properties`` with no ``rdfs:domain`` (``rdfs:range``) triple and no ``schema:domainIncludes`` (``schema:rangeIncludes``, ``http`` or ``https``) or ``dcam:domainIncludes`` (``dcam:rangeIncludes``) triple.  Excluded: a property with an ``owl:deprecated`` literal whose text, trimmed and lowercased, is ``true`` or ``1`` (whatever its datatype: ``"TRUE"`` and ``"1"^^xsd:boolean`` count, ``"yes"`` and ``false`` do not), and one typed ``owl:AnnotationProperty`` but neither object nor datatype property. A domain implied through ``owl:inverseOf`` or a superproperty is not considered.  Info, heuristic: a missing domain or range is legal and often deliberate.
+**Specification.** Every property in ``ctx.properties`` with no ``rdfs:domain`` (``rdfs:range``) triple and no ``schema:domainIncludes`` (``schema:rangeIncludes``, ``http`` or ``https``) or ``dcam:domainIncludes`` (``dcam:rangeIncludes``) triple, on itself or on a property above it: an asserted ``rdfs:subPropertyOf`` path (or ``owl:equivalentProperty`` link, read both ways) to a property, of any kind and owner, that states one, since RDFS entails a sub-property's ``rdfs:domain`` and ``rdfs:range`` (issue #339); a ``domainIncludes`` or ``rangeIncludes`` hint is no RDFS axiom, and is inherited the same way only because these rules already treat a hint as a domain or range.  The walk reads the graph being linted, ends on a cycle, and is the closure of ``ctx.closure`` that labels and definitions already use.  A super-property that is deprecated still passes its signature on.  Excluded: a property with an ``owl:deprecated`` literal whose text, trimmed and lowercased, is ``true`` or ``1`` (whatever its datatype: ``"TRUE"`` and ``"1"^^xsd:boolean`` count, ``"yes"`` and ``false`` do not), and one typed ``owl:AnnotationProperty`` but neither object nor datatype property. A domain implied through ``owl:inverseOf``, a superclass or an ``owl:Restriction`` is not considered, and neither is one on a super-property that the graph does not contain (a vocabulary not imported).  The message still says "asserted": it names the property's own triples, and a finding means that none above it has one either.  Info, heuristic: a missing domain or range is legal and often deliberate.
 
 *Flagged:* `no domain`
 
@@ -348,6 +348,12 @@ ex:p a rdf:Property ; <https://schema.org/domainIncludes> ex:A .
 ex:p a rdf:Property ; <http://purl.org/dc/dcam/domainIncludes> ex:A .
 ```
 
+*Clean:* `domain inherited from a super-property`
+
+```turtle
+ex:p a owl:ObjectProperty ; rdfs:domain ex:A . ex:q a owl:ObjectProperty ; rdfs:subPropertyOf ex:p .
+```
+
 *Clean:* `deprecated property`
 
 ```turtle
@@ -376,7 +382,7 @@ Linter options: `base='https://example.test/onto#'`.
 - **Module:** [`owl`](#module-owl)
 - **Fix:** Consider declaring range or explaining why a global range is inappropriate.
 
-**Specification.** Every property in ``ctx.properties`` with no ``rdfs:domain`` (``rdfs:range``) triple and no ``schema:domainIncludes`` (``schema:rangeIncludes``, ``http`` or ``https``) or ``dcam:domainIncludes`` (``dcam:rangeIncludes``) triple.  Excluded: a property with an ``owl:deprecated`` literal whose text, trimmed and lowercased, is ``true`` or ``1`` (whatever its datatype: ``"TRUE"`` and ``"1"^^xsd:boolean`` count, ``"yes"`` and ``false`` do not), and one typed ``owl:AnnotationProperty`` but neither object nor datatype property. A domain implied through ``owl:inverseOf`` or a superproperty is not considered.  Info, heuristic: a missing domain or range is legal and often deliberate.
+**Specification.** Every property in ``ctx.properties`` with no ``rdfs:domain`` (``rdfs:range``) triple and no ``schema:domainIncludes`` (``schema:rangeIncludes``, ``http`` or ``https``) or ``dcam:domainIncludes`` (``dcam:rangeIncludes``) triple, on itself or on a property above it: an asserted ``rdfs:subPropertyOf`` path (or ``owl:equivalentProperty`` link, read both ways) to a property, of any kind and owner, that states one, since RDFS entails a sub-property's ``rdfs:domain`` and ``rdfs:range`` (issue #339); a ``domainIncludes`` or ``rangeIncludes`` hint is no RDFS axiom, and is inherited the same way only because these rules already treat a hint as a domain or range.  The walk reads the graph being linted, ends on a cycle, and is the closure of ``ctx.closure`` that labels and definitions already use.  A super-property that is deprecated still passes its signature on.  Excluded: a property with an ``owl:deprecated`` literal whose text, trimmed and lowercased, is ``true`` or ``1`` (whatever its datatype: ``"TRUE"`` and ``"1"^^xsd:boolean`` count, ``"yes"`` and ``false`` do not), and one typed ``owl:AnnotationProperty`` but neither object nor datatype property. A domain implied through ``owl:inverseOf``, a superclass or an ``owl:Restriction`` is not considered, and neither is one on a super-property that the graph does not contain (a vocabulary not imported).  The message still says "asserted": it names the property's own triples, and a finding means that none above it has one either.  Info, heuristic: a missing domain or range is legal and often deliberate.
 
 *Flagged:* `no range`
 
@@ -418,6 +424,12 @@ ex:p a rdf:Property ; <http://schema.org/rangeIncludes> ex:A .
 
 ```turtle
 ex:p a rdf:Property ; <http://purl.org/dc/dcam/rangeIncludes> ex:A .
+```
+
+*Clean:* `range inherited through an equivalent property`
+
+```turtle
+ex:p a owl:ObjectProperty ; rdfs:range ex:A . ex:q owl:equivalentProperty ex:p .
 ```
 
 *Clean:* `deprecated property`

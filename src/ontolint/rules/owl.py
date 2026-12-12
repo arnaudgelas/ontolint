@@ -3,7 +3,8 @@
 OWL012 (self-equivalence) is emitted by :mod:`ontolint.rules.classes`.
 
 All rules read the asserted graph only: no import is followed and nothing is inferred (no ``rdfs:subPropertyOf``,
-``rdfs:subClassOf`` or ``owl:inverseOf`` closure). "Owned" means ``ctx.local`` (:mod:`ontolint.ownership`), which is
+``rdfs:subClassOf`` or ``owl:inverseOf`` closure), except that OWL005 and OWL006 follow ``rdfs:subPropertyOf`` and
+``owl:equivalentProperty`` (see there). "Owned" means ``ctx.local`` (:mod:`ontolint.ownership`), which is
 the ``--base`` or the ontology header's namespace; when that owns no declared term and no namespace holds most of
 them, every IRI that is not an RDF, RDFS, OWL or XSD term is owned, a foreign one included. "Declared" means typed
 by the named class in an asserted ``rdf:type`` triple. ``ctx.properties`` is the set of owned IRIs typed
@@ -33,12 +34,20 @@ specifications were not independently verified (issues #182 and #247). Specifica
   intended, so the finding asks for review.
 * **OWL005 / OWL006.** Every property in ``ctx.properties`` with no ``rdfs:domain`` (``rdfs:range``)
   triple and no ``schema:domainIncludes`` (``schema:rangeIncludes``, ``http`` or ``https``) or
-  ``dcam:domainIncludes`` (``dcam:rangeIncludes``) triple.  Excluded: a property with an
+  ``dcam:domainIncludes`` (``dcam:rangeIncludes``) triple, on itself or on a property above it: an asserted
+  ``rdfs:subPropertyOf`` path (or ``owl:equivalentProperty`` link, read both ways) to a property, of any kind and
+  owner, that states one, since RDFS entails a sub-property's ``rdfs:domain`` and ``rdfs:range`` (issue #339);
+  a ``domainIncludes`` or ``rangeIncludes`` hint is no RDFS axiom, and is inherited the same way only because these
+  rules already treat a hint as a domain or range.  The walk reads
+  the graph being linted, ends on a cycle, and is the closure of ``ctx.closure`` that labels and definitions
+  already use.  A super-property that is deprecated still passes its signature on.  Excluded: a property with an
   ``owl:deprecated`` literal whose text, trimmed and lowercased, is ``true`` or ``1`` (whatever its
   datatype: ``"TRUE"`` and ``"1"^^xsd:boolean`` count, ``"yes"`` and ``false`` do not), and one typed
   ``owl:AnnotationProperty`` but neither object nor datatype property.
-  A domain implied through ``owl:inverseOf`` or a superproperty is not considered.  Info, heuristic: a
-  missing domain or range is legal and often deliberate.
+  A domain implied through ``owl:inverseOf``, a superclass or an ``owl:Restriction`` is not considered, and
+  neither is one on a super-property that the graph does not contain (a vocabulary not imported).  The message
+  still says "asserted": it names the property's own triples, and a finding means that none above it has one
+  either.  Info, heuristic: a missing domain or range is legal and often deliberate.
 * **OWL007.** Every subject of an ``owl:inverseOf`` triple whose object is the same node, declared or
   not.  Warning, certain: ``InverseObjectProperties(p p)`` is valid and means p is symmetric (DS), so the
   triple is exact but probably a mistake or an indirect ``owl:SymmetricProperty``.
@@ -138,7 +147,7 @@ from ontolint.ownership import OwnershipMode
 from .support import is_datatype_iri, list_items, owning_term, stable_blank_id, term_text, value_text
 
 if TYPE_CHECKING:
-    from collections.abc import Callable
+    from collections.abc import Callable, Mapping
 
     from rdflib import Graph
 
@@ -451,14 +460,25 @@ def signature_exempt(g: Graph, p: Node) -> bool:
     return is_deprecated(g, p) or annotation_only(g, p)
 
 
+def _signed(
+    ctx: RuleContext, kind: str, own: Mapping[Node, object], substitutes: tuple[URIRef, ...]
+) -> frozenset[Node]:
+    """Return the properties that state a domain or a range (``kind``), or inherit one, once per run."""
+    if kind not in ctx.signed:
+        stating = {p for p in own if isinstance(p, URIRef)}
+        stating.update(s for q in substitutes for s in ctx.g.subjects(q, None) if isinstance(s, URIRef))
+        ctx.signed[kind] = frozenset(ctx.closure.below(tuple(sorted(stating, key=str))))
+    return ctx.signed[kind]
+
+
 def lacks_domain(ctx: RuleContext, p: Node) -> bool:
-    """Return whether ``p`` has neither an asserted rdfs:domain nor a schema.org/dcam domainIncludes (OWL005)."""
-    return not ctx.context.domains_by_property.get(p) and not any((p, q, None) in ctx.g for q in DOMAIN_SUBSTITUTES)
+    """Return whether ``p`` has no domain or domainIncludes hint, own or inherited through subPropertyOf (OWL005)."""
+    return p not in _signed(ctx, "domain", ctx.context.domains_by_property, DOMAIN_SUBSTITUTES)
 
 
 def lacks_range(ctx: RuleContext, p: Node) -> bool:
-    """Return whether ``p`` has neither an asserted rdfs:range nor a schema.org/dcam rangeIncludes (OWL006)."""
-    return not ctx.context.ranges_by_property.get(p) and not any((p, q, None) in ctx.g for q in RANGE_SUBSTITUTES)
+    """Return whether ``p`` has no range or rangeIncludes hint, own or inherited through subPropertyOf (OWL006)."""
+    return p not in _signed(ctx, "range", ctx.context.ranges_by_property, RANGE_SUBSTITUTES)
 
 
 def _inverse_and_characteristics(ctx: RuleContext, data_props: set[Node]) -> None:
