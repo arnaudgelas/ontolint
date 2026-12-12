@@ -106,6 +106,7 @@ from rdflib import BNode, Graph, Literal, URIRef
 from rdflib.namespace import RDF, SH, XSD
 from rdflib.term import Node
 
+from ontolint.catalogue import category_of
 from ontolint.models import Requirement, RuleBackend, RuleScope, RuleSpec, Severity
 
 from .support import list_items, shape_term, term_key, term_text, value_text
@@ -134,7 +135,7 @@ def _spec(rule_id: str, title: str, severity: Severity, suggestion: str) -> Rule
         title,
         severity,
         suggestion,
-        "heuristic",
+        category_of(rule_id),
         RuleBackend.RDFLIB,
         RuleScope.SHAPES,
         "shacl_quality",

@@ -85,6 +85,7 @@ from rdflib import BNode, Graph, Literal, URIRef
 from rdflib.namespace import OWL, RDF, RDFS, SH, XSD
 from rdflib.term import Node
 
+from ontolint.catalogue import category_of
 from ontolint.models import Requirement, RuleBackend, RuleScope, RuleSpec, Severity
 
 if TYPE_CHECKING:
@@ -139,7 +140,7 @@ SPECS: tuple[RuleSpec, ...] = (
         "Property shape without sh:name",
         Severity.INFO,
         "Add sh:name to property shapes to support generated forms and documentation.",
-        "heuristic",
+        category_of("SHQ001"),
         RuleBackend.RDFLIB,
         RuleScope.SHAPES,
         "shapes",
@@ -151,7 +152,7 @@ SPECS: tuple[RuleSpec, ...] = (
         "Property shape without sh:description",
         Severity.INFO,
         "Add sh:description to non-trivial property shapes.",
-        "heuristic",
+        category_of("SHQ002"),
         RuleBackend.RDFLIB,
         RuleScope.SHAPES,
         "shapes",
@@ -163,7 +164,7 @@ SPECS: tuple[RuleSpec, ...] = (
         "Constraint-bearing shape without sh:message",
         Severity.INFO,
         "Add sh:message to constraint-bearing shapes for better diagnostics.",
-        "heuristic",
+        category_of("SHQ003"),
         RuleBackend.RDFLIB,
         RuleScope.SHAPES,
         "shapes",
@@ -175,7 +176,7 @@ SPECS: tuple[RuleSpec, ...] = (
         "Node shape without label or comment",
         Severity.INFO,
         "Add label and comment to published node shapes.",
-        "heuristic",
+        category_of("SHQ004"),
         RuleBackend.RDFLIB,
         RuleScope.SHAPES,
         "shapes",
@@ -187,7 +188,7 @@ SPECS: tuple[RuleSpec, ...] = (
         "Multiple shape annotations in one language",
         Severity.WARNING,
         "Use one annotation per language for each SHACL name/description/message.",
-        "heuristic",
+        category_of("SHQ005"),
         RuleBackend.RDFLIB,
         RuleScope.SHAPES,
         "shapes",
@@ -199,7 +200,7 @@ SPECS: tuple[RuleSpec, ...] = (
         "Instantiated class without shape target",
         Severity.WARNING,
         "Add a shape targeting this class, or exempt it from data-quality validation.",
-        "heuristic",
+        category_of("SHQ006"),
         RuleBackend.RDFLIB,
         RuleScope.SHAPES,
         "shapes",

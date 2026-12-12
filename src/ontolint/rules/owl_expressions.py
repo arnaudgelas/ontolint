@@ -157,6 +157,7 @@ from rdflib import BNode, Graph, Literal, URIRef
 from rdflib.namespace import OWL, RDFS, XSD
 from rdflib.term import Node
 
+from ontolint.catalogue import category_of
 from ontolint.models import RuleBackend, RuleScope, RuleSpec, Severity
 
 from .support import is_datatype_iri, list_items, owning_term, term_key, term_text, value_text
@@ -172,7 +173,7 @@ def _spec(rule_id: str, title: str, severity: Severity, suggestion: str) -> Rule
         title,
         severity,
         suggestion,
-        "deterministic",
+        category_of(rule_id),
         RuleBackend.RDFLIB,
         RuleScope.AXIOM,
         "owl_expressions",

@@ -40,6 +40,7 @@ from typing import TYPE_CHECKING
 from rdflib import Literal, URIRef
 from rdflib.namespace import RDFS, SKOS
 
+from ontolint.catalogue import category_of
 from ontolint.models import RuleBackend, RuleScope, RuleSpec, Severity
 
 from .support import LABELS, local_name
@@ -102,7 +103,15 @@ HTML_TAGS = frozenset(
 def _spec(rule_id: str, title: str, severity: Severity, suggestion: str, scope: RuleScope) -> RuleSpec:
     family = rule_id[:3]
     return RuleSpec(
-        rule_id, family, title, severity, suggestion, "heuristic", RuleBackend.RDFLIB, scope, "iri_lexical_extras"
+        rule_id,
+        family,
+        title,
+        severity,
+        suggestion,
+        category_of(rule_id),
+        RuleBackend.RDFLIB,
+        scope,
+        "iri_lexical_extras",
     )
 
 

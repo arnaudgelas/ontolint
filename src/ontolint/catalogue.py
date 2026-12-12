@@ -2,9 +2,9 @@
 
 The catalogue records what is *planned* (:class:`CatalogueStatus`); runtime outcomes
 (:class:`ExecutionStatus`) are a different concept and live on :class:`RuleExecution`.
-The canonical file is ``data/rule_catalogue.csv`` in the repository; an identical copy
-ships inside the package so the loader works from an installed wheel (a test enforces
-that the two never drift).
+The one file is ``src/ontolint/data/rule_catalogue.csv``; it ships inside the package, so the
+loader works from an installed wheel.  It is also the one place a rule's category is written
+(:func:`category_of`).
 """
 
 from __future__ import annotations
@@ -68,6 +68,24 @@ def load_catalogue() -> tuple[CatalogueRow, ...]:
         )
         for row in csv.DictReader(text.splitlines())
     )
+
+
+@cache
+def _categories() -> dict[str, str]:
+    return {row.rule_id: row.category for row in load_catalogue()}
+
+
+def category_of(rule_id: str) -> str:
+    """The category the catalogue gives ``rule_id``: the one place a rule's category is written (issue #240).
+
+    A rule module builds its :class:`~ontolint.models.RuleSpec` with this value, so ``--list-rules``, ``--explain``,
+    the SARIF rule properties and the generated rule documents cannot differ from the catalogue.  A rule the
+    catalogue does not list is an error at import, not a silent default.
+    """
+    try:
+        return _categories()[rule_id]
+    except KeyError:
+        raise KeyError(f"{rule_id} has no row in rule_catalogue.csv, which gives every rule its category") from None
 
 
 def implemented_rows() -> tuple[CatalogueRow, ...]:

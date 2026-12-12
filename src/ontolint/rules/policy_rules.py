@@ -17,6 +17,7 @@ from rdflib import Literal, URIRef
 from rdflib.namespace import DC, DCTERMS, OWL, RDF, RDFS, SKOS
 from rdflib.term import Node
 
+from ontolint.catalogue import category_of
 from ontolint.models import RuleBackend, RuleScope, RuleSpec, Severity
 from ontolint.redaction import clip
 
@@ -52,8 +53,9 @@ MAPPING_PREDICATES = (
 def _spec(  # noqa: PLR0913, PLR0917 -- one positional field per RuleSpec column.
     rule_id: str, family: str, title: str, severity: Severity, suggestion: str, scope: RuleScope
 ) -> RuleSpec:
-    category = "context-dependent" if rule_id == "ALIGN016" else "deterministic"
-    return RuleSpec(rule_id, family, title, severity, suggestion, category, RuleBackend.RDFLIB, scope, "policy_rules")
+    return RuleSpec(
+        rule_id, family, title, severity, suggestion, category_of(rule_id), RuleBackend.RDFLIB, scope, "policy_rules"
+    )
 
 
 SPECS: tuple[RuleSpec, ...] = (

@@ -176,6 +176,7 @@ from rdflib import BNode, Graph, Literal, URIRef
 from rdflib.namespace import OWL, RDF, RDFS, SH, XSD
 from rdflib.term import Node
 
+from ontolint.catalogue import category_of
 from ontolint.models import Requirement, RuleBackend, RuleScope, RuleSpec, Severity
 
 from .support import list_items, shape_term, term_text, value_text
@@ -258,14 +259,14 @@ XPATH_QUANTITY = re.compile(r"\{[0-9]+(?:,[0-9]*)?\}")
 _ATOM, _START, _QUANTIFIED, _RELUCTANT = range(4)  # what the scanner read last
 
 
-def _spec(rule_id: str, title: str, severity: Severity, suggestion: str, category: str = "deterministic") -> RuleSpec:
+def _spec(rule_id: str, title: str, severity: Severity, suggestion: str) -> RuleSpec:
     return RuleSpec(
         rule_id,
         "SHQ",
         title,
         severity,
         suggestion,
-        category,
+        category_of(rule_id),
         RuleBackend.RDFLIB,
         RuleScope.SHAPES,
         "shacl_authoring",
@@ -288,7 +289,6 @@ SPECS: tuple[RuleSpec, ...] = (
         "Invalid sh:pattern regular expression",
         Severity.ERROR,
         "Fix the sh:pattern expression (and sh:flags) so it compiles.",
-        "heuristic",
     ),
     _spec(
         "SHQ013",
@@ -313,49 +313,42 @@ SPECS: tuple[RuleSpec, ...] = (
         "sh:node or sh:property refers to an undefined shape",
         Severity.WARNING,
         "Define the referenced shape in the shapes graph or correct the IRI.",
-        "heuristic",
     ),
     _spec(
         "SHQ020",
         "Deactivated shape left in the shapes graph",
         Severity.INFO,
         "Remove the shape or re-enable it; sh:deactivated true silently disables validation.",
-        "heuristic",
     ),
     _spec(
         "SHQ021",
         "Node shape that is neither targeted nor referenced",
         Severity.WARNING,
         "Add a target (for example sh:targetClass) or reference the shape from another shape.",
-        "heuristic",
     ),
     _spec(
         "SHQ024",
         "Closed shape that does not ignore rdf:type",
         Severity.INFO,
         "Add rdf:type to sh:ignoredProperties, otherwise every typed focus node violates the closed shape.",
-        "heuristic",
     ),
     _spec(
         "SHQ025",
         "sh:and, sh:or or sh:xone with fewer than two members",
         Severity.INFO,
         "Inline the single member or add the missing alternatives; an empty sh:or can never hold.",
-        "heuristic",
     ),
     _spec(
         "SHQ026",
         "Node shape with several property shapes for the same path",
         Severity.INFO,
         "Merge the property shapes that constrain the same sh:path.",
-        "heuristic",
     ),
     _spec(
         "SHQ027",
         "Shape targets a local class the ontology does not declare",
         Severity.WARNING,
         "Fix the sh:targetClass IRI or declare the class in the ontology.",
-        "heuristic",
     ),
 )
 

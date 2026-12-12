@@ -42,6 +42,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
+from ontolint.catalogue import category_of
 from ontolint.models import MeasurementKind, RuleBackend, RuleScope, RuleSpec, Severity
 from ontolint.policy import DELTA_COUNTS, Budget, DeltaBudget, Policy, PolicyBudgetError
 
@@ -61,7 +62,7 @@ SPECS: tuple[RuleSpec, ...] = (
         "Quality budget breached",
         Severity.ERROR,
         "Bring the measurement within its quality_budgets bound, or change the budget in the policy file.",
-        "deterministic",
+        category_of("METRIC014"),
         RuleBackend.RDFLIB,
         RuleScope.ONTOLOGY,
         "budgets",

@@ -22,6 +22,7 @@ from rdflib import Literal, URIRef
 from rdflib.namespace import OWL, RDF, RDFS, XSD
 from rdflib.term import Node
 
+from ontolint.catalogue import category_of
 from ontolint.models import RuleBackend, RuleScope, RuleSpec, Severity
 from ontolint.redaction import clip
 
@@ -38,7 +39,7 @@ SPECS: tuple[RuleSpec, ...] = (
         "Literal whose lexical form is not valid for its datatype",
         Severity.WARNING,
         "Correct the value or its datatype ('2004'^^xsd:gYear, not xsd:date); type plain text as xsd:string.",
-        "heuristic",
+        category_of("DATA003"),
         RuleBackend.RDFLIB,
         RuleScope.AXIOM,
         "literals",
@@ -49,7 +50,7 @@ SPECS: tuple[RuleSpec, ...] = (
         "Datatype outside the OWL 2 datatype map",
         Severity.WARNING,
         "Use a datatype of the OWL 2 datatype map (xsd:dateTime rather than xsd:date), or rdfs:Literal.",
-        "deterministic",
+        category_of("DATA004"),
         RuleBackend.RDFLIB,
         RuleScope.AXIOM,
         "literals",

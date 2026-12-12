@@ -54,6 +54,7 @@ from rdflib import Literal, URIRef
 from rdflib.namespace import OWL, RDFS
 from rdflib.term import Node
 
+from ontolint.catalogue import category_of
 from ontolint.context import CLASS_TYPES
 from ontolint.models import RuleBackend, RuleScope, RuleSpec, Severity
 
@@ -84,7 +85,7 @@ def _spec(rule_id: str, title: str, severity: Severity, suggestion: str) -> Rule
         title,
         severity,
         suggestion,
-        "heuristic",
+        category_of(rule_id),
         RuleBackend.RDFLIB,
         RuleScope.TERM,
         "class_heuristics",

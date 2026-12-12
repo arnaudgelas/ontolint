@@ -64,6 +64,7 @@ from rdflib import Literal, URIRef
 from rdflib.namespace import OWL, SKOS, XSD
 from rdflib.term import Node
 
+from ontolint.catalogue import category_of
 from ontolint.graph import strongly_connected_components
 from ontolint.models import RuleBackend, RuleScope, RuleSpec, Severity
 
@@ -80,7 +81,7 @@ SPECS: tuple[RuleSpec, ...] = (
         "Multiple preferred labels in one language",
         Severity.ERROR,
         "Keep only one skos:prefLabel per language tag for a given resource.",
-        "deterministic",
+        category_of("SKOS001"),
         RuleBackend.RDFLIB,
         RuleScope.TERM,
         "skos",
@@ -91,7 +92,7 @@ SPECS: tuple[RuleSpec, ...] = (
         "Same literal in disjoint SKOS label properties",
         Severity.ERROR,
         "Do not reuse the same literal across prefLabel, altLabel and hiddenLabel of one resource.",
-        "deterministic",
+        category_of("SKOS002"),
         RuleBackend.RDFLIB,
         RuleScope.TERM,
         "skos",
@@ -102,7 +103,7 @@ SPECS: tuple[RuleSpec, ...] = (
         "Cycle in skos:broader hierarchy",
         Severity.INFO,
         "Inspect hierarchical cycles; SKOS does not universally prohibit them.",
-        "heuristic",
+        category_of("SKOS003"),
         RuleBackend.RDFLIB,
         RuleScope.VOCABULARY,
         "skos",
@@ -113,7 +114,7 @@ SPECS: tuple[RuleSpec, ...] = (
         "Concept without preferred label",
         Severity.INFO,
         "Give a concept a preferred label in your supported language(s).",
-        "heuristic",
+        category_of("SKOS004"),
         RuleBackend.RDFLIB,
         RuleScope.TERM,
         "skos",
@@ -124,7 +125,7 @@ SPECS: tuple[RuleSpec, ...] = (
         "Concept not in a concept scheme",
         Severity.WARNING,
         "Use skos:Concept with skos:inScheme and an appropriate scheme policy.",
-        "heuristic",
+        category_of("SKOS005"),
         RuleBackend.RDFLIB,
         RuleScope.TERM,
         "skos",
@@ -135,7 +136,7 @@ SPECS: tuple[RuleSpec, ...] = (
         "Top concept with a broader concept",
         Severity.INFO,
         "Review whether a scheme top concept should also have a broader concept.",
-        "heuristic",
+        category_of("SKOS006"),
         RuleBackend.RDFLIB,
         RuleScope.TERM,
         "skos",
