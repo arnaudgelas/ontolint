@@ -265,6 +265,34 @@ def _comparable(document: dict[str, Any]) -> dict[str, Any]:
     return {k: v for k, v in document.items() if k not in VERSIONS}
 
 
+def differences(recorded: dict[str, Any], measured: dict[str, Any]) -> list[str]:
+    """What moved between two results documents, one line per repository field, file and field, in sorted order."""
+    old = {r["id"]: r for r in recorded["repositories"]}
+    new = {r["id"]: r for r in measured["repositories"]}
+    lines: list[str] = []
+    for name in sorted(old.keys() | new.keys()):
+        if name not in new or name not in old:
+            lines.append(f"{name}: {'no longer measured' if name not in new else 'not recorded'}")
+            continue
+        a, b = old[name], new[name]
+        lines += [
+            f"{name}: {key} {a.get(key)!r} -> {b.get(key)!r}"
+            for key in sorted((a.keys() | b.keys()) - {"files"})
+            if a.get(key) != b.get(key)
+        ]
+        files_a, files_b = a.get("files", {}), b.get("files", {})
+        for path in sorted(files_a.keys() | files_b.keys()):
+            if path not in files_b or path not in files_a:
+                lines.append(f"{name}/{path}: {'no longer counted' if path not in files_b else 'not recorded'}")
+                continue
+            lines += [
+                f"{name}/{path}: {key} {files_a[path].get(key)} -> {files_b[path].get(key)}"
+                for key in sorted(files_a[path].keys() | files_b[path].keys())
+                if files_a[path].get(key) != files_b[path].get(key)
+            ]
+    return lines
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Count OWL035 findings on pinned OWL 1 era RDF files.")
     parser.add_argument("command", choices=("fetch", "count", "check", "render"))
@@ -279,6 +307,8 @@ def main(argv: list[str] | None = None) -> int:
     if args.command == "fetch":
         fetch(args.directory, repositories)
         return 0
+    if not args.directory.is_dir():
+        parser.error(f"{args.directory} is not a directory: run `fetch {args.directory}` first")
     document = measure(args.directory, repositories)
     if args.command == "count":
         RESULTS.write_text(dump(document), encoding="utf-8")
@@ -288,6 +318,7 @@ def main(argv: list[str] | None = None) -> int:
     if _comparable(document) != _comparable(recorded):
         then = ", ".join(f"{name} {recorded.get(name, 'unrecorded')}" for name in VERSIONS)
         now = ", ".join(f"{name} {document[name]}" for name in VERSIONS)
+        sys.stderr.write("".join(f"{line}\n" for line in differences(_comparable(recorded), _comparable(document))))
         sys.stderr.write(
             "the counts differ from docs/validation/owl-restrictions-results.json "
             f"(recorded with {then}; now {now}): a change of rule, manifest or parser is evidence to review, "

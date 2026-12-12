@@ -294,7 +294,7 @@ def _check(monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], 
     recorded = json.loads(count.RESULTS.read_text(encoding="utf-8"))
     monkeypatch.setattr(count, "measure", lambda _directory, _repositories: {**recorded, **changed})
 
-    return count.main(["check", "unused"]), capsys.readouterr().err
+    return count.main(["check", "."]), capsys.readouterr().err
 
 
 def test_check_passes_when_the_counts_match_whatever_versions_counted_them(
@@ -315,6 +315,31 @@ def test_check_fails_on_different_counts_and_names_the_recorded_and_the_current_
     assert f"recorded with ontolint {recorded['ontolint']}, rdflib {recorded['rdflib']}" in message
     assert "rdflib 0.0.1" in message
     assert "evidence to review" in message
+    assert f"{moved[0]['id']}: parsed {recorded['repositories'][0]['parsed']} -> {moved[0]['parsed']}" in message
+
+
+def test_check_says_which_file_and_which_count_moved_in_sorted_order(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    recorded = json.loads(count.RESULTS.read_text(encoding="utf-8"))
+    repo = recorded["repositories"][0]
+    first, second = sorted(repo["files"])[:2]
+    files = {
+        **repo["files"],
+        second: {**repo["files"][second], "several": 99},
+        first: {**repo["files"][first], "OWL035": 7},
+    }
+    del files[sorted(repo["files"])[2]]
+
+    _status, message = _check(monkeypatch, capsys, repositories=[{**repo, "files": files}])
+
+    lines = message.splitlines()
+    assert f"{repo['id']}/{first}: OWL035 {repo['files'][first]['OWL035']} -> 7" in lines
+    assert f"{repo['id']}/{second}: several {repo['files'][second]['several']} -> 99" in lines
+    assert f"{repo['id']}/{sorted(repo['files'])[2]}: no longer counted" in lines
+    assert lines.index(next(x for x in lines if f"/{first}:" in x)) < lines.index(
+        next(x for x in lines if f"/{second}:" in x)
+    )
 
 
 # --- the manifest ------------------------------------------------------------------------------------------------
