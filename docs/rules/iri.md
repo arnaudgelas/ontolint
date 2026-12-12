@@ -174,7 +174,7 @@ ex:Agent a owl:Class . ex:agent a owl:ObjectProperty .
 - **Module:** [`iri_quality`](#module-iri_quality)
 - **Fix:** Mint term IRIs under the ontology IRI, or document why the namespace differs.
 
-**Specification.** Scope: the ontology, when the file has exactly one ``owl:Ontology`` IRI, that is absolute, not under ``http://purl.obolibrary.org/obo/``, and at least one term has a local name.  Fires when no term IRI starts with the ontology IRI minus its trailing ``#`` or ``/`` (a plain string prefix: ``o`` also covers ``ontology/A``). Convention: terms are minted under the ontology IRI.  Gap: a file extension, a query or a version is not removed from the ontology IRI, so ``o.owl`` with terms in ``o#`` is reported although ownership derives the namespace ``o#`` from it, and ``http`` terms under an ``https`` ontology are unrelated.  Info.
+**Specification.** Scope: the ontology, when the file has exactly one ``owl:Ontology`` IRI, that is absolute, not under ``http://purl.obolibrary.org/obo/``, and at least one term has a local name.  Fires when no term IRI starts with the ontology IRI minus its trailing ``#`` or ``/`` (a plain string prefix: ``o`` also covers ``ontology/A``), or that IRI without a file extension (``o.owl`` is read as ``o``, as ownership derives its namespace, and then only up to a ``#`` or ``/``), and when no term is in a sibling namespace of the ontology IRI either: the directory it sits in (``https://a.test/ns/``) or, when that is below the host, the same directory written with ``#`` (``https://a.test/ns#``); an ontology IRI that ends in ``/`` or ``#`` is a namespace itself and has no sibling directory (its parent is not beside it).  A term is in it only when its namespace (the text up to its last ``/`` or ``#``) is exactly that one: the Common Core Ontologies (ontology ``https://a.test/AgentOntology``, terms ``https://a.test/ont00000323``) and EMMO (ontology ``https://w3id.org/emmo/emmo``, terms in ``https://w3id.org/emmo#``) are not reported.  Convention: terms are minted under or beside the ontology IRI; one term is enough.  Gap: a query or a version is not removed from the ontology IRI, a deeper or another directory and the rest of the host are unrelated, and so are ``http`` terms under an ``https`` ontology.  The exemption hides a term namespace that is the ontology's own directory by accident (a header copied from a sibling file); the rule is info and the ontology IRI and the terms of such a file still share an authority and a path.  Info.
 
 *Flagged:* `terms elsewhere` (built programmatically; see `tests/rule_cases/`)
 
@@ -187,6 +187,12 @@ Reported: `No term IRI starts with the ontology IRI.`
 *Clean:* `relative ontology IRI is IRI001's concern` (built programmatically; see `tests/rule_cases/`)
 
 *Clean:* `OBO PURL ontology with ID-style terms` (built programmatically; see `tests/rule_cases/`)
+
+*Clean:* `terms beside the ontology IRI` (built programmatically; see `tests/rule_cases/`)
+
+*Clean:* `hash terms beside a slash ontology IRI` (built programmatically; see `tests/rule_cases/`)
+
+*Clean:* `ontology IRI with a file extension` (built programmatically; see `tests/rule_cases/`)
 
 *Clean:* `no terms` (built programmatically; see `tests/rule_cases/`)
 

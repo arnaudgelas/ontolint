@@ -17,10 +17,20 @@ per-rule fixtures in ``tests/rule_cases/iri_quality.py``.
 
 * **IRI004.** Scope: the ontology, when the file has exactly one ``owl:Ontology`` IRI, that is absolute, not under
   ``http://purl.obolibrary.org/obo/``, and at least one term has a local name.  Fires when no term IRI starts with
-  the ontology IRI minus its trailing ``#`` or ``/`` (a plain string prefix: ``o`` also covers ``ontology/A``).
-  Convention: terms are minted under the ontology IRI.  Gap: a file extension, a query or a version is not
-  removed from the ontology IRI, so ``o.owl`` with terms in ``o#`` is reported although ownership derives the namespace
-  ``o#`` from it, and ``http`` terms under an ``https`` ontology are unrelated.  Info.
+  the ontology IRI minus its trailing ``#`` or ``/`` (a plain string prefix: ``o`` also covers ``ontology/A``), or
+  that IRI without a file extension (``o.owl`` is read as ``o``, as ownership derives its namespace,
+  and then only up to a ``#`` or ``/``), and when no term
+  is in a sibling namespace of the ontology IRI either: the directory it sits in (``https://a.test/ns/``) or, when that
+  is below the host, the same directory written with ``#`` (``https://a.test/ns#``); an ontology IRI that ends
+  in ``/`` or ``#`` is a namespace itself and has no sibling directory (its parent is not beside it).  A term is in it
+  only when its
+  namespace (the text up to its last ``/`` or ``#``) is exactly that one: the Common Core Ontologies (ontology
+  ``https://a.test/AgentOntology``, terms ``https://a.test/ont00000323``) and EMMO (ontology ``https://w3id.org/emmo/emmo``,
+  terms in ``https://w3id.org/emmo#``) are not reported.  Convention: terms are minted under or beside the ontology IRI;
+  one term is enough.  Gap: a query or a version is not removed from the ontology IRI, a deeper or another directory
+  and the rest of the host are unrelated, and so are ``http`` terms under an ``https`` ontology.  The exemption hides a
+  term namespace that is the ontology's own directory by accident (a header copied from a sibling file); the rule is
+  info and the ontology IRI and the terms of such a file still share an authority and a path.  Info.
 * **IRI005.** Scope: the vocabulary.  Fires once (focus ``(vocabulary)``) when terms with a local name include both
   an IRI with a ``#`` (hash-style) and one without (slash-style, a URN included).  An IRI that ends in
   a separator is not counted.  The ``#`` terms under ``http://purl.obolibrary.org/obo/`` are exempt in a file whose
@@ -86,7 +96,7 @@ from rdflib import Graph, Literal, URIRef
 
 from ontolint.context import KINDS
 from ontolint.models import RuleBackend, RuleScope, RuleSpec, Severity
-from ontolint.ownership import OBO_NAMESPACE
+from ontolint.ownership import OBO_NAMESPACE, derive_prefixes, namespace_of_iri
 
 from .support import local_name, safe_urlsplit
 
@@ -340,11 +350,40 @@ def _unused_prefixes(ctx: RuleContext) -> None:
         )
 
 
+def _sibling_namespaces(iri: str) -> frozenset[str]:
+    """The namespaces beside an ontology IRI: its directory (``https://w3id.org/emmo/``) and, below a host, that
+    directory written with a ``#`` (``https://w3id.org/emmo#``).  Empty when the IRI has no directory below its
+    authority, and when it ends in ``/`` or ``#``: it is then a namespace itself, and its parent is not beside it."""
+    pieces = safe_urlsplit(iri)
+    directory = namespace_of_iri(iri) or ""
+    host = f"{pieces.scheme}://{pieces.netloc}/"
+    if iri.endswith(("#", "/")) or not pieces.netloc or not directory.startswith(host):
+        return frozenset()
+    return frozenset({directory} | ({directory[:-1] + "#"} if len(directory) > len(host) else set()))
+
+
+def _under(term: str, root: str, whole: bool) -> bool:
+    """Whether ``term`` starts with ``root``: as a plain prefix, or (``whole``) up to a ``#`` or ``/`` or the end."""
+    if whole:
+        return term == root or term.startswith((root + "#", root + "/"))
+    return term.startswith(root)
+
+
 def _ontology_namespace(ctx: RuleContext) -> None:
     ontologies = sorted(ctx.ontologies, key=str)
     terms = [term for term in ctx.terms if local_name(term)]
     if len(ontologies) != 1 or not terms or str(ontologies[0]).startswith(OBO_NAMESPACE):
         return
     root = str(ontologies[0]).rstrip("#/")
-    if safe_urlsplit(root).scheme and not any(str(term).startswith(root) for term in terms):
+    if not safe_urlsplit(root).scheme:
+        return
+    # the IRI (a plain prefix), and without its file extension (a whole name: ``o.owl`` does not own ``other#X``)
+    extensionless = {p.rstrip("#/") for p in derive_prefixes(ontologies)[0]} - {root}
+    siblings = _sibling_namespaces(str(ontologies[0]))
+    if not any(
+        _under(str(term), root, False)
+        or any(_under(str(term), prefix, True) for prefix in extensionless)
+        or namespace_of_iri(str(term)) in siblings
+        for term in terms
+    ):
         ctx.add("IRI004", ontologies[0], "No term IRI starts with the ontology IRI.")

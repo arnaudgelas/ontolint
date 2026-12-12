@@ -44,6 +44,18 @@ CASES = {
                     "http://purl.obolibrary.org/obo/x.owl", "http://purl.obolibrary.org/obo/X_1"
                 ),
             ),
+            built(
+                "terms beside the ontology IRI",
+                lambda: _ontology_and_terms("https://a.test/AgentOntology", "https://a.test/ont00000323"),
+            ),
+            built(
+                "hash terms beside a slash ontology IRI",
+                lambda: _ontology_and_terms("https://a.test/emmo/emmo", "https://a.test/emmo#A"),
+            ),
+            built(
+                "ontology IRI with a file extension",
+                lambda: _ontology_and_terms("https://a.test/onto.owl", "https://a.test/onto#A"),
+            ),
             built("no terms", lambda: _ontology_and_terms("https://a.test/onto")),
             built(
                 "two ontologies are ambiguous",

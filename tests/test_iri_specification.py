@@ -194,12 +194,49 @@ def test_iri004_the_ontology_iri_is_a_namespace_prefix_up_to_its_trailing_separa
     assert _foci("IRI004", ("http://a.test/o#X",), ("https://a.test/o",)) == ["https://a.test/o"]
 
 
-def test_iri004_gap_an_extension_or_query_is_not_stripped() -> None:
-    # Ownership derives the namespace "https://a.test/o#" from "o.owl" (ontolint.ownership.derive_prefixes), but
-    # IRI004 compares with the whole IRI: the term that ownership owns is reported as unrelated.  A convention,
-    # not a standard: RFC 3987 relates no IRI to another by a prefix.
-    assert _foci("IRI004", ("https://a.test/o#X",), ("https://a.test/o.owl",)) == ["https://a.test/o.owl"]
+def test_iri004_a_file_extension_on_the_ontology_iri_is_removed_as_ownership_removes_it() -> None:
+    # Ownership derives the namespace "https://a.test/o#" from "o.owl" (ontolint.ownership.derive_prefixes), so the
+    # terms it owns are under the ontology IRI for IRI004 too.
+    assert _foci("IRI004", ("https://a.test/o#X",), ("https://a.test/o.owl",)) == []
+    assert _foci("IRI004", ("https://a.test/o/X",), ("https://a.test/o.ttl",)) == []
+    assert _foci("IRI004", ("https://b.test/o#X",), ("https://a.test/o.owl",)) == ["https://a.test/o.owl"]
+
+
+def test_iri004_an_extensionless_ontology_iri_owns_whole_names_only() -> None:
+    assert _foci("IRI004", ("https://a.test/other#X",), ("https://a.test/o.owl",)) == ["https://a.test/o.owl"]
+    assert _foci("IRI004", ("https://a.test/o",), ("https://a.test/o.owl",)) == []
+
+
+def test_iri004_an_ontology_iri_that_is_a_namespace_has_no_sibling_directory() -> None:
+    # Under the namespace itself: related.  In its parent: not.
+    assert _foci("IRI004", ("https://a.test/ns/A",), ("https://a.test/ns/",)) == []
+    assert _foci("IRI004", ("https://a.test/A",), ("https://a.test/ns/",)) == ["https://a.test/ns/"]
+    assert _foci("IRI004", ("https://a.test/ns/A",), ("https://a.test/ns#",)) == []
+    assert _foci("IRI004", ("https://a.test/A",), ("https://a.test/ns#",)) == ["https://a.test/ns#"]
+
+
+def test_iri004_gap_a_query_is_not_stripped() -> None:
+    # A convention, not a standard: RFC 3987 relates no IRI to another by a prefix.
     assert _foci("IRI004", ("https://a.test/o/X",), ("https://a.test/o?x=1",)) == ["https://a.test/o?x=1"]
+
+
+def test_iri004_terms_in_the_namespace_the_ontology_iri_sits_in_are_related() -> None:
+    # The Common Core Ontologies: ontology <.../AgentOntology>, terms <.../ont00000323>, in the same directory.
+    assert _foci("IRI004", ("https://a.test/ont0001",), ("https://a.test/AgentOntology",)) == []
+    assert _foci("IRI004", ("https://a.test/ns/ont0001",), ("https://a.test/ns/AgentOntology",)) == []
+    # EMMO: ontology <https://w3id.org/emmo/emmo>, terms in <https://w3id.org/emmo#>: the same directory, hash style.
+    assert _foci("IRI004", ("https://a.test/emmo#X",), ("https://a.test/emmo/emmo",)) == []
+
+
+def test_iri004_the_directory_exemption_is_exactly_that_namespace() -> None:
+    # Not the whole host, not a deeper or another directory, not another scheme.
+    assert _foci("IRI004", ("https://a.test/old#X",), ("https://a.test/new",)) == ["https://a.test/new"]
+    assert _foci("IRI004", ("https://a.test/ns/sub/X",), ("https://a.test/ns/o",)) == ["https://a.test/ns/o"]
+    assert _foci("IRI004", ("https://a.test/X",), ("https://a.test/ns/o",)) == ["https://a.test/ns/o"]
+    assert _foci("IRI004", ("http://a.test/X",), ("https://a.test/o",)) == ["https://a.test/o"]
+    assert _foci("IRI004", ("https://b.test/X",), ("https://a.test/o",)) == ["https://a.test/o"]
+    # The hash form needs a directory below the host: <https://a.test#X> is not the namespace of <https://a.test/o>.
+    assert _foci("IRI004", ("https://a.test#X",), ("https://a.test/o",)) == ["https://a.test/o"]
 
 
 def test_iri004_exclusions() -> None:
