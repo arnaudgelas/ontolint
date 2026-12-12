@@ -42,8 +42,8 @@ section by hand if a subject reads badly; the script will not touch earlier sect
    uv run python scripts/metric_corpus.py check DIR         # the METRIC measurements; exit 1 when one changed
    uv run python scripts/shq_scope_count.py fetch DIR_SHQ   # five production shapes graphs, by commit
    uv run python scripts/shq_scope_count.py check DIR_SHQ   # SHQ001-SHQ003 scope counts; exit 1 when they differ
-   uv run python scripts/owl_restriction_count.py fetch DIR_OWL   # three OWL 1 era test data repositories, by commit
-   uv run python scripts/owl_restriction_count.py check DIR_OWL   # OWL035 restriction counts; exit 1 and the versions when they differ
+   uv run python scripts/owl_restriction_count.py fetch DIR_OWL   # three OWL 1 era test data repositories
+   uv run python scripts/owl_restriction_count.py check DIR_OWL   # OWL035 counts; exit 1, what moved and the versions
    ```
 
    The release owner reads each diff. A rule that **doubled** is flagged by `corpus_counts.py diff` and needs a cause,
