@@ -185,15 +185,19 @@ def test_a_rule_that_grades_each_finding_still_does(rule_id: str, emitted: dict[
     assert emitted[rule_id] == PER_FINDING[rule_id]
 
 
-def _recorded() -> tuple[dict[str, str], list[str]]:
+def _recorded(record: str = RECORD) -> tuple[dict[str, str], list[str]]:
     """The severity each row of the decision table that keeps one states, and the rows that cannot be read.
 
     A row whose decision says "keep" (any case, any markup) and names a severity right after it is read; one that
     mentions a severity but not after "keep" is a problem (it is not clear what it keeps); one that keeps something
     else (``keep heuristic``, ``keep the widened condition``) is not a severity row.  A rule that is not registered is
-    a problem too, so a renamed or removed rule cannot drop out silently.
+    a problem too, so a renamed or removed rule cannot drop out silently, and so is a row that keeps a severity but
+    names no rule (it would read as a valid row and record nothing).  A record without the ``### The rows`` heading
+    raises, so that a renamed heading is a diagnostic and not an ``IndexError``.
     """
-    section = RECORD.split("### The rows", 1)[1].split("\n## ", 1)[0]
+    if "### The rows" not in record:
+        raise AssertionError("docs/severity-decisions.md has no '### The rows' heading: the parser has nothing to read")
+    section = record.split("### The rows", 1)[1].split("\n## ", 1)[0]
     kept: dict[str, str] = {}
     problems: list[str] = []
     for line in section.splitlines():
@@ -209,6 +213,8 @@ def _recorded() -> tuple[dict[str, str], list[str]]:
                 problems.append(f"row {rules.strip()!r}: cannot tell which severity it keeps in {decision!r}")
             continue
         ids = RULE_ID.findall(rules)
+        if not ids:
+            problems.append(f"row {rules.strip()!r}: keeps {keep.group(1)} but names no rule")
         problems += [
             f"row {rules.strip()!r}: {rule_id} is not a registered rule" for rule_id in ids if rule_id not in SPECS
         ]
@@ -225,6 +231,32 @@ def test_every_row_that_keeps_a_severity_can_be_read() -> None:
     assert not UNREADABLE, UNREADABLE
 
 
+def _table(*rows: str) -> str:
+    return "### The rows\n\n| Rule | Decision |\n|---|---|\n" + "\n".join(rows) + "\n\n## After\n"
+
+
+def test_a_row_that_keeps_a_severity_and_names_no_rule_is_a_problem() -> None:
+    kept, problems = _recorded(_table("| — | keep error | no rule id |"))
+    assert kept == {}
+    assert problems == ["row '—': keeps error but names no rule"]
+
+
+def test_a_row_that_names_an_unregistered_rule_is_a_problem() -> None:
+    kept, problems = _recorded(_table("| ZZZ999 | keep info | gone |"))
+    assert kept == {}
+    assert problems == ["row 'ZZZ999': ZZZ999 is not a registered rule"]
+
+
+def test_a_well_formed_row_is_read_and_a_row_that_keeps_something_else_is_not() -> None:
+    kept, problems = _recorded(_table("| OWL005 | keep info | ok |", "| OWL006 | keep heuristic | not a severity |"))
+    assert (kept, problems) == ({"OWL005": "info"}, [])
+
+
+def test_a_record_without_the_rows_heading_fails_with_a_diagnostic() -> None:
+    with pytest.raises(AssertionError, match="no '### The rows' heading"):
+        _recorded("## Something else\n")
+
+
 @pytest.mark.parametrize(("rule_id", "severity"), sorted(RECORDED.items()))
 def test_a_recorded_severity_is_the_registered_one(rule_id: str, severity: str) -> None:
     assert SPECS[rule_id].severity.value == severity, (
@@ -234,6 +266,10 @@ def test_a_recorded_severity_is_the_registered_one(rule_id: str, severity: str) 
 
 def _rules_that_pass_a_severity() -> set[str]:
     """The rule ids of the ``add(...)`` calls that pass ``severity=`` in the rule modules.
+
+    This is a direct-call audit.  It relies on a convention of the rule modules that a maintainer keeps: a rule reports
+    through ``ctx.add("RULE", ..., severity=...)`` with a literal rule id and ``severity`` by name.  It is not a
+    proof of coverage of every runtime severity branch; a shape outside the convention is refused, not guessed at.
 
     Fails loudly on a shape it cannot read: ``severity=`` on a call that is not ``<x>.add("LITERAL", ...)`` (a wrapper,
     an alias, ``getattr``), an alias of ``.add`` (``report = ctx.add``), a ``getattr(..., "add")`` call, and a ``**``
@@ -278,6 +314,6 @@ def _is_getattr_add(node: ast.Call) -> bool:
     )
 
 
-def test_only_a_rule_that_grades_each_finding_passes_a_severity() -> None:
+def test_the_direct_add_calls_that_pass_a_severity_are_the_rules_that_grade_each_finding() -> None:
     """A branch that reports another severity for an input that no case reaches is invisible to the emitted check."""
     assert _rules_that_pass_a_severity() == set(PER_FINDING)
