@@ -26,6 +26,8 @@ in the project roadmap is retired when the pull request that ships it merges.
   severity stays the default shown by `--list-rules` and SARIF `defaultConfiguration` and replaced by `severity_overrides`. Two
   rows need it (SHQ011 and SHQ015); OWL010 and OWL045 are decided for the whole rule, so they do not. Option B would re-identify
   SHQ011's findings for one rule; option C would give up the warning that matches the engines.
+  A rule passes `severity=` only as `ctx.add("RULE", ..., severity=...)`, with a literal rule id and the keyword by name:
+  `tests/test_rule_severity.py` audits those direct calls and refuses any other shape (an alias, a wrapper, `getattr`, a `**` splat).
 * **D3, `tests/golden/legacy_rules.json`.** It stays the pre-0.9 proof, and is re-pinned only for the entries a decision moves
   (OWL009, OWL010, OWL013, OWL014), in the same commit and listed in its message. A new test lists the changed entries and compares
   them with the decision, so an unrelated change cannot hide in the re-pin.
