@@ -175,6 +175,8 @@ class RuleContext:
         # ``labels`` says whether a term has a label and which values are judged as labels;
         # ``main_label_predicates`` says which of them name the term (see there).
         self.closure = PropertyClosure(graph)
+        # The properties that state, or inherit through ``closure``, a domain or a range (OWL005, OWL006), by kind.
+        self.signed: dict[str, frozenset[Node]] = {}
         self.descriptions: tuple[URIRef, ...] = self.closure.below(
             _with_extras(DESCRIPTIONS, policy.extra_definition_predicates)
         )

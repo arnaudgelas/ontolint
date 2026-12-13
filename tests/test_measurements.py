@@ -102,10 +102,11 @@ def _statuses(report: dict[str, Any]) -> dict[str, tuple[str, str]]:
 # --- the catalogue ------------------------------------------------------------------------------------------
 
 
-def test_the_catalogue_has_unique_ids_and_starts_every_definition_at_version_1() -> None:
+def test_the_catalogue_has_unique_ids_and_every_definition_at_version_1_but_the_one_that_changed() -> None:
     ids = [spec.id for spec in measurements.SPECS]
     assert len(ids) == len(set(ids))
-    assert {spec.version for spec in measurements.SPECS} == {1}
+    # unsigned_properties follows rdfs:subPropertyOf since issue #339, which changed what it counts.
+    assert {spec.id: spec.version for spec in measurements.SPECS if spec.version != 1} == {"unsigned_properties": 2}
 
 
 def test_every_metric_rule_reads_exactly_one_measurement() -> None:
@@ -374,6 +375,19 @@ def test_unsigned_properties_are_those_owl005_and_owl006_both_report() -> None:
     assert isinstance(found, TermRatio)
     assert _names(found.numerator) == ["a", "e"]
     assert _names(found.denominator) == ["a", "b", "c", "d", "e", "h"]
+
+
+def test_unsigned_properties_count_a_signature_inherited_through_sub_property_of() -> None:
+    ctx = _ctx(
+        "ex:a a owl:ObjectProperty ; rdfs:domain ex:A ; rdfs:range ex:A . ex:b a owl:ObjectProperty ;"
+        " rdfs:subPropertyOf ex:a . ex:c a owl:ObjectProperty ; rdfs:subPropertyOf ex:b ."
+        " ex:d a owl:ObjectProperty ; rdfs:subPropertyOf ex:a ; rdfs:domain ex:A ."
+        " ex:e a owl:ObjectProperty . ex:f a owl:ObjectProperty ; rdfs:domain ex:A ; rdfs:subPropertyOf ex:e ."
+    )
+    found = measure(ctx, "unsigned_properties")
+    assert isinstance(found, TermRatio)
+    assert _names(found.numerator) == ["e"]  # e has no signature of its own and none above it
+    assert _names(found.denominator) == ["a", "b", "c", "d", "e", "f"]
 
 
 def test_label_language_coverage_counts_labelled_owned_terms() -> None:

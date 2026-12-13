@@ -139,6 +139,22 @@ for these three ontologies. Each is for the maintainer of ontolint to decide, so
   property hierarchies, 118 of 119 OWL005 findings and 93 of 106 OWL006 findings are properties that do have an entailed domain or
   range: 225 of its 593 findings. RDFS entailment gives the sub-property the domain; the labels, definitions and notes
   already follow `rdfs:subPropertyOf` (PREDICATE-CLOSURE). A change would only remove findings.
+
+  **Decided (issue #339): follow `rdfs:subPropertyOf` and `owl:equivalentProperty`, with no option.** The finding says a
+  property is open, and a property under a super-property that states a domain is not: RDFS entails it (for `rdfs:domain` and `rdfs:range`; a schema.org or dcam `domainIncludes` hint is inherited the same way because the rules already count a hint as a domain, which is a heuristic and not entailment), the advice
+  ("declare a domain") would restate the super-property's, and the rule's own severity (info, heuristic) is the
+  admission that it is a hint about an unconstrained property. `owl:equivalentProperty` is read both ways because two
+  equivalent properties have the same extension, so a domain stated on either one holds for both; a hint is inherited
+  on purpose and not by accident of reusing the closure: it is what the rules already count as a domain, so a
+  sub-property that inherits one is as signed as a property that states one. It reuses the closure the labels and definitions use,
+  so it is deterministic, ends on a cycle and costs one walk over the `rdfs:subPropertyOf` triples per run. Kept
+  asserted-only: `owl:inverseOf` (a range is the inverse's domain, a separate decision), superclasses, restrictions, and
+  a super-property the graph does not contain. METRIC008 reads the same set, so its measurement
+  `unsigned_properties` moves to definition version 2. An option was rejected: it forks every baseline and report into
+  two populations to protect a reading (the sub-property must repeat the domain) that no corpus finding supports.
+  The removal is large only where hierarchies are deep (the issue reports EMMO at up to 211 of 225 findings; that figure is
+  not re-measured here); recount on the pinned closures when they are next run, the counts above are those of the
+  asserted-only rule.
 * **D3. Should LEX015 compare a `skos:hiddenLabel` with the preferred label after case folding?** A hidden label exists to hold
   variants for search, and a case variant is one; SKOS S13 only forbids the same literal. The message calls it an "alternative
   label". Three findings in EMMO, none in the other closures.
