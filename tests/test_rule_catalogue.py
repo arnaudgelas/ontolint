@@ -8,7 +8,8 @@ from types import SimpleNamespace
 
 import pytest
 
-from ontolint.ontolint import SEVERITY, _robot_profile_issues
+from ontolint import ontolint as ontolint_module
+from ontolint.ontolint import SEVERITY
 
 ROBOT_REPORT = (
     "OWL 2 DL Profile Report: Ontology and imports closure NOT in profile. The following violations are present:\n"
@@ -50,7 +51,7 @@ def test_robot_adapter_uses_an_isolated_container_and_translates_violations(
 
     monkeypatch.setattr("ontolint.ontolint.subprocess.run", fake_run)
 
-    findings = _robot_profile_issues(ontology, "DL", "ontolint-robot:1.9.11", 30)
+    findings = ontolint_module._robot_profile_issues(ontology, "DL", "ontolint-robot:1.9.11", 30)
 
     assert [(finding.rule, finding.severity, finding.confidence) for finding in findings] == [
         ("SEM001", "error", "certain")

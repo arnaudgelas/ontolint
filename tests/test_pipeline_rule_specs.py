@@ -19,7 +19,8 @@ from typing import Any
 import pytest
 
 from ontolint import engine, main
-from ontolint.loader import NetworkAttempts, _network_problem, network_disabled
+from ontolint import loader as loader_module
+from ontolint.loader import NetworkAttempts, network_disabled
 from ontolint.models import RuleBackend, RuleSpec
 from ontolint.rule_info import explain_rule, render_explanation, rule_rows
 from ontolint.rules.registry import UnknownSelectorError, default_registry
@@ -179,11 +180,11 @@ def test_entity_expansion_at_max_input_bytes_is_accepted(tmp_path: Path, run: An
 
 def test_a_refused_context_is_reported_as_sec006_even_after_other_network_attempts() -> None:
     attempts = NetworkAttempts(network=["resolve 'e.test'"], contexts=["http://e.test/ctx"])
-    rejection = _network_problem("a.jsonld", attempts)
+    rejection = loader_module._network_problem("a.jsonld", attempts)
     assert rejection is not None and rejection.rule_id == "SEC006"
-    rejection = _network_problem("a.jsonld", NetworkAttempts(network=["resolve 'e.test'"]))
+    rejection = loader_module._network_problem("a.jsonld", NetworkAttempts(network=["resolve 'e.test'"]))
     assert rejection is not None and rejection.rule_id == "SEC013"
-    assert _network_problem("a.jsonld", NetworkAttempts()) is None
+    assert loader_module._network_problem("a.jsonld", NetworkAttempts()) is None
 
 
 def test_the_guard_blocks_the_c_resolvers_and_udp_and_restores_them() -> None:

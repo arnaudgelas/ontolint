@@ -9,7 +9,8 @@ from rule_harness import graph
 
 from ontolint import Linter
 from ontolint.models import ExecutionStatus
-from ontolint.rules.shacl_authoring import DOUBLE, EXACT, FLOAT, _promote, _strip_whitespace
+from ontolint.rules import shacl_authoring as shacl_authoring_module
+from ontolint.rules.shacl_authoring import DOUBLE, EXACT, FLOAT
 
 TENTH = 0.1  # the double nearest 0.1; the float nearest 0.1 differs from it
 
@@ -22,13 +23,13 @@ def _messages(rule: str, body: str) -> list[str]:
 
 
 def test_promotion_casts_to_the_wider_type() -> None:
-    assert _promote(Decimal("0.1"), EXACT) == Decimal("0.1")
-    assert _promote(Decimal("0.1"), DOUBLE) == TENTH
-    assert _promote(Decimal("0.1"), FLOAT) != TENTH
-    assert _promote(10**400, DOUBLE) == math.inf
-    assert _promote(-(10**400), FLOAT) == -math.inf
-    assert _promote(1e300, FLOAT) == math.inf
-    assert _promote(-1e300, FLOAT) == -math.inf
+    assert shacl_authoring_module._promote(Decimal("0.1"), EXACT) == Decimal("0.1")
+    assert shacl_authoring_module._promote(Decimal("0.1"), DOUBLE) == TENTH
+    assert shacl_authoring_module._promote(Decimal("0.1"), FLOAT) != TENTH
+    assert shacl_authoring_module._promote(10**400, DOUBLE) == math.inf
+    assert shacl_authoring_module._promote(-(10**400), FLOAT) == -math.inf
+    assert shacl_authoring_module._promote(1e300, FLOAT) == math.inf
+    assert shacl_authoring_module._promote(-1e300, FLOAT) == -math.inf
 
 
 def test_huge_integer_bound_against_a_double() -> None:
@@ -49,7 +50,7 @@ def test_float_bounds_compare_at_float_precision() -> None:
 
 
 def test_x_flag_strips_whitespace_outside_classes_only() -> None:
-    assert _strip_whitespace("a b\t(c)\n[ x]\\ ") == "ab(c)[ x]\\ "
-    assert _strip_whitespace("[a-[ b]] c") == "[a-[ b]]c"
+    assert shacl_authoring_module._strip_whitespace("a b\t(c)\n[ x]\\ ") == "ab(c)[ x]\\ "
+    assert shacl_authoring_module._strip_whitespace("[a-[ b]] c") == "[a-[ b]]c"
     assert _messages("SHQ011", 'sh:pattern "[ ]+ (" ; sh:flags "x"') != []
     assert _messages("SHQ011", 'sh:pattern "a(?i)" ; sh:flags "ii"') != []

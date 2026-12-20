@@ -5,7 +5,7 @@ from __future__ import annotations
 import pytest
 from rdflib import URIRef
 
-from ontolint.rules.literals import _curie  # noqa: PLC2701 -- the helper's fallback is not reachable from a graph.
+from ontolint.rules import literals as literals_module
 
 
 @pytest.mark.parametrize(
@@ -19,4 +19,4 @@ from ontolint.rules.literals import _curie  # noqa: PLC2701 -- the helper's fall
     ],
 )
 def test_curie(iri: str, expected: str) -> None:
-    assert _curie(URIRef(iri)) == expected
+    assert literals_module._curie(URIRef(iri)) == expected

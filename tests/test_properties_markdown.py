@@ -18,10 +18,10 @@ from hypothesis import strategies as st
 from hypothesis_strategies import budget, hostile_run_reports
 from markdown_oracle import code_spans, shape, unexpected_tokens, vocabulary_breaches
 
+from ontolint import reporting as reporting_module
 from ontolint.models import Finding, RuleExecution
 from ontolint.redaction import clip, redact_rendered
 from ontolint.reporting import (
-    _QUOTE_LIMITS,
     MARKDOWN_BROKEN_SHOWN,
     MARKDOWN_MAX_BYTES,
     MARKDOWN_SHOWN,
@@ -29,7 +29,6 @@ from ontolint.reporting import (
     FileReport,
     Origin,
     RunReport,
-    _visible,
     render_markdown,
 )
 
@@ -69,7 +68,7 @@ def _twin(report: RunReport) -> RunReport:
 
 def _quoted(text: str, kind: str) -> str:
     """What the code span of a field of kind ``kind`` holds, as a CommonMark parser reads it."""
-    return redact_rendered(_visible(clip(text, _QUOTE_LIMITS[kind], "..."))) or " "
+    return redact_rendered(reporting_module._visible(clip(text, reporting_module._QUOTE_LIMITS[kind], "..."))) or " "
 
 
 def _expected_spans(report: RunReport, status: int | None) -> list[str]:

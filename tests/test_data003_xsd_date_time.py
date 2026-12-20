@@ -17,7 +17,7 @@ from rdflib.namespace import XSD
 from rule_harness import graph
 
 from ontolint import Linter
-from ontolint.rules.literals import _xsd_accepts
+from ontolint.rules import literals as literals_module
 
 VALID = [
     ("dateTime", "2020-01-01T24:00:00"),
@@ -108,7 +108,7 @@ def test_xsd_date_validator_agrees_with_the_calendar(date: tuple[int, int, int],
     year, month, day = date
     lexical = f"{_year(year)}-{month:02d}-{day:02d}{zone}"
     zone_ok = zone in {"", "Z", "+14:00", "-14:00", "+05:30", "-00:00"}
-    assert _xsd_accepts(XSD_DATE, lexical) == (_date_is_real(year, month, day) and zone_ok)
+    assert literals_module._xsd_accepts(XSD_DATE, lexical) == (_date_is_real(year, month, day) and zone_ok)
 
 
 CLOCK = st.tuples(
@@ -129,4 +129,4 @@ def test_xsd_date_time_validator_agrees_with_the_model(
     end_of_day = (hour, minute, second) == (24, 0, 0) and fraction in {"", ".0", ".000"}
     zone_ok = zone in {"", "Z", "+14:00", "-14:00", "+05:30", "-00:00"}
     expected = _date_is_real(year, month, day) and fraction_ok and (ordinary or end_of_day) and zone_ok
-    assert _xsd_accepts(XSD_DATE_TIME, lexical) == expected
+    assert literals_module._xsd_accepts(XSD_DATE_TIME, lexical) == expected

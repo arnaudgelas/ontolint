@@ -27,7 +27,7 @@ from ontolint import Linter
 from ontolint.loader import load_graph
 from ontolint.paths import resolve_inputs
 from ontolint.policy import Policy
-from ontolint.rules.runtime import _BlankNames  # noqa: PLC2701 -- the rewriting is compared alone with its reference.
+from ontolint.rules import runtime as runtime_module
 from ontolint.rules.support import stable_blank_id
 
 BLANK = r"_:[0-9a-f]{12}"
@@ -467,7 +467,7 @@ REWRITES: list[tuple[tuple[str, ...], str]] = [
 @pytest.mark.parametrize(("labels", "message"), REWRITES)
 def test_labels_are_found_as_one_pattern_over_every_label_found_them(labels: tuple[str, ...], message: str) -> None:
     data = _labelled(labels)
-    assert _BlankNames(data).rewrite(message) == _pattern_rewrite(data, message)
+    assert runtime_module._BlankNames(data).rewrite(message) == _pattern_rewrite(data, message)
 
 
 LABEL_TEXT = st.text(alphabet="ab1_:. -/#'\\é", max_size=4)
@@ -479,7 +479,7 @@ MESSAGE_PARTS = st.sampled_from(["_:", "a", "b", "1", "_", ":", " ", ".", "-", "
 @given(labels=st.sets(LABEL_TEXT, max_size=6), parts=st.lists(MESSAGE_PARTS, max_size=16))
 def test_labels_are_always_found_as_one_pattern_over_every_label_found_them(labels: set[str], parts: list[str]) -> None:
     data, message = _labelled(sorted(labels)), "".join(parts)
-    assert _BlankNames(data).rewrite(message) == _pattern_rewrite(data, message)
+    assert runtime_module._BlankNames(data).rewrite(message) == _pattern_rewrite(data, message)
 
 
 @pytest.mark.parametrize("tail", ["·t", "́", "‿t", "⁀t", ".·t"])
@@ -487,5 +487,5 @@ def test_a_label_continued_by_a_non_word_turtle_label_character_is_a_longer_name
     """The middle dot, combining marks and undertie are Turtle label characters that ``\\w`` does not match."""
     data = Graph()
     data.add((BNode("x"), URIRef(f"{BASE}p"), URIRef(f"{BASE}o")))
-    rewritten = _BlankNames(data).rewrite(f"literal _:x{tail}")
+    rewritten = runtime_module._BlankNames(data).rewrite(f"literal _:x{tail}")
     assert rewritten == f"literal _:x{tail}"

@@ -6,8 +6,8 @@ import pytest
 from rdflib import BNode, Graph, Literal, URIRef
 from rdflib.namespace import XSD
 
-from ontolint.adapters.shacl import _name
-from ontolint.rules.owl import _in_value_space
+from ontolint.adapters import shacl as shacl_module
+from ontolint.rules import owl as owl_module
 
 BOUNDS = {
     XSD.nonNegativeInteger: (0, None),
@@ -34,12 +34,12 @@ CASES = [
 
 @pytest.mark.parametrize(("datatype", "value", "inside"), CASES, ids=[f"{d.split('#')[1]}={v}" for d, v, _ in CASES])
 def test_integer_bounds_are_exact(datatype: URIRef, value: int, inside: bool) -> None:
-    assert _in_value_space(Literal(str(value), datatype=XSD.integer), datatype) is inside
+    assert owl_module._in_value_space(Literal(str(value), datatype=XSD.integer), datatype) is inside
 
 
 def test_any_integer_fits_xsd_integer_and_xsd_decimal() -> None:
     for datatype in (XSD.integer, XSD.decimal):
-        assert _in_value_space(Literal(str(10**30), datatype=XSD.integer), datatype) is True
+        assert owl_module._in_value_space(Literal(str(10**30), datatype=XSD.integer), datatype) is True
 
 
 @pytest.mark.parametrize(
@@ -51,9 +51,9 @@ def test_any_integer_fits_xsd_integer_and_xsd_decimal() -> None:
     ],
 )
 def test_other_pairs_are_not_in_the_value_space(value: Literal, datatype: URIRef) -> None:
-    assert _in_value_space(value, datatype) is False
+    assert owl_module._in_value_space(value, datatype) is False
 
 
 def test_a_missing_report_node_is_named_unknown() -> None:
-    assert _name(Graph(), None) == "(unknown)"
-    assert _name(Graph(), BNode()).startswith("_:")
+    assert shacl_module._name(Graph(), None) == "(unknown)"
+    assert shacl_module._name(Graph(), BNode()).startswith("_:")
