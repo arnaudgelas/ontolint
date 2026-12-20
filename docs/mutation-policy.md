@@ -83,6 +83,17 @@ counts nor breaks the count; any other run ends it: a hang (scheduled or not), a
 recorded scope (before #365), or one that could not be read. Named runs are read but not counted, since a list of
 ids could leave out the run that broke the count. #357 closes at ten, or when the cause is named and fixed.
 
+Checked without a runner (#365, 2026-12-20; macOS, CPython 3.13.7, pytest-gremlins 1.15.1): the job's command narrowed to
+`src/ontolint/imports.py`, under `mutation_watchdog.py`, ran to its end. The supervisor exited 0 and
+`gremlins.json` held 76 zapped of 76. Of the processes that registered with the hook, 55 were pytest-gremlins' own
+test commands (`gremlin_bootstrap.py`, the first at the moment the mutants started) and the multiprocessing resource
+trackers, so item 2 of #365 (does gremlins' own `sitecustomize` shadow the hook) is answered for the worker tree: it
+does not. The same run first failed in the coverage pre-scan, which no hosted run showed: the hook kept its dump file
+as a file object, and a Python that reports it at exit printed a `ResourceWarning` that failed
+`tests/test_module_entry.py` (a child run with `-W error` and a silent stderr); pytest-gremlins then ran no mutant.
+The hook holds a descriptor now. What a runner can still change is the interpreter build, the signal delivery of a
+cancelled job and the full-scope run, which is what the list below asks for.
+
 What the maintainer runs (the token of an automated session cannot dispatch):
 
 1. One narrowed dispatch, `gh workflow run validation.yml -f paths=src/ontolint/imports.py`: the table must show
