@@ -169,6 +169,25 @@ stderr, and the kinds it uses are `input_unparseable`, `input_rejected`, `config
 `output_failed`, `unknown_rule`, `usage`, `execution_failed` and `internal_error`. `measurement` is in a reason only for `measurement_failed`; no
 0.16.0 sample has one, so the ledger below does not list it (nor the `measurement` property of a failed measurement's SARIF notification).
 
+### A report records the lint verdict, not a failure to write a file (issues #343, #344)
+
+The primary report is written before the `--also-write` files, and a file cannot say that a file failed to be written, so the `exit`
+object, SARIF `exitCode` and `executionSuccessful`, and the verdict line of the Markdown summary describe **the lint**: they say 0 or 1 for the
+findings, and 2 only for a rule or measurement that delivered no verdict. When a report file cannot be written, the process exits 2
+(`TOOL001`, `output_failed`) while a file that was written still says 0 or 1. A consumer that must know whether every file arrived reads the
+process exit status, which is what the Action's `exit-code` output does, or checks that the file exists.
+
+Staging every target in temporary files and renaming them only when all succeed, so that each report could carry the final status, was
+considered (#344) and **rejected**:
+
+- It changes a behaviour users may rely on: today the other files are still written when one fails, so a failed Markdown summary
+  does not cost the SARIF upload.
+- A rename is atomic only within one filesystem; targets in different directories or mounts cannot be committed together, so the
+  all-or-nothing promise would hold only sometimes.
+- No consumer is known to need it: the verdict-only contract is complete for every reader of the process status.
+
+Revisit when a consumer reads the status from a file and cannot read the process status. Until then `tests/test_also_write.py` pins the contract.
+
 ### Ledger: additions since the 0.16.0 samples
 
 One row per added key path; copy the rows into the changelog under the document's name at release. The keys of 0.17.0 are the same as 0.16.0's; the rows below are the catalogue identity and the per-rule counts of #173 (`catalogue`, `rule_counts`; SARIF `ontolintCatalogue`, `ontolintRuleCounts`). The `timing` rows are #174 (`--timing`: present only with the flag).
