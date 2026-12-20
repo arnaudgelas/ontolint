@@ -27,8 +27,8 @@ cut again.
 
 Four runs printed their last `Progress N/N` and then hung until that limit (#357). `.github/scripts/mutation_watchdog.py`
 supervises pytest in a process group of its own and copies its output to `mutation.log`, then to the console. After 25
-minutes without any output (time since the last byte, so a quiet healthy phase shorter than that is safe, and a hung
-worker whose siblings keep printing is not caught) it sends SIGUSR1 to the processes that registered a dump file
+minutes without any output and without a new process registering (time since the last byte or the last new dump
+file, so a quiet healthy phase shorter than that is safe, and a hung worker whose siblings keep printing is not caught) it sends SIGUSR1 to the processes that registered a dump file
 (`.github/scripts/hang_dump/sitecustomize.py`, put on `PYTHONPATH` for the command, holds a lock on it for as long as the
 process lives), including the test commands that pytest-gremlins starts in sessions of their own. It appends their
 stacks to the log, ends the command's group, the registered processes and the groups they lead (SIGTERM, then SIGKILL)
@@ -39,7 +39,27 @@ which sends them SIGTERM, gives them 2 seconds to act on it before SIGKILL (a se
 in `mutation.log` and exits with 128 plus the signal number.
 Only a lock held by another process counts as a registration, and on Linux each registered process is signalled
 through a pidfd opened before the check, so a pid that changes owner after the check is not signalled. The 180 minute
-budget stays as the outer bound. The cause is not fixed by this: read the stacks of the next hang.
+budget stays as the outer bound.
+
+The stacks of the first hang the supervisor ended (scheduled run 49374035799, 2026-12-14, 3188 mutants, ended after
+163 minutes) name the phase, and it is not a deadlock in what they show. The process that owns the run was in
+`pytest_gremlins/verdicts.py` `_confirm_timeout_kill`, then `control_run.run_unmutated` and `process_tree.run_bounded`,
+waiting for a subprocess; that subprocess was a pytest run of an unmutated selection, in the middle of a test
+(`tests/test_report_schema.py`, in `copy.deepcopy`). pytest-gremlins prints its last `Progress N/N` when the mutants
+have run, then confirms each mutant that timed out, one distinct selection after another, by running that selection
+unmutated in a new process (a timeout is a kill only if the unmutated selection finishes within half the mutant
+timeout), and prints nothing while it does. Measured on a project of four modules, each with a mutant that loops
+and a test of 8 s, with a mutant timeout of 5 s: the silence after `Progress N/N` was 10, 20 and 40 s for 1, 2 and
+4 selections, so about twice the timeout per selection. The repository sets no `mutant_timeout`, so if the plugin's
+default of 30 s applies a selection costs about a minute, and 25 silent minutes is about 25 selections. The silent
+9 minutes of run 46122669870 (#299) fit the same phase. A stack is one sample, so this does not show that those
+runs would have finished; it shows that silence after the last `Progress` does not tell a stuck run from a slow one.
+
+The supervisor therefore counts a new registered process as activity: the clock of the silence starts again when a
+process that loads the hook leaves a new dump file, which each of those unmutated runs does, and it still ends a run
+that prints nothing and starts nothing for 25 minutes. A hang that keeps starting processes is not caught by this;
+the 180 minute budget bounds it. What a run's tail costs is the number of timed-out selections in its
+`gremlins.json` (`summary.timeout`) times the cost above.
 
 ### Reading the runs (#357, #365)
 
