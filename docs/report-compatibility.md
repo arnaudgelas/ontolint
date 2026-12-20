@@ -143,8 +143,9 @@ change of this page and not a drift.
    change a closed enumeration, which is breaking (table above), for a difference a consumer resolves with the mapping in the previous
    sentence. Rejected for that reason. Revisit only together with a version bump of the lint report.
 2. **`catalogue` and `rule_counts` stay in every report, with no opt-out flag.** Measured on 0.19.0 (indented JSON, which is what
-   `--format json` and `--format sarif` write): the two take about 28 KB in every report whatever the input. On `kitchen_sink.ttl` that is 14%
-   of the JSON report (194 KB) and 8% of the SARIF report (347 KB); on `clean.ttl`, the clean-run worst case, 20% of 142 KB and 12% of 241 KB. A
+   `--format json` and `--format sarif` write): the two take about 28 KB of the JSON report and about 37 KB of the SARIF report (one level deeper, so more
+   indentation), whatever the input. On `kitchen_sink.ttl` that is 14% of the JSON report (194 KB) and 11% of the SARIF report (347 KB); on
+   `clean.ttl`, the clean-run worst case, 20% of 142 KB and 15% of 241 KB. A
    report that is always present is the property that makes "never ran" distinguishable from "ran clean" for any consumer, and an
    option that removed it would give consumers two shapes to handle. No size limit of a known consumer is near: GitHub's SARIF upload
    limit is 10 MB gzipped, and the step summary is the Markdown report, which carries neither. Revisit when a real consumer
