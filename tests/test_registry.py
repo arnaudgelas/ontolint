@@ -9,6 +9,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from engine_seam import use_family_runner
 from rdflib import Graph, URIRef
 from rdflib.namespace import OWL, RDF
 from rule_cases import load_cases
@@ -282,7 +283,7 @@ def test_rule_module_that_raises_marks_its_rules_failed_without_crashing(monkeyp
     def boom(_ctx: object) -> None:
         raise ValueError("lexical exploded")
 
-    monkeypatch.setitem(engine.FAMILY_RUNNERS, "lexical", boom)
+    use_family_runner(monkeypatch, "lexical", boom)
     result = _kitchen().execute(["LEX", "ONT"])
     statuses = _statuses(result)
     lexical_ids = {s.rule_id for s in RULE_SPECS if s.module == "lexical"}

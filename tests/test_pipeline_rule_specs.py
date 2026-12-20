@@ -17,9 +17,10 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from engine_seam import use_family_runner
 
-from ontolint import engine, main
 from ontolint import loader as loader_module
+from ontolint import main
 from ontolint.loader import NetworkAttempts, network_disabled
 from ontolint.models import RuleBackend, RuleSpec
 from ontolint.rule_info import explain_rule, render_explanation, rule_rows
@@ -361,7 +362,7 @@ def test_an_unwritable_output_is_named_before_the_broken_rules(
     def boom(_ctx: object) -> None:
         raise RuntimeError("boom")
 
-    monkeypatch.setitem(engine.FAMILY_RUNNERS, module, boom)
+    use_family_runner(monkeypatch, module, boom)
     (tmp_path / "a.ttl").write_text(TTL, encoding="utf-8")
     code, _out, err = run("a.ttl", "--select", "ONT001", "--fail-on", "never", "--output", "no/out.txt")
     assert code == TOOL_FAILURE
@@ -386,7 +387,7 @@ def test_a_failing_rule_module_still_writes_the_report_and_exits_2(
     def boom(_ctx: object) -> None:
         raise RuntimeError("boom")
 
-    monkeypatch.setitem(engine.FAMILY_RUNNERS, module, boom)
+    use_family_runner(monkeypatch, module, boom)
     (tmp_path / "a.ttl").write_text(TTL, encoding="utf-8")
     code, out, err = run("a.ttl", "--select", "ONT001", "--fail-on", "never", "--format", "json")
     assert code == TOOL_FAILURE
