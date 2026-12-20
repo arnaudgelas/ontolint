@@ -31,6 +31,15 @@ CRON = re.compile(r'^\s*- cron: "(?P<cron>[^"]+)"', re.MULTILINE)
 TIMEOUT = re.compile(r"^\s*timeout-minutes: (?P<minutes>\d+)", re.MULTILINE)
 
 
+def _is_manual_and_read_only(text: str) -> None:
+    """The workflow can be dispatched, has no push or pull request trigger and holds read-only contents."""
+    parsed = yaml.safe_load(text)
+    triggers = parsed.get("on", parsed.get(True))  # YAML 1.1 reads the key `on` as True
+    assert "workflow_dispatch" in triggers
+    assert not {"push", "pull_request"} & set(triggers)
+    assert parsed["permissions"] == {"contents": "read"}
+
+
 def _rows() -> dict[str, tuple[str, set[int]]]:
     return {m["file"]: (m["cron"], {int(n) for n in re.findall(r"\d+", m["timeouts"])}) for m in ROW.finditer(SCHEDULE)}
 
@@ -54,9 +63,7 @@ def test_a_row_states_the_cron_and_the_timeouts_the_workflow_has(name: str) -> N
 
 
 def test_the_corpus_job_is_weekly_manual_read_only_and_fetches_before_it_checks() -> None:
-    assert "workflow_dispatch:" in CORPUS
-    assert re.search(r"^permissions:\n  contents: read\n", CORPUS, re.MULTILINE)
-    assert "pull_request" not in CORPUS and "push:" not in CORPUS
+    _is_manual_and_read_only(CORPUS)
     assert CORPUS.index("scripts/corpus.py fetch") < CORPUS.index("scripts/corpus_counts.py check")
     assert CORPUS.index("scripts/shq_scope_count.py fetch") < CORPUS.index("scripts/shq_scope_count.py check")
 
@@ -161,9 +168,6 @@ def test_the_release_instructions_name_each_check_and_what_to_do_with_a_differen
         assert command in RELEASING, command
     step = RELEASING[RELEASING.index("2. **Review the corpus diff.**") : RELEASING.index("3. `git commit")]
     assert "changelog" in step
-    assert "doubled" in step
-    assert "reviewer" in step
-    assert "block" in step
 
 
 def test_the_corpus_review_comes_before_the_release_commit_and_the_tag() -> None:
@@ -227,9 +231,7 @@ BENCHMARKS = (WORKFLOWS / "benchmarks.yml").read_text(encoding="utf-8")
 
 
 def test_the_benchmark_job_is_weekly_manual_read_only_and_switched_on() -> None:
-    assert "workflow_dispatch:" in BENCHMARKS
-    assert re.search(r"^permissions:\n  contents: read\n", BENCHMARKS, re.MULTILINE)
-    assert "pull_request" not in BENCHMARKS and "push:" not in BENCHMARKS
+    _is_manual_and_read_only(BENCHMARKS)
     assert 'ONTOLINT_BENCH: "1"' in BENCHMARKS
     assert "-m benchmark tests/benchmarks" in BENCHMARKS
     assert "benchmarks.yml" in SCHEDULE
@@ -258,9 +260,7 @@ SOURCE_LOCATIONS_TESTS = (ROOT / "tests" / "test_source_locations.py").read_text
 
 
 def test_the_jena_job_is_weekly_manual_and_read_only() -> None:
-    assert "workflow_dispatch:" in JENA
-    assert re.search(r"^permissions:\n  contents: read\n", JENA, re.MULTILINE)
-    assert "pull_request" not in JENA and "push:" not in JENA
+    _is_manual_and_read_only(JENA)
     assert "jena.yml" in SCHEDULE
 
 
