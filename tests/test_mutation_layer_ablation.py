@@ -228,7 +228,13 @@ def test_the_output_is_deterministic_and_says_what_it_cannot_say(tmp_path: Path)
     assert "| one | 1 |" in out
 
 
-def test_collect_reads_the_node_ids_of_the_layer_sorted_and_unique() -> None:
+def test_collect_expands_the_globs_and_reads_the_node_ids_sorted_and_unique(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    (tmp_path / "tests").mkdir()
+    for name in ("test_mutation_b.py", "test_mutation_a.py", "test_other.py"):
+        (tmp_path / "tests" / name).write_text("", encoding="utf-8")
+    monkeypatch.chdir(tmp_path)
     seen: list[Sequence[str]] = []
 
     def runner(argv: Sequence[str]) -> subprocess.CompletedProcess[str]:
@@ -238,15 +244,26 @@ def test_collect_reads_the_node_ids_of_the_layer_sorted_and_unique() -> None:
 
     assert script.collect_layer(("tests/test_mutation_*.py",), runner) == ["tests/a.py::t1", "tests/b.py::t2"]
     assert "--collect-only" in seen[0]
-    assert "tests/test_mutation_*.py" in seen[0]
+    assert list(seen[0][-2:]) == ["tests/test_mutation_a.py", "tests/test_mutation_b.py"]  # files, not the pattern
+    assert "tests/test_mutation_*.py" not in seen[0]
 
 
-def test_a_failed_collection_is_an_error() -> None:
+def test_a_layer_that_matches_no_file_is_an_error(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.chdir(tmp_path)
+
+    with pytest.raises(script.ReportError, match="no test file matches"):
+        script.collect_layer(("tests/test_mutation_*.py",), lambda argv: subprocess.CompletedProcess(argv, 0, "", ""))
+
+
+def test_a_failed_collection_is_an_error(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    (tmp_path / "x.py").write_text("", encoding="utf-8")
+    monkeypatch.chdir(tmp_path)
+
     def runner(argv: Sequence[str]) -> subprocess.CompletedProcess[str]:
         return subprocess.CompletedProcess(argv, 2, "", "boom")
 
     with pytest.raises(script.ReportError, match="status 2"):
-        script.collect_layer(("x",), runner)
+        script.collect_layer(("x.py",), runner)
 
 
 def test_main_prints_the_reading_and_exits_2_on_reports_that_do_not_match(

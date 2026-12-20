@@ -49,6 +49,7 @@ from __future__ import annotations
 
 import argparse
 import fnmatch
+import glob
 import json
 import subprocess
 import sys
@@ -250,7 +251,13 @@ def _candidates_note(*, full_scope: bool, listed: bool) -> str:
 
 
 def collect_layer(layer: Sequence[str], runner: Runner | None = None) -> list[str]:
-    """The test ids of the layer, from ``pytest --collect-only``; sorted and unique."""
+    """The test ids of the layer, from ``pytest --collect-only``; sorted and unique.
+
+    The globs are expanded here: pytest takes files, and the shell that would expand them is not involved.
+    """
+    files = sorted({match for pattern in layer for match in glob.glob(pattern)})  # noqa: PTH207 -- strings, cwd-relative
+    if not files:
+        raise ReportError(f"no test file matches {', '.join(layer)} (run from the repository root)")
     run = runner or (lambda argv: subprocess.run(argv, capture_output=True, text=True, check=False))  # noqa: S603
     done = run(
         [
@@ -266,7 +273,7 @@ def collect_layer(layer: Sequence[str], runner: Runner | None = None) -> list[st
             "--no-cov",
             "-m",
             "not slow",
-            *layer,
+            *files,
         ]
     )
     if done.returncode != 0:
