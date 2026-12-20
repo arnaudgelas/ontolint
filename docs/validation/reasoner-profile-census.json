@@ -1,0 +1,424 @@
+{
+  "files": {
+    "automatce-base.ttl": {
+      "profile-DL": {
+        "accepted": true,
+        "exit": 0,
+        "log": [
+          "OWL 2 DL Profile Report: [Ontology and imports closure in profile]"
+        ],
+        "violations": {}
+      },
+      "profile-EL": {
+        "accepted": true,
+        "exit": 0,
+        "log": [
+          "OWL 2 EL Profile Report: [Ontology and imports closure in profile]"
+        ],
+        "violations": {}
+      }
+    },
+    "bfo-2020-core.ttl": {
+      "profile-DL": {
+        "accepted": true,
+        "exit": 0,
+        "log": [
+          "OWL 2 DL Profile Report: [Ontology and imports closure in profile]"
+        ],
+        "violations": {}
+      },
+      "profile-EL": {
+        "accepted": false,
+        "exit": 1,
+        "violations": {
+          "Axiom type not allowed in profile": 24,
+          "Class expressions not allowed in profile": 66
+        }
+      }
+    },
+    "cco-merged.ttl": {
+      "profile-DL": {
+        "accepted": true,
+        "exit": 0,
+        "log": [
+          "OWL 2 DL Profile Report: [Ontology and imports closure in profile]"
+        ],
+        "violations": {}
+      },
+      "profile-EL": {
+        "accepted": false,
+        "exit": 1,
+        "violations": {
+          "Axiom type not allowed in profile": 94,
+          "Class expressions not allowed in profile": 96,
+          "Last property in chain not in imposed data range for data range": 2,
+          "Use of data range not in profile": 2,
+          "Use of inverse property": 1
+        }
+      }
+    },
+    "dcterms.ttl": {
+      "profile-DL": {
+        "accepted": false,
+        "exit": 1,
+        "violations": {
+          "Cannot pun between properties": 146,
+          "Use of defined datatype in datatype restriction": 99,
+          "Use of reserved vocabulary for class IRI": 1,
+          "Use of undeclared annotation property": 225,
+          "Use of undeclared class": 9,
+          "Use of undeclared data property": 133,
+          "Use of undeclared datatype": 99
+        }
+      },
+      "profile-EL": {
+        "accepted": false,
+        "exit": 1,
+        "violations": {
+          "Cannot pun between properties": 146,
+          "Use of data range not in profile": 111,
+          "Use of defined datatype in datatype restriction": 99,
+          "Use of reserved vocabulary for class IRI": 1,
+          "Use of undeclared annotation property": 225,
+          "Use of undeclared class": 18,
+          "Use of undeclared data property": 133,
+          "Use of undeclared datatype": 99
+        }
+      }
+    },
+    "food-traceability.ttl": {
+      "profile-DL": {
+        "accepted": true,
+        "exit": 0,
+        "log": [
+          "OWL 2 DL Profile Report: [Ontology and imports closure in profile]"
+        ],
+        "violations": {}
+      },
+      "profile-EL": {
+        "accepted": false,
+        "exit": 1,
+        "violations": {
+          "Axiom type not allowed in profile": 1,
+          "Class expressions not allowed in profile": 49,
+          "Use of inverse property": 16
+        }
+      }
+    },
+    "iao.owl": {
+      "profile-DL": {
+        "accepted": true,
+        "exit": 0,
+        "log": [
+          "OWL 2 DL Profile Report: [Ontology and imports closure in profile]"
+        ],
+        "violations": {}
+      },
+      "profile-EL": {
+        "accepted": false,
+        "exit": 1,
+        "violations": {
+          "Axiom type not allowed in profile": 30,
+          "Class expressions not allowed in profile": 22,
+          "Last property in chain not in imposed data range for data range": 1,
+          "Use of ObjectOneOf with multiple individuals ObjectOneOf(<http": 3,
+          "Use of data range not in profile": 5
+        }
+      }
+    },
+    "ids-ontology.ttl": {
+      "profile-DL": {
+        "accepted": false,
+        "exit": 1,
+        "violations": {}
+      },
+      "profile-EL": {
+        "accepted": false,
+        "exit": 1,
+        "violations": {}
+      }
+    },
+    "mfto.ttl": {
+      "profile-DL": {
+        "accepted": false,
+        "exit": 1,
+        "violations": {}
+      },
+      "profile-EL": {
+        "accepted": false,
+        "exit": 1,
+        "violations": {}
+      }
+    },
+    "mod.ttl": {
+      "profile-DL": {
+        "accepted": false,
+        "exit": 1,
+        "violations": {
+          "Cannot pun between properties": 537,
+          "Datatype IRI also used as Class IRI": 7,
+          "Use of defined datatype in datatype restriction": 14,
+          "Use of reserved vocabulary for annotation property IRI": 9,
+          "Use of reserved vocabulary for class IRI": 2,
+          "Use of reserved vocabulary for object property IRI": 3,
+          "Use of undeclared annotation property": 1477,
+          "Use of undeclared class": 52,
+          "Use of undeclared data property": 62,
+          "Use of undeclared datatype": 21,
+          "Use of undeclared object property": 59,
+          "Use of unknown datatype": 6
+        }
+      },
+      "profile-EL": {
+        "accepted": false,
+        "exit": 1,
+        "violations": {
+          "Axiom type not allowed in profile": 11,
+          "Cannot pun between properties": 537,
+          "Datatype IRI also used as Class IRI": 7,
+          "Use of data range not in profile": 27,
+          "Use of defined datatype in datatype restriction": 14,
+          "Use of reserved vocabulary for annotation property IRI": 9,
+          "Use of reserved vocabulary for class IRI": 3,
+          "Use of reserved vocabulary for object property IRI": 3,
+          "Use of undeclared annotation property": 1477,
+          "Use of undeclared class": 52,
+          "Use of undeclared data property": 62,
+          "Use of undeclared datatype": 21,
+          "Use of undeclared object property": 59,
+          "Use of unknown datatype": 6
+        }
+      }
+    },
+    "pao.owl": {
+      "profile-DL": {
+        "accepted": false,
+        "exit": 1,
+        "violations": {}
+      },
+      "profile-EL": {
+        "accepted": false,
+        "exit": 1,
+        "violations": {}
+      }
+    },
+    "pato-base.owl": {
+      "profile-DL": {
+        "accepted": true,
+        "exit": 0,
+        "log": [
+          "OWL 2 DL Profile Report: [Ontology and imports closure in profile]"
+        ],
+        "violations": {}
+      },
+      "profile-EL": {
+        "accepted": true,
+        "exit": 0,
+        "log": [
+          "OWL 2 EL Profile Report: [Ontology and imports closure in profile]"
+        ],
+        "violations": {}
+      }
+    },
+    "prov-o.ttl": {
+      "profile-DL": {
+        "accepted": false,
+        "exit": 1,
+        "violations": {
+          "Cannot pun between properties": 13
+        }
+      },
+      "profile-EL": {
+        "accepted": false,
+        "exit": 1,
+        "violations": {
+          "Axiom type not allowed in profile": 3,
+          "Cannot pun between properties": 13,
+          "Class expressions not allowed in profile": 7,
+          "Last property in chain not in imposed data range for data range": 13
+        }
+      }
+    },
+    "rights-ontology.ttl": {
+      "profile-DL": {
+        "accepted": false,
+        "exit": 1,
+        "violations": {
+          "Use of reserved vocabulary for class IRI": 12,
+          "Use of undeclared annotation property": 32,
+          "Use of undeclared object property": 28
+        }
+      },
+      "profile-EL": {
+        "accepted": false,
+        "exit": 1,
+        "violations": {
+          "Class expressions not allowed in profile": 6,
+          "Use of reserved vocabulary for class IRI": 24,
+          "Use of undeclared annotation property": 32,
+          "Use of undeclared object property": 28
+        }
+      }
+    },
+    "ro-core.owl": {
+      "profile-DL": {
+        "accepted": true,
+        "exit": 0,
+        "log": [
+          "OWL 2 DL Profile Report: [Ontology and imports closure in profile]"
+        ],
+        "violations": {}
+      },
+      "profile-EL": {
+        "accepted": false,
+        "exit": 1,
+        "violations": {
+          "Axiom type not allowed in profile": 21,
+          "Class expressions not allowed in profile": 4,
+          "Last property in chain not in imposed data range for data range": 1
+        }
+      }
+    },
+    "schemaorg-30.1.ttl": {
+      "profile-DL": {
+        "accepted": false,
+        "exit": 1,
+        "violations": {
+          "Use of reserved vocabulary for annotation property IRI": 1,
+          "Use of reserved vocabulary for class IRI": 3,
+          "Use of undeclared annotation property": 7192,
+          "Use of undeclared class": 24
+        }
+      },
+      "profile-EL": {
+        "accepted": false,
+        "exit": 1,
+        "violations": {
+          "Use of reserved vocabulary for annotation property IRI": 1,
+          "Use of reserved vocabulary for class IRI": 3,
+          "Use of undeclared annotation property": 7192,
+          "Use of undeclared class": 24
+        }
+      }
+    },
+    "sdo-1.9.0.ttl": {
+      "profile-DL": {
+        "accepted": true,
+        "exit": 0,
+        "log": [
+          "OWL 2 DL Profile Report: [Ontology and imports closure in profile]"
+        ],
+        "violations": {}
+      },
+      "profile-EL": {
+        "accepted": false,
+        "exit": 1,
+        "violations": {
+          "Axiom type not allowed in profile": 7,
+          "Class expressions not allowed in profile": 20,
+          "Use of data range not in profile": 16
+        }
+      }
+    },
+    "skos-core.rdf": {
+      "profile-DL": {
+        "accepted": false,
+        "exit": 1,
+        "violations": {
+          "Use of reserved vocabulary for class IRI": 1,
+          "Use of undeclared annotation property": 7
+        }
+      },
+      "profile-EL": {
+        "accepted": false,
+        "exit": 1,
+        "violations": {
+          "Axiom type not allowed in profile": 9,
+          "Class expressions not allowed in profile": 1,
+          "Use of reserved vocabulary for class IRI": 1,
+          "Use of undeclared annotation property": 7
+        }
+      }
+    },
+    "sosa.ttl": {
+      "profile-DL": {
+        "accepted": true,
+        "exit": 0,
+        "log": [
+          "OWL 2 DL Profile Report: [Ontology and imports closure in profile]"
+        ],
+        "violations": {}
+      },
+      "profile-EL": {
+        "accepted": false,
+        "exit": 1,
+        "violations": {
+          "Axiom type not allowed in profile": 9,
+          "Use of anonymous individual": 1
+        }
+      }
+    },
+    "ssn.ttl": {
+      "profile-DL": {
+        "accepted": false,
+        "exit": 1,
+        "violations": {}
+      },
+      "profile-EL": {
+        "accepted": false,
+        "exit": 1,
+        "violations": {}
+      }
+    },
+    "tractusx-ontology.ttl": {
+      "profile-DL": {
+        "accepted": false,
+        "exit": 1,
+        "violations": {
+          "Cannot pun between properties": 54,
+          "Datatype IRI also used as Class IRI": 8,
+          "Use of reserved vocabulary for class IRI": 1,
+          "Use of undeclared data property": 4,
+          "Use of undeclared object property": 14
+        }
+      },
+      "profile-EL": {
+        "accepted": false,
+        "exit": 1,
+        "violations": {
+          "Axiom type not allowed in profile": 8,
+          "Cannot pun between properties": 54,
+          "Datatype IRI also used as Class IRI": 8,
+          "Use of data range not in profile": 19,
+          "Use of reserved vocabulary for class IRI": 2,
+          "Use of undeclared data property": 4,
+          "Use of undeclared object property": 14
+        }
+      }
+    },
+    "tractusx-taxonomy.ttl": {
+      "profile-DL": {
+        "accepted": false,
+        "exit": 1,
+        "violations": {
+          "Use of undeclared annotation property": 184,
+          "Use of undeclared class": 52
+        }
+      },
+      "profile-EL": {
+        "accepted": false,
+        "exit": 1,
+        "violations": {
+          "Use of undeclared annotation property": 184,
+          "Use of undeclared class": 104
+        }
+      }
+    }
+  },
+  "host": {
+    "docker_ncpu_memtotal": "14 8318910464",
+    "load_average_1m": "43.07 58.45 37.54",
+    "robot": "ROBOT version 1.9.11"
+  },
+  "image": "ontolint-robot:1.9.11"
+}
