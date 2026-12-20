@@ -287,3 +287,9 @@ def test_owl005_owl006_terminate_on_a_sub_property_cycle() -> None:
 def test_a_deprecated_super_property_still_gives_its_sub_property_its_signature() -> None:
     deprecated = f"{SUB} ex:q rdfs:domain ex:A ; owl:deprecated true ."
     assert foci(deprecated, "OWL005") == []
+
+
+def test_a_deprecated_super_property_still_gives_its_sub_property_its_range() -> None:
+    """The range side of the choice above: deprecating the super-property does not take its signature away."""
+    deprecated = f"{SUB} ex:q rdfs:range ex:B ; owl:deprecated true ."
+    assert foci(deprecated, "OWL006") == []

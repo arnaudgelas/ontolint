@@ -390,6 +390,22 @@ def test_unsigned_properties_count_a_signature_inherited_through_sub_property_of
     assert _names(found.denominator) == ["a", "b", "c", "d", "e", "f"]
 
 
+def test_unsigned_properties_count_a_signature_inherited_through_an_equivalent_property_or_a_hint() -> None:
+    """METRIC008 reads the closure OWL005 and OWL006 read: equivalence both ways, and a hint as a domain and a range."""
+    ctx = _ctx(
+        "ex:a a owl:ObjectProperty ; rdfs:domain ex:A ; rdfs:range ex:A . ex:b a owl:ObjectProperty ;"
+        " owl:equivalentProperty ex:a . ex:c a owl:ObjectProperty . ex:a owl:equivalentProperty ex:c ."
+        " ex:h a owl:ObjectProperty ; <https://schema.org/domainIncludes> ex:A ;"
+        " <https://schema.org/rangeIncludes> ex:A ."
+        " ex:i a owl:ObjectProperty ; rdfs:subPropertyOf ex:h . ex:j a owl:ObjectProperty ; rdfs:range ex:A ."
+        " ex:k a owl:ObjectProperty ; rdfs:subPropertyOf ex:j . ex:l a owl:ObjectProperty ."
+    )
+    found = measure(ctx, "unsigned_properties")
+    assert isinstance(found, TermRatio)
+    assert _names(found.numerator) == ["l"]  # j and k have a range only: one side is enough, the metric wants both open
+    assert _names(found.denominator) == ["a", "b", "c", "h", "i", "j", "k", "l"]
+
+
 def test_label_language_coverage_counts_labelled_owned_terms() -> None:
     ctx = _ctx(
         "ex:A a owl:Class ; rdfs:label 'a'@en , 'a' . ex:B a owl:Class ; rdfs:label 'b' . ex:C a owl:Class ."
