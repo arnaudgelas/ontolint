@@ -175,7 +175,9 @@ The primary report is written before the `--also-write` files, and a file cannot
 object, SARIF `exitCode` and `executionSuccessful`, and the verdict line of the Markdown summary describe **the lint**: they say 0 or 1 for the
 findings, and 2 only for a rule or measurement that delivered no verdict. When a report file cannot be written, the process exits 2
 (`TOOL001`, `output_failed`) while a file that was written still says 0 or 1. A consumer that must know whether every file arrived reads the
-process exit status, which is what the Action's `exit-code` output does, or checks that the file exists.
+process exit status, which is what the Action's `exit-code` output does. A file that exists does not prove it arrived: a file left by
+an earlier run is still there when this run fails before rewriting it, and files written in one run can be fresh while another is
+stale. A consumer that cannot read the status needs its own freshness check, or gives each run an empty output directory.
 
 Staging every target in temporary files and renaming them only when all succeed, so that each report could carry the final status, was
 considered (#344) and **rejected**:
