@@ -314,3 +314,31 @@ operator, a missing report, or a non-zero pytest exit status. Set
 first scheduled runs establish that baseline, which is why the default is
 advisory. A release must not be cut while the latest scheduled run is red in
 blocking mode.
+
+## Which tests only the mutation-driven layer kills (#318)
+
+The tests in `tests/test_mutation_*.py` and `tests/test_coverage_*.py` (the *layer*) were written to kill a surviving
+mutant or to cover a line. Whether they kill anything that no other test kills is read with
+`scripts/mutation_layer.py`, from two runs of the same commit and scope, and it is the question before any of them is
+deleted.
+
+The report cannot give a kill matrix. With `--gremlin-parallel`, which is how the job runs, every `killing_test` of
+`gremlins.json` is `"unknown"`, and even a known one would be only the first test that failed. What the report does hold
+is `selected_tests`, the tests run against each mutant. Two runs and that list bound the answer from both sides:
+
+1. The baseline (the job's command, with `--gremlin-clear-cache --gremlin-report=json`): keep `gremlins.json`.
+2. The same run with `--ignore-glob='tests/test_mutation_*.py' --ignore-glob='tests/test_coverage_*.py'`: keep its
+   `gremlins.json`. A mutant that is zapped in the first and survives in the second is killed by the layer only.
+3. `uv run python scripts/mutation_layer.py compare baseline.json without-layer.json --full-scope --collect`.
+
+The output has three classes of layer test. *Proven necessary*: the only layer test selected for a layer-only mutant, so
+the only killer of it. *Candidates*: selected for no layer-only mutant, so the only killer of no mutant (the argument is
+in the script's docstring and checked against a brute-force model in `tests/test_mutation_layer_ablation.py`).
+*Undetermined*: sharing a layer-only mutant with others; one more run with the test or its file deselected settles it.
+Candidates are a bound on what can go, not a verdict: the reading is of mutants, not of the behaviour a test states, and
+`--full-scope` must only be given for two whole-scope runs, since in a narrowed run a test that kills mutants elsewhere
+looks useless. A mutant that times out or errors without the layer is counted as unclear, never as layer-only.
+
+A full-scope pair of runs is two jobs of about two hours each; the job cannot yet be asked to leave the layer out
+(its `paths` input narrows the mutated files, not the tests), so the second run is made by a maintainer on a machine that
+can spend the time, or after the issue that adds that input. No test is deleted on the evidence of a narrowed run.
