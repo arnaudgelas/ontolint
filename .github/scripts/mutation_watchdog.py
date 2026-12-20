@@ -2,8 +2,8 @@
 
 Four scheduled and dispatched runs printed ``Progress N/N`` and then nothing until the 180 minute limit cut them.  The
 reports were never written and the cause is not known.  This supervisor starts the command in a session of its own,
-copies its output to ``LOG`` and to the console (what ``tee`` did), and when the command has written nothing for
-``IDLE_SECONDS`` it
+copies its output to ``LOG`` and to the console (what ``tee`` did), and when the command has written nothing, and no new
+process has registered with the hook (below), for ``IDLE_SECONDS`` it
 
 1. sends SIGUSR1 to the registered processes and appends their dumps to the log;
 2. sends SIGTERM to the command's process group, to the registered processes and to the groups they lead, then
@@ -76,6 +76,31 @@ HOOK_DIR = Path(__file__).parent / "hang_dump"
 
 def is_idle(last_output: float, now: float, idle_seconds: float) -> bool:
     return now - last_output >= idle_seconds
+
+
+class _Registrations:
+    """When a process last registered with the hook, for the clock of the silence (issue #357).
+
+    pytest-gremlins prints nothing while it confirms, one distinct selection after another, each mutant that timed
+    out: it runs the unmutated selection in a new pytest process, up to the mutant timeout, and twice as long was
+    measured.  That phase comes after the last ``Progress N/N`` and lasts as many times that as there are selections.
+    Each of those processes loads the hook and leaves its dump file, so a run that is working shows a new file about
+    every minute where a run that is stuck shows none.  A file is kept after its process ends, so a process that came
+    and went between two polls still counts.
+    """
+
+    def __init__(self, dump_dir: Path, now: float) -> None:
+        self.dump_dir = dump_dir
+        self.seen: set[str] = set()
+        self.latest = now
+
+    def poll(self, now: float) -> float:
+        """The time of the newest registration seen so far, after reading the directory once more."""
+        names = {path.name for path in _dump_files(self.dump_dir)}
+        if names - self.seen:
+            self.seen |= names
+            self.latest = now
+        return self.latest
 
 
 def holds_registration(path: Path) -> bool:
@@ -384,7 +409,7 @@ def _supervise(  # noqa: PLR0913
         copier.start()
         timed_out = False
         try:  # the command is owned from here: whatever ends the wait, the teardown below runs
-            timed_out = _wait(proc, copier, idle_seconds, poll, cancelled)
+            timed_out = _wait(proc, copier, idle_seconds, poll, cancelled, dump_dir=dump_dir)
             if timed_out:
                 _dump_stacks(output, dump_dir, idle_seconds, dump_wait, cancelled)
         except _Cancelled:
@@ -425,19 +450,27 @@ def _status(
     return 128 - returncode if returncode < 0 else returncode
 
 
-def _wait(
-    proc: subprocess.Popen[bytes], copier: _Copier, idle_seconds: float, poll: float, cancelled: _Cancellation
+def _wait(  # noqa: PLR0913
+    proc: subprocess.Popen[bytes],
+    copier: _Copier,
+    idle_seconds: float,
+    poll: float,
+    cancelled: _Cancellation,
+    *,
+    dump_dir: Path,
 ) -> bool:
-    """Wait for the command to end (``False``) or to go silent for ``idle_seconds`` (``True``)."""
+    """Wait for the command to end (``False``) or for ``idle_seconds`` with no output and no new process (``True``)."""
     if cancelled:  # a signal that came while the command was being started
         raise _Cancelled
     cancelled.armed = True
+    registrations = _Registrations(dump_dir, time.monotonic())
     try:
         while True:
             try:
                 proc.wait(timeout=poll)
             except subprocess.TimeoutExpired:
-                if is_idle(copier.last_output, time.monotonic(), idle_seconds):
+                now = time.monotonic()
+                if is_idle(max(copier.last_output, registrations.poll(now)), now, idle_seconds):
                     return True
             else:
                 return False
