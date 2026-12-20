@@ -114,6 +114,17 @@ as a file object, and a Python that reports it at exit printed a `ResourceWarnin
 The hook holds a descriptor now. What a runner can still change is the interpreter build, the signal delivery of a
 cancelled job and the full-scope run, which is what the list below asks for.
 
+Where the time of a run goes (#299). For each run whose job log it can read, the script also prints the minutes before
+the first mutant (the coverage pre-scan), the minutes on the mutants, and the minutes from the last mutant to the
+output that follows it, with the number of timeouts of `gremlins.json`. It takes them from the runner's stamps on the
+`Progress N/N` lines: the newline after the last one is held back until the report is printed, so the stamp of the last
+`Progress` line is the end of the wait after the last mutant, and the one before it the last mutant. The wait includes
+the gap of one mutant. The first supervised full run (scheduled run 49374035799, 2026-12-14, 3188 mutants) read:
+20.0 minutes of pre-scan, 117.7 minutes on the mutants, then 25.3 minutes of silence, which is the supervisor's 25
+minutes: before the last mutant the job had used 138 of its 180 minutes, and what came after is the confirmation of the
+timed-out mutants described above. The nine silent minutes of run 46122669870 (#299), on the same phase, are about
+nine selections at a minute each if the plugin's 30 s default applies; its raw log is the only place that could tell.
+
 What the maintainer runs (the token of an automated session cannot dispatch):
 
 1. One narrowed dispatch, `gh workflow run validation.yml -f paths=src/ontolint/imports.py`: the table must show

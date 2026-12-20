@@ -51,6 +51,8 @@ ORPHAN = re.compile(r"Terminate orphan process: pid \((\d+)\) \(([^)]*)\)")
 JUDGED_LINE = re.compile(r"mutation policy judged exit status: (\d+)$", re.MULTILINE)
 GATE_READ = re.compile(r"overall: \d+(?:\.\d+)?% \(minimum ")
 NEXT_STEP = "##[group]Run "
+LOG_LINE = re.compile(r"^[^\t]*\t[^\t]*\t(\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d+)?)Z (.*)$")
+START_MARK = "mutation_watchdog.py mutation.log"
 # The supervisor's last lines (.github/scripts/mutation_watchdog.py, ``_status``), matched whole at the end of a line:
 # the text alone, printed by anything else, is not the supervisor's.
 HANG_LINE = re.compile(r"::error::the command was ended after [\d.]+ silent minutes$", re.MULTILINE)
@@ -78,6 +80,22 @@ the job was cut at its time limit with the log ending on ``Progress N/N`` and no
 *cancelled*: cut another way.  *uncertain*: the supervisor's line and the status disagree, or a 124 without the line.
 *no evidence*: no artifact to read.  *failed*: anything else."""
 Gh = Callable[[Sequence[str]], str]
+
+
+@dataclass(frozen=True)
+class Phases:
+    """How long a run spent before its first mutant, on the mutants, and waiting for the output that follows the last.
+
+    pytest-gremlins prints ``Progress N/N`` for each mutant, then confirms the mutants that timed out, one distinct
+    selection after another and silently (#299), and only then prints its report.  The runner stamps a line when it
+    ends, and the newline after the last ``Progress`` is held back until that output, so the stamp of the last
+    ``Progress`` line is the end of the wait and the one before it the last mutant: ``tail`` is the wait, with the
+    gap of one mutant.  A run that was ended in that wait has the supervisor's 25 minutes in it.
+    """
+
+    prescan: float  # seconds from the start of the command to the first Progress
+    mutants: float  # seconds from the first Progress to the one before the last
+    tail: float | None  # seconds from that one to the last Progress line; None when the log stops before N/N
 
 
 @dataclass
@@ -108,6 +126,8 @@ class Reading:
     stacks: list[str] = field(default_factory=list)
     orphans: list[str] = field(default_factory=list)
     checks: dict[str, bool] = field(default_factory=dict)
+    phases: Phases | None = None
+    timed_out_mutants: int | None = None
 
 
 def _steps(job: Mapping[str, Any] | None) -> dict[str, str]:
@@ -142,6 +162,38 @@ def last_progress(log: str | None) -> str:
     """The last ``Progress N/N`` of the log, ``""`` without one."""
     found = PROGRESS.findall(log or "")
     return f"{found[-1][0]}/{found[-1][1]}" if found else ""
+
+
+def _stamp(value: str) -> datetime:
+    """A runner stamp (nanoseconds) as a time; ``fromisoformat`` takes at most microseconds."""
+    whole, _, fraction = value.partition(".")
+    return datetime.fromisoformat(f"{whole}.{fraction[:6]}" if fraction else whole)
+
+
+def phases(job_log: str | None) -> Phases | None:
+    """The pre-scan, the mutants and the wait after the last of them, read from the stamps of the job log.
+
+    ``None`` without the log or without three ``Progress`` lines (a run served from the cache, or a narrow one).
+    """
+    if not job_log:
+        return None
+    start: datetime | None = None
+    progress: list[tuple[datetime, int, int]] = []
+    for line in job_log.splitlines():
+        match = LOG_LINE.match(line)
+        if match is None:
+            continue
+        stamp, text = _stamp(match.group(1)), match.group(2)
+        if start is None and START_MARK in text:
+            start = stamp
+        found = PROGRESS.findall(text)
+        if found:
+            progress.append((stamp, int(found[-1][0]), int(found[-1][1])))
+    if start is None or len(progress) < 3:  # noqa: PLR2004 -- the first, the one before the last, the last
+        return None
+    first, before, last = progress[0][0], progress[-2][0], progress[-1]
+    tail = (last[0] - before).total_seconds() if last[1] == last[2] else None
+    return Phases((first - start).total_seconds(), (before - first).total_seconds(), tail)
 
 
 def _ends_on_completed_progress(log: str) -> bool:
@@ -283,7 +335,16 @@ def read(evidence: Evidence) -> Reading:
         stacks=stacks(evidence.mutation_log),
         orphans=[f"{pid} ({name})" for pid, name in ORPHAN.findall(evidence.job_log or "")],
         checks=checks(evidence),
+        phases=phases(evidence.job_log),
+        timed_out_mutants=_timed_out(evidence.report),
     )
+
+
+def _timed_out(report: Mapping[str, Any] | None) -> int | None:
+    """The mutants the report counts as timeouts, the ones whose confirmation is the silent wait."""
+    summary = (report or {}).get("summary")
+    value = summary.get("timeout") if isinstance(summary, Mapping) else None
+    return value if isinstance(value, int) and not isinstance(value, bool) else None
 
 
 DISPATCH = "workflow_dispatch"
@@ -342,6 +403,15 @@ def render(readings: Sequence[Reading], *, streak: bool = True) -> str:
         count,
         "Verdicts: " + (", ".join(f"{v}: {verdicts[v]}" for v in VERDICTS if verdicts[v]) or "none") + ".",
     ]
+    for r in sorted((r for r in readings if r.phases), key=lambda r: r.created_at, reverse=True):
+        assert r.phases is not None  # noqa: S101 -- narrowed by the filter above
+        tail = "" if r.phases.tail is None else f", then {r.phases.tail / 60:.1f} min to the output after the last"
+        timeouts = "" if r.timed_out_mutants is None else f"; the report counts {r.timed_out_mutants} timeouts"
+        lines += [
+            "",
+            f"Run {r.run_id} phases: {r.phases.prescan / 60:.1f} min before the first mutant, "
+            f"{r.phases.mutants / 60:.1f} min on the mutants{tail}{timeouts}.",
+        ]
     hung = [r for r in readings if r.stacks or r.orphans]
     for r in hung:
         lines += ["", f"Run {r.run_id}:"]
