@@ -188,6 +188,58 @@ def test_the_table_names_each_run_the_streak_and_the_stacks() -> None:
     assert "* orphan ended by the runner: 5 (uv)" in text
 
 
+def _stamped(*lines: tuple[str, str]) -> str:
+    """A job log as ``gh run view --log`` prints it: job, step, a stamp to the nanosecond, the text."""
+    return "\n".join(f"Mutation testing\tUNKNOWN STEP\t2026-12-14T{stamp}Z {text}" for stamp, text in lines) + "\n"
+
+
+PHASED = _stamped(
+    ("19:33:54.1000000", "python3 .github/scripts/mutation_watchdog.py mutation.log 0 -- uv run pytest"),
+    ("19:53:53.8000000", "pytest-gremlins: Progress 1/3"),
+    ("19:53:59.0000000", "pytest-gremlins: Progress 2/3"),
+    ("20:03:53.8000000", "pytest-gremlins: Progress 3/3::error::no output for 25 minutes; dumping 4 processes"),
+)
+
+
+def test_the_phases_are_read_from_the_stamps_of_the_job_log() -> None:
+    found = script.phases(PHASED)
+    assert found is not None
+    assert found.prescan == pytest.approx(19 * 60 + 59.7)
+    assert found.mutants == pytest.approx(5.2)
+    assert found.tail == pytest.approx(10 * 60 - 5.2)
+
+
+def test_a_log_that_stops_before_the_last_progress_has_no_tail_and_one_without_three_has_no_phases() -> None:
+    cut = _stamped(*_lines(PHASED)[:-1], ("20:03:53.8000000", "pytest-gremlins: Progress 3/9"))
+    found = script.phases(cut)
+    assert found is not None
+    assert found.tail is None
+    assert script.phases(_stamped(*_lines(PHASED)[:3])) is None  # the start and two progress lines
+    assert script.phases(None) is None
+    assert script.phases("") is None
+    assert script.phases("no stamps here\nProgress 1/3\nProgress 2/3\nProgress 3/3\n") is None
+
+
+def _lines(log: str) -> list[tuple[str, str]]:
+    return [(row.split("\t")[2][11:27], row.split("\t")[2][29:]) for row in log.splitlines()]
+
+
+def test_the_table_gives_the_phases_and_the_timeouts_of_a_run() -> None:
+    reading = script.read(_evidence(HANG_LOG, _job("failure", policy="failure"), report=False, job_log=PHASED))
+    text = script.render([reading])
+    assert "Run 1 phases: 20.0 min before the first mutant, 0.1 min on the mutants, then 9.9 min to the output" in text
+    assert "timeouts" not in text  # no report, no count
+    reading.timed_out_mutants = 12
+    assert "; the report counts 12 timeouts." in script.render([reading])
+
+
+def test_the_timeouts_are_the_reports_summary_and_nothing_else_is_taken_for_them() -> None:
+    assert script._timed_out({"summary": {"timeout": 12}}) == 12  # noqa: PLR2004
+    assert script._timed_out({"summary": {"timeout": True}}) is None
+    assert script._timed_out({"summary": []}) is None
+    assert script._timed_out(None) is None
+
+
 class FakeGh:
     """``gh`` for one run: its jobs, the mutation job's log, and an artifact (or none)."""
 
