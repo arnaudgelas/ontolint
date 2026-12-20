@@ -312,8 +312,7 @@
           "counts": {
             "CLS004": 1,
             "LEX002": 15,
-            "LEX016": 1,
-            "OWL005": 1
+            "LEX016": 1
           }
         },
         "disciplines/isq.ttl": {
@@ -321,7 +320,6 @@
             "CLS004": 20,
             "CLS011": 3,
             "LEX010": 1,
-            "LEX015": 3,
             "LEX016": 5,
             "LEX020": 5,
             "OWL011": 6
@@ -331,8 +329,7 @@
           "counts": {
             "CLS004": 2,
             "LEX002": 84,
-            "LEX016": 1,
-            "OWL005": 2
+            "LEX016": 1
           }
         },
         "disciplines/materials.ttl": {
@@ -346,7 +343,6 @@
           "counts": {
             "CLS004": 1,
             "LEX002": 16,
-            "OWL005": 1,
             "OWL006": 3,
             "OWL011": 1
           }
@@ -357,22 +353,18 @@
             "LEX002": 2,
             "LEX010": 5,
             "LEX020": 6,
-            "OWL005": 10,
             "OWL006": 7,
             "OWL011": 3
           }
         },
         "disciplines/models.ttl": {
           "counts": {
-            "LEX002": 3,
-            "OWL005": 2,
-            "OWL006": 2
+            "LEX002": 3
           }
         },
         "disciplines/properties.ttl": {
           "counts": {
-            "LEX002": 2,
-            "OWL006": 1
+            "LEX002": 2
           }
         },
         "disciplines/units/sidimensionalunits.ttl": {
@@ -415,30 +407,24 @@
             "LEX002": 18,
             "LEX016": 3,
             "LEX020": 2,
-            "OWL005": 43,
-            "OWL006": 43,
             "OWL011": 1
           }
         },
         "perspectives/holistic.ttl": {
           "counts": {
-            "LEX002": 1,
-            "OWL005": 1
+            "LEX002": 1
           }
         },
         "perspectives/persistence.ttl": {
           "counts": {
             "LEX002": 19,
-            "LEX020": 1,
-            "OWL005": 23,
-            "OWL006": 20
+            "LEX020": 1
           }
         },
         "perspectives/reductionistic.ttl": {
           "counts": {
             "CLS007": 1,
             "LEX016": 1,
-            "OWL005": 4,
             "OWL011": 2
           }
         },
@@ -446,15 +432,12 @@
           "counts": {
             "LEX002": 24,
             "LEX016": 1,
-            "LEX020": 1,
-            "OWL005": 27,
-            "OWL006": 27
+            "LEX020": 1
           }
         },
         "reference/agency.ttl": {
           "counts": {
-            "LEX016": 1,
-            "OWL005": 1
+            "LEX016": 1
           }
         },
         "reference/persholistic.ttl": {
@@ -479,8 +462,7 @@
           "counts": {
             "LEX002": 3,
             "LEX016": 1,
-            "OWL004": 1,
-            "OWL005": 3
+            "OWL004": 1
           }
         }
       }
@@ -529,7 +511,7 @@
             "LEX020": 1,
             "LEX025": 9,
             "ONT005": 1,
-            "OWL005": 7,
+            "OWL005": 5,
             "OWL006": 7,
             "OWL011": 5
           }
@@ -590,8 +572,7 @@
             "LEX012": 1,
             "LEX020": 3,
             "OWL004": 24,
-            "OWL005": 10,
-            "OWL006": 9,
+            "OWL005": 1,
             "OWL013": 33,
             "OWL014": 12,
             "OWL022": 3,
@@ -771,12 +752,11 @@
         "skos-core.rdf": {
           "counts": {
             "LEX020": 1,
-            "METRIC008": 1,
             "ONT003": 1,
             "ONT004": 1,
             "ONT005": 1,
-            "OWL005": 13,
-            "OWL006": 12
+            "OWL005": 2,
+            "OWL006": 1
           }
         }
       }
