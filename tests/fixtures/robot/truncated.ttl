@@ -1,0 +1,5 @@
+@prefix : <https://e.test/robot#> .
+@prefix owl: <http://www.w3.org/2002/07/owl#> .
+
+<https://e.test/robot> a owl:Ontology .
+:A a owl:Class ;

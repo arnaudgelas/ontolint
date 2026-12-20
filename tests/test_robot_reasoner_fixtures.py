@@ -1,0 +1,167 @@
+"""The ROBOT behaviour ADR 0001 observes, committed as fixtures with what ROBOT 1.9.11 printed for each (#177).
+
+``tests/fixtures/robot/expected.json`` was recorded by ``scripts/robot_fixtures.py record`` with the ROBOT image.  The
+first tests read it and state, in code, each row of the ADR's tables that these fixtures can show: no container is
+needed.  The last test runs the real image and compares, and runs only when ``ONTOLINT_ROBOT_IMAGE`` names one (the
+Validation workflow sets it), so a ROBOT release that rewords a message fails there first.
+
+Nothing here is an adapter or defines a verdict: ADR 0001 is Proposed (#176) and the parser contract is not written.
+"""
+
+# ruff: noqa: PLR2004
+
+from __future__ import annotations
+
+import importlib.util
+import json
+import os
+import shutil
+import sys
+from pathlib import Path
+from typing import Any
+
+import pytest
+
+ROOT = Path(__file__).parent.parent
+sys.path.insert(0, str(ROOT / "scripts"))
+spec = importlib.util.spec_from_file_location("robot_fixtures", ROOT / "scripts" / "robot_fixtures.py")
+assert spec is not None
+assert spec.loader is not None
+fixtures = importlib.util.module_from_spec(spec)
+sys.modules["robot_fixtures"] = fixtures
+spec.loader.exec_module(fixtures)
+
+RECORDED: dict[str, Any] = json.loads(fixtures.EXPECTED.read_text(encoding="utf-8"))["cases"]
+LABELS = [label for label, _command in fixtures.COMMANDS]
+HERMIT, ELK = "reason-HermiT", "reason-ELK"
+ADVERSE = "ERROR org.obolibrary.robot.ReasonerHelper - "
+INCONSISTENT = ADVERSE + "The ontology is inconsistent. TIP: use a tool like Protege to find explanations"
+
+
+def case(name: str) -> dict[str, Any]:
+    return RECORDED[name]
+
+
+def test_every_fixture_file_is_a_case_or_an_import_of_one() -> None:
+    files = {path.name for path in fixtures.FIXTURES.iterdir() if path.name != "expected.json"}
+    assert set(fixtures.CASES) <= files
+    assert files - set(fixtures.CASES) == {"catalog-v001.xml", "import-inconsistent-part.ttl"}
+    assert set(RECORDED) == set(fixtures.CASES)
+    assert all(set(RECORDED[name]) == set(LABELS) for name in RECORDED)
+
+
+def test_a_consistent_file_inside_both_profiles_is_silent_and_writes_the_reasoned_ontology() -> None:
+    result = case("consistent-dl.ttl")
+    for label in ("profile-DL", "profile-EL"):
+        assert result[label]["accepted"] is True
+        assert result[label]["violation_kinds"] == {}
+    for label in (HERMIT, ELK):
+        assert result[label] == {"exit": 0, "log": [], "wrote_output": True}
+
+
+def test_an_unsatisfiable_class_is_a_message_on_exit_1_and_writes_nothing() -> None:
+    expected = [
+        ADVERSE + "There are 1 unsatisfiable classes in the ontology.",
+        ADVERSE + "    unsatisfiable: https://e.test/robot#U",
+    ]
+    for label in (HERMIT, ELK):
+        assert case("unsatisfiable.ttl")[label] == {"exit": 1, "log": expected, "wrote_output": False}
+    assert case("unsatisfiable.ttl")["profile-DL"]["accepted"] is True
+
+
+def test_an_inconsistent_ontology_is_one_message_on_exit_1_and_writes_nothing() -> None:
+    for label in (HERMIT, ELK):
+        assert case("inconsistent.ttl")[label] == {"exit": 1, "log": [INCONSISTENT], "wrote_output": False}
+
+
+def test_owl_full_input_is_silent_success_for_both_reasoners_and_rejected_by_the_profile_run() -> None:
+    result = case("owl-full.ttl")
+    for label in (HERMIT, ELK):
+        assert result[label] == {"exit": 0, "log": [], "wrote_output": True}  # indistinguishable from a clean file
+    assert result["profile-DL"]["accepted"] is False
+    assert result["profile-DL"]["exit"] == 1
+    assert result["profile-DL"]["violation_kinds"] != {}
+
+
+def test_input_outside_el_is_silent_for_elk_and_rejected_by_the_el_profile_run() -> None:
+    result = case("el-outside.ttl")
+    assert result[ELK] == {"exit": 0, "log": [], "wrote_output": True}  # ELK says nothing about what it ignored
+    assert result["profile-EL"]["accepted"] is False
+    assert result["profile-EL"]["violation_kinds"] == {"Class expressions not allowed in profile": 2}
+    assert result["profile-DL"]["accepted"] is True
+
+
+@pytest.mark.parametrize("name", ["malformed.ttl", "truncated.ttl"])
+def test_input_ROBOT_cannot_read_ends_on_exit_1_with_no_verdict_and_no_output(name: str) -> None:
+    for label in LABELS:
+        assert case(name)[label]["exit"] == 1
+    for label in ("profile-DL", "profile-EL"):
+        assert case(name)[label]["accepted"] is False
+        assert case(name)[label]["violation_kinds"] == {}
+    for label in (HERMIT, ELK):
+        assert case(name)[label]["wrote_output"] is False
+        assert not any(line.startswith(ADVERSE) for line in case(name)[label]["log"])
+
+
+def test_a_declared_import_ROBOT_cannot_load_fails_every_command() -> None:
+    for label in LABELS:
+        record = case("import-unresolvable.ttl")[label]
+        assert record["exit"] == 1
+        first = record["first_line"] if label.startswith("profile") else record["log"][0]
+        assert first.startswith("org.semanticweb.owlapi.model.UnloadableImportException: Could not load imported")
+    assert case("import-unresolvable.ttl")[HERMIT]["wrote_output"] is False
+
+
+def test_a_loaded_import_decides_the_verdict_and_the_same_root_without_it_passes_for_the_file_alone() -> None:
+    for label in (HERMIT, ELK):
+        assert case("import-inconsistent-root.ttl")[label] == {"exit": 1, "log": [INCONSISTENT], "wrote_output": False}
+        assert case("import-inconsistent-root-without-import.ttl")[label] == {
+            "exit": 0,
+            "log": [],
+            "wrote_output": True,
+        }
+    assert case("import-inconsistent-root.ttl")["profile-DL"]["accepted"] is True  # profile and reasoner see one graph
+
+
+def test_a_profile_report_is_reduced_to_what_is_stable() -> None:
+    lines = [
+        "OWL 2 DL Profile Report: Ontology and imports closure NOT in profile. The following violations are present:",
+        "Use of undeclared class: <urn:b> in x [_:genid1]",
+        "\tat org.example.Frame(File.java:1)",
+        "Use of undeclared class: <urn:a> in y [_:genid2]",
+    ]
+    command = fixtures.COMMANDS[0][1]
+    forward = fixtures.reduce(command, {"exit": 1, "log": lines})
+    backward = fixtures.reduce(command, {"exit": 1, "log": [lines[0], *reversed(lines[1:])]})
+    assert (
+        forward
+        == backward
+        == {
+            "exit": 1,
+            "accepted": False,
+            "violation_kinds": {"Use of undeclared class": 2},
+            "first_line": lines[0],
+        }
+    )
+
+
+def test_a_difference_names_the_case_and_the_command() -> None:
+    changed = json.loads(json.dumps({"cases": RECORDED}))
+    changed["cases"]["inconsistent.ttl"][HERMIT]["log"] = ["ERROR something else"]
+    extra = changed["cases"]["inconsistent.ttl"]
+    changed["cases"]["a-new-case.ttl"] = extra
+    found = fixtures.differences({"cases": RECORDED}, changed)
+    assert len(found) == 2
+    assert found[0].startswith("inconsistent.ttl reason-HermiT: expected ")
+    assert found[1] == "a-new-case.ttl: observed but not recorded"
+    assert fixtures.differences({"cases": RECORDED}, {"cases": RECORDED}) == []
+
+
+IMAGE = os.environ.get("ONTOLINT_ROBOT_IMAGE")
+
+
+@pytest.mark.skipif(not IMAGE or shutil.which("docker") is None, reason="set ONTOLINT_ROBOT_IMAGE to a ROBOT image")
+def test_the_robot_image_says_what_the_fixtures_recorded() -> None:
+    assert IMAGE is not None
+    found = fixtures.differences({"cases": RECORDED}, fixtures.observe_all(IMAGE))
+    assert found == []
