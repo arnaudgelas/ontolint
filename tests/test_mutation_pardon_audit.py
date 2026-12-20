@@ -40,56 +40,58 @@ from ontolint.source_locations import SourceIndex, build_source_index
 
 # Value objects handed between pipeline stages, cached or shared with a worker: their immutability is
 # a contract (a stage must not change what another reads), not an accident of the decorator.
-FROZEN = [
-    context.GraphContext,
-    imports.Catalog,
-    imports.Closure,
-    shacl._ValidationJob,
-    models.SharedIdentity,
-    loader.ImportChoice,
-    loader.ImportShadow,
-    loader._ParseJob,
-    cli.ImportOptions,
-    reporting.Origin,
-    prof.Validators,
-    declarations.Place,
-    declarations.Shared,
-    declarations._Facts,
+# (module, class name): the name is read at the call, so renaming a class fails its own case and not the collection.
+FROZEN: list[tuple[Any, str]] = [
+    (context, "GraphContext"),
+    (imports, "Catalog"),
+    (imports, "Closure"),
+    (shacl, "_ValidationJob"),
+    (models, "SharedIdentity"),
+    (loader, "ImportChoice"),
+    (loader, "ImportShadow"),
+    (loader, "_ParseJob"),
+    (cli, "ImportOptions"),
+    (reporting, "Origin"),
+    (prof, "Validators"),
+    (declarations, "Place"),
+    (declarations, "Shared"),
+    (declarations, "_Facts"),
     # The rest of the mutation scope (test_every_frozen_dataclass_of_the_mutation_scope_is_listed_in_the_frozen_test).
-    baseline.Baseline,
-    cli.RunPlan,
-    datasets.Content,
-    datasets.GraphIndex,
-    dqv.Subject,
-    engine.RobotRequest,
-    loader.LoadedGraph,
-    loader.Module,
-    quality.Change,
-    quality.Comparison,
-    quality.Coverage,
-    quality.Entry,
-    quality.Result,
-    quality.Shaping,
-    quality.Snapshot,
-    reporting.FileReport,
-    reporting.Location,
-    reporting.RunReport,
-    shacl.ShaclResult,
-    shacl._Report,
-    bounds.BuiltIn,
-    hierarchy_quality.Hierarchy,
-    measurements.Absent,
-    measurements.Count,
-    measurements.CountRatio,
-    measurements.MeasurementSpec,
-    measurements.TermRatio,
-    measurements.TermValues,
-    measurements._Hierarchy,
+    (baseline, "Baseline"),
+    (cli, "RunPlan"),
+    (datasets, "Content"),
+    (datasets, "GraphIndex"),
+    (dqv, "Subject"),
+    (engine, "RobotRequest"),
+    (loader, "LoadedGraph"),
+    (loader, "Module"),
+    (quality, "Change"),
+    (quality, "Comparison"),
+    (quality, "Coverage"),
+    (quality, "Entry"),
+    (quality, "Result"),
+    (quality, "Shaping"),
+    (quality, "Snapshot"),
+    (reporting, "FileReport"),
+    (reporting, "Location"),
+    (reporting, "RunReport"),
+    (shacl, "ShaclResult"),
+    (shacl, "_Report"),
+    (bounds, "BuiltIn"),
+    (hierarchy_quality, "Hierarchy"),
+    (measurements, "Absent"),
+    (measurements, "Count"),
+    (measurements, "CountRatio"),
+    (measurements, "MeasurementSpec"),
+    (measurements, "TermRatio"),
+    (measurements, "TermValues"),
+    (measurements, "_Hierarchy"),
 ]
 
 
-@pytest.mark.parametrize("cls", FROZEN, ids=lambda cls: cls.__qualname__)
-def test_value_objects_are_frozen(cls: type) -> None:
+@pytest.mark.parametrize(("module", "name"), FROZEN, ids=[name for _, name in FROZEN])
+def test_value_objects_are_frozen(module: Any, name: str) -> None:
+    cls = getattr(module, name)  # at the call: a rename fails this case, not the collection of the file
     assert dataclasses.is_dataclass(cls)
     assert cls.__dataclass_params__.frozen  # type: ignore[attr-defined]
 
@@ -143,7 +145,7 @@ def test_every_frozen_dataclass_of_the_mutation_scope_is_listed_in_the_frozen_te
     """A ``frozen=True`` decorator the list does not name has a mutant no test kills quickly: in a mutation run it
     selects the whole suite and times out as an error (issues #71, #151, #187).  The list is the registry, so a
     new frozen dataclass is a failing test here until it is added to ``FROZEN``."""
-    listed = {(cls.__module__, cls.__qualname__) for cls in FROZEN}
+    listed = {(module.__name__, name) for module, name in FROZEN}
     found = _frozen_by_decorator()
 
     assert not {q for _, q in found if "<locals>" in q}, "a frozen dataclass defined in a function cannot be listed"

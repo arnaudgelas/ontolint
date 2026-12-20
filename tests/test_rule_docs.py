@@ -19,6 +19,7 @@ from pathlib import Path
 
 import pytest
 import rule_docs_generator
+import rule_docs_generator as docs_generator
 from hypothesis import given
 from hypothesis import strategies as st
 from hypothesis_strategies import budget
@@ -30,12 +31,6 @@ from rule_docs_generator import (
     DOC,
     PAGES,
     SPEC_BULLET,
-    _block,
-    _code,
-    _markdown,
-    _prose,
-    _reflow,
-    _value,
     build,
     read_module,
     render,
@@ -148,22 +143,24 @@ def test_main_writes_the_pages_and_check_only_names_those_not_current(
 
 
 def test_options_print_only_the_fields_a_case_sets_and_sets_sorted_at_every_depth() -> None:
-    assert _value(Policy()) == "Policy()"
-    assert _value(Policy(unknown_keys=("x",))) == "Policy(unknown_keys=('x',))"
-    assert _value(frozenset({"b", "a"})) == "frozenset({'a', 'b'})"
-    assert _value(frozenset({9, 10})) == "frozenset({10, 9})"  # sorted as text; ints iterate 9, 10 at any seed
-    assert _value({"b", "a"}) == "{'a', 'b'}"
-    assert _value(frozenset()) == "frozenset()"
-    assert _value(set[str]()) == "set()"
-    assert _value(("x", ["y", {"k": 1.5}])) == "('x', ['y', {'k': 1.5}])"
+    assert docs_generator._value(Policy()) == "Policy()"
+    assert docs_generator._value(Policy(unknown_keys=("x",))) == "Policy(unknown_keys=('x',))"
+    assert docs_generator._value(frozenset({"b", "a"})) == "frozenset({'a', 'b'})"
+    assert (
+        docs_generator._value(frozenset({9, 10})) == "frozenset({10, 9})"
+    )  # sorted as text; ints iterate 9, 10 at any seed
+    assert docs_generator._value({"b", "a"}) == "{'a', 'b'}"
+    assert docs_generator._value(frozenset()) == "frozenset()"
+    assert docs_generator._value(set[str]()) == "set()"
+    assert docs_generator._value(("x", ["y", {"k": 1.5}])) == "('x', ['y', {'k': 1.5}])"
     member = LibraryMember("m.ttl", "file:///m.ttl", "https://example.test/m", frozenset({"b", "a"}))
     library = PatternLibrary("lib", (member,))
-    assert _value(Policy(library=library)) == (
+    assert docs_generator._value(Policy(library=library)) == (
         "Policy(library=PatternLibrary(directory='lib', members=(LibraryMember(display='m.ttl', "
         "uri='file:///m.ttl', ontology='https://example.test/m', identities=frozenset({'a', 'b'})),)))"
     )
     shared = SharedIdentity("https://example.test/o", "ontology", "inputs", ("a.ttl", "b.ttl"), identical=False)
-    assert _value(shared) == (
+    assert docs_generator._value(shared) == (
         "SharedIdentity(iri='https://example.test/o', kind='ontology', scope='inputs', members=('a.ttl', 'b.ttl'), "
         "identical=False)"
     )
@@ -174,8 +171,8 @@ def test_options_print_only_the_fields_a_case_sets_and_sets_sorted_at_every_dept
 def test_every_case_of_every_rule_is_shown_in_order() -> None:
     sections = _sections()
     for rule_id, cases in load_cases().items():
-        expected = [f"*Flagged:* {_code(case.name)}" for case in cases.positive]
-        expected += [f"*Clean:* {_code(case.name)}" for case in cases.negative]
+        expected = [f"*Flagged:* {docs_generator._code(case.name)}" for case in cases.positive]
+        expected += [f"*Clean:* {docs_generator._code(case.name)}" for case in cases.negative]
         shown = [line for line in sections[rule_id].splitlines() if line.startswith(("*Flagged:* ", "*Clean:* "))]
         assert len(shown) == len(expected), rule_id
         for line, start in zip(shown, expected, strict=True):
@@ -195,15 +192,15 @@ def test_every_flagged_graph_case_shows_its_message() -> None:
 
 def test_a_case_is_labelled_by_how_it_is_made_and_shows_its_options() -> None:
     label = "(run through the command line or an adapter; see `tests/rule_cases/`)"
-    assert _block("Flagged", probed("cli", lambda: ["TOOL001"])) == [f"*Flagged:* `cli` {label}", ""]
-    assert _block("Clean", ttl("empty", "")) == ["*Clean:* `empty` (the empty data graph)", ""]
-    assert _block("Flagged", ttl("empty", " \n", policy=Policy(unknown_keys=("k",)))) == [
+    assert docs_generator._block("Flagged", probed("cli", lambda: ["TOOL001"])) == [f"*Flagged:* `cli` {label}", ""]
+    assert docs_generator._block("Clean", ttl("empty", "")) == ["*Clean:* `empty` (the empty data graph)", ""]
+    assert docs_generator._block("Flagged", ttl("empty", " \n", policy=Policy(unknown_keys=("k",)))) == [
         "*Flagged:* `empty` (the empty data graph)",
         "",
         "Linter options: `policy=Policy(unknown_keys=('k',))`.",
         "",
     ]
-    assert _block("Flagged", with_shapes("shapes only", "", "ex:S a sh:NodeShape .")) == [
+    assert docs_generator._block("Flagged", with_shapes("shapes only", "", "ex:S a sh:NodeShape .")) == [
         "*Flagged:* `shapes only` (the empty data graph)",
         "",
         "Shapes graph:",
@@ -213,7 +210,7 @@ def test_a_case_is_labelled_by_how_it_is_made_and_shows_its_options() -> None:
         "```",
         "",
     ]
-    assert _block("Clean", built("relative", Graph, base="https://example.test/")) == [
+    assert docs_generator._block("Clean", built("relative", Graph, base="https://example.test/")) == [
         "*Clean:* `relative` (built programmatically; see `tests/rule_cases/`)",
         "",
         "Linter options: `base='https://example.test/'`.",
@@ -222,18 +219,18 @@ def test_a_case_is_labelled_by_how_it_is_made_and_shows_its_options() -> None:
 
 
 def test_names_messages_and_turtle_cannot_break_out_of_their_code(monkeypatch: pytest.MonkeyPatch) -> None:
-    assert _code("plain") == "`plain`"
-    assert _code("a`b") == "``a`b``"
-    assert _code("`x") == "`` `x ``"
-    assert _code("x``") == "``` x`` ```"
-    assert _code(" both ") == "`  both  `"
-    assert _code(" ") == "` `"
+    assert docs_generator._code("plain") == "`plain`"
+    assert docs_generator._code("a`b") == "``a`b``"
+    assert docs_generator._code("`x") == "`` `x ``"
+    assert docs_generator._code("x``") == "``` x`` ```"
+    assert docs_generator._code(" both ") == "`  both  `"
+    assert docs_generator._code(" ") == "` `"
     with pytest.raises(ValueError, match="empty"):
-        _code("")
-    assert _block("Flagged", ttl("x <http://x.test/> [y]", "ex:A a owl:Class ."))[0] == (
+        docs_generator._code("")
+    assert docs_generator._block("Flagged", ttl("x <http://x.test/> [y]", "ex:A a owl:Class ."))[0] == (
         "*Flagged:* `x <http://x.test/> [y]`"
     )
-    assert _block("Flagged", ttl("fence", 'ex:A rdfs:comment "```" .'))[2:5] == [
+    assert docs_generator._block("Flagged", ttl("fence", 'ex:A rdfs:comment "```" .'))[2:5] == [
         "````turtle",
         'ex:A rdfs:comment "```" .',
         "````",
@@ -247,8 +244,8 @@ def test_names_messages_and_turtle_cannot_break_out_of_their_code(monkeypatch: p
 
 
 def test_titles_fixes_intents_specifications_and_notes_keep_their_angle_brackets() -> None:
-    assert _prose("Use .../obo/<id>.owl") == "Use .../obo/\\<id>.owl"
-    assert _prose("Encode < > \\ ^") == "Encode \\< > \\\\ ^"
+    assert docs_generator._prose("Use .../obo/<id>.owl") == "Use .../obo/\\<id>.owl"
+    assert docs_generator._prose("Encode < > \\ ^") == "Encode \\< > \\\\ ^"
     pages = _committed().values()
     entries = [
         line
@@ -266,9 +263,9 @@ def test_titles_fixes_intents_specifications_and_notes_keep_their_angle_brackets
 
 
 def test_specifications_and_notes_escape_angle_brackets_and_backslashes_outside_code() -> None:
-    assert _markdown("``<b>`` and `<c>`, <d> and \\") == "``<b>`` and `<c>`, \\<d> and \\\\"
-    assert _markdown("an unclosed ` and <e>") == "an unclosed ` and \\<e>"
-    assert _markdown(":data:`~.support.X` <f>") == "`support.X` \\<f>"
+    assert docs_generator._markdown("``<b>`` and `<c>`, <d> and \\") == "``<b>`` and `<c>`, \\<d> and \\\\"
+    assert docs_generator._markdown("an unclosed ` and <e>") == "an unclosed ` and \\<e>"
+    assert docs_generator._markdown(":data:`~.support.X` <f>") == "`support.X` \\<f>"
     doc = read_module(
         _fake(
             "Fake rules about .../obo/<id>.owl.\n\n"
@@ -348,13 +345,13 @@ def test_a_rule_specified_twice_or_not_implemented_is_refused() -> None:
 
 
 def test_sphinx_roles_become_code_spans() -> None:
-    assert _markdown(":func:`~.support.list_items`") == "`support.list_items`"
-    assert _markdown("see :mod:`ontolint.ownership` and :data:`~.support.LITERAL_RANGES`.") == (
+    assert docs_generator._markdown(":func:`~.support.list_items`") == "`support.list_items`"
+    assert docs_generator._markdown("see :mod:`ontolint.ownership` and :data:`~.support.LITERAL_RANGES`.") == (
         "see `ontolint.ownership` and `support.LITERAL_RANGES`."
     )
-    assert _markdown("``literal`` stays") == "``literal`` stays"
+    assert docs_generator._markdown("``literal`` stays") == "``literal`` stays"
     with pytest.raises(ValueError, match="explicit title"):
-        _markdown(":mod:`the owner <ontolint.ownership>`")
+        docs_generator._markdown(":mod:`the owner <ontolint.ownership>`")
     for name, page in _committed().items():
         rendered = [line for line in page.splitlines() if line.startswith("**Specification.** ")]
         assert not [line for line in [*rendered, _notes(page)] if re.search(r":[a-z]+:`", line)], name
@@ -483,7 +480,9 @@ def test_a_random_docstring_round_trips(
             lines += [f"* **{rule_id}.** {body[0]}", *[f"  {line}" for line in body[1:]]]
     lines += ["Fixtures: none."] if fixtures else []
     doc = read_module(_fake("\n".join(lines)))
-    assert doc.specs == {rule_id: _prose(" ".join(words)) for rule_id, words in specs.items()}  # no code span
+    assert doc.specs == {
+        rule_id: docs_generator._prose(" ".join(words)) for rule_id, words in specs.items()
+    }  # no code span
     assert tuple(specs) in doc.notes
     assert ("Fixtures: none." in doc.notes) is fixtures
 
@@ -492,8 +491,8 @@ def test_a_random_docstring_round_trips(
 @budget(0.3)
 @given(st.lists(st.text(st.characters(exclude_characters="\n\r"), max_size=12), max_size=6))
 def test_reflowing_is_idempotent(lines: list[str]) -> None:
-    once = _reflow(lines)
-    assert _reflow([once]) == once
+    once = docs_generator._reflow(lines)
+    assert docs_generator._reflow([once]) == once
     assert "\n" not in once
 
 
