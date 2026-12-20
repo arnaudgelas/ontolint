@@ -14,8 +14,8 @@ from rdflib import Graph, URIRef
 from rdflib.namespace import RDF
 
 from ontolint import Linter
-from ontolint.redaction import (  # noqa: PLC2701 -- _ESCAPE is how has_userinfo decodes, which a property names.
-    _ESCAPE,
+from ontolint import redaction as redaction_module
+from ontolint.redaction import (
     REDACTED_USERINFO,
     RedactingStream,
     has_userinfo,
@@ -169,7 +169,7 @@ def test_a_credential_after_any_text_is_masked(text: str, separator: str, scheme
     assert userinfo_password(whole) is not None
     # has_userinfo reads the text its escapes spell, where an escape across the join leaves no scheme.
     start = len(text) + len(separator)
-    if not any(escape.start() < start < escape.end() for escape in _ESCAPE.finditer(whole)):
+    if not any(escape.start() < start < escape.end() for escape in redaction_module._ESCAPE.finditer(whole)):
         assert has_userinfo(whole)
 
 

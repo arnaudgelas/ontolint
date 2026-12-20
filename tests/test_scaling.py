@@ -32,7 +32,8 @@ from ontolint.models import Finding
 from ontolint.paths import resolve_inputs
 from ontolint.policy import Policy
 from ontolint.rules import measurements
-from ontolint.rules.runtime import PropertyClosure, _BlankNames  # noqa: PLC2701 -- the rewriting is timed alone.
+from ontolint.rules import runtime as runtime_module
+from ontolint.rules.runtime import PropertyClosure
 from ontolint.rules.shacl_authoring import pattern_problem
 from ontolint.rules.support import DESCRIPTIONS, LABELS
 from ontolint.source_locations import build_source_index
@@ -147,7 +148,7 @@ def _blank_labels(count: int) -> Step:
     messages = [f"Class _:b{i} is blank." for i in range(count)]
 
     def step() -> None:
-        names = _BlankNames(graph)
+        names = runtime_module._BlankNames(graph)
         for message in messages:
             names.rewrite(message)
 

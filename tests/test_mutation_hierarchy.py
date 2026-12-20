@@ -14,8 +14,8 @@ from rule_harness import BASE, graph
 from ontolint import Linter
 from ontolint.engine import build_context
 from ontolint.policy import Policy
+from ontolint.rules import classes as classes_module
 from ontolint.rules import hierarchy_quality as hq
-from ontolint.rules.classes import _chain_lengths
 from ontolint.rules.support import list_items
 
 
@@ -51,7 +51,7 @@ def deadline() -> Iterator[None]:
 def test_chain_lengths_terminate_on_single_child_cycle(deadline: None) -> None:
     a, b, c = ex("a"), ex("b"), ex("c")
     children = defaultdict(set, {a: {b}, b: {a}, c: {a}})
-    lengths = _chain_lengths([a, b, c], children)
+    lengths = classes_module._chain_lengths([a, b, c], children)
     assert lengths == {a: 2, b: 2, c: 3}
 
 

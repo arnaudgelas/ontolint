@@ -11,7 +11,7 @@ from hypothesis import assume, given
 from hypothesis import strategies as st
 from rdflib import Graph, Literal
 
-from ontolint.escaping import _ESCAPED_CATEGORIES, _escape
+from ontolint import escaping as escaping_module
 from ontolint.models import Evidence, Finding, plain_evidence
 from ontolint.reporting import (
     FileReport,
@@ -234,17 +234,21 @@ def test_one_line_escapes_exactly_the_invisible_and_line_breaking_characters(cha
 
 
 def test_escape_writes_four_hex_digits_up_to_ffff_and_eight_above() -> None:
-    assert [_escape(c) for c in ("\x00", "\uffff", "\U00010000")] == ["\\u0000", "\\uFFFF", "\\U00010000"]
+    assert [escaping_module._escape(c) for c in ("\x00", "\uffff", "\U00010000")] == [
+        "\\u0000",
+        "\\uFFFF",
+        "\\U00010000",
+    ]
 
 
 def test_the_escaped_categories_are_fixed() -> None:
     """Not ``str.isprintable``: unassigned code points (Cn) change with each Unicode version."""
-    assert frozenset({"Cc", "Cf", "Cs", "Co", "Zl", "Zp", "Zs"}) == _ESCAPED_CATEGORIES
+    assert frozenset({"Cc", "Cf", "Cs", "Co", "Zl", "Zp", "Zs"}) == escaping_module._ESCAPED_CATEGORIES
     assert one_line("a\U000e0080b") == "a\U000e0080b"  # unassigned (Cn): kept
 
 
 def _shown(char: str) -> bool:
-    return char == " " or unicodedata.category(char) not in _ESCAPED_CATEGORIES
+    return char == " " or unicodedata.category(char) not in escaping_module._ESCAPED_CATEGORIES
 
 
 @pytest.mark.slow

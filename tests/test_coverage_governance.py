@@ -5,7 +5,7 @@ from __future__ import annotations
 from rule_harness import graph
 
 from ontolint import Linter
-from ontolint.rules.governance import _LIST_DEPTH  # noqa: PLC2701 -- the limit is what the test pins.
+from ontolint.rules import governance as governance_module
 
 
 def _gov001(turtle: str, base: str | None = None) -> list[str]:
@@ -30,7 +30,7 @@ def test_a_deprecated_term_in_a_short_list_is_reported_on_the_owner() -> None:
 
 
 def test_a_list_longer_than_the_depth_limit_is_not_walked_back_to_its_owner() -> None:
-    assert _gov001(_union_ending_in_old(_LIST_DEPTH + 6)) == []
+    assert _gov001(_union_ending_in_old(governance_module._LIST_DEPTH + 6)) == []
 
 
 def test_a_foreign_statement_with_a_deprecated_property_is_not_reported() -> None:

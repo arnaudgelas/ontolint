@@ -19,12 +19,12 @@ from hypothesis_strategies import (
 from rdflib import Graph, URIRef
 from rdflib.namespace import OWL, RDF, RDFS, SKOS, XSD
 
+from ontolint import ownership as ownership_module
 from ontolint.context import KINDS, GraphContext
 from ontolint.ownership import (
     BUILTIN_NAMESPACES,
     Ownership,
     OwnershipMode,
-    _dominant_namespace,
     base_matches,
     derive_prefixes,
     is_builtin,
@@ -176,7 +176,7 @@ def test_fallback_never_owns_fewer_terms_than_the_derived_heuristic(
     ownership = Ownership.for_terms(None, ontologies, declared)
 
     non_builtin = [t for t in declared if not is_builtin(t)]
-    overall = _dominant_namespace(list(dict.fromkeys(non_builtin)))
+    overall = ownership_module._dominant_namespace(list(dict.fromkeys(non_builtin)))
     borrowed = {
         t for t in non_builtin if is_well_known(t) and not heuristic.owns(t) and namespace_of_iri(str(t)) != overall
     }
@@ -187,7 +187,7 @@ def test_fallback_never_owns_fewer_terms_than_the_derived_heuristic(
     if derived_owned:
         assert ownership.mode is OwnershipMode.DERIVED
         assert owned == derived_owned
-    elif (dominant := _dominant_namespace(deciding)) is not None:  # distinct terms
+    elif (dominant := ownership_module._dominant_namespace(deciding)) is not None:  # distinct terms
         assert ownership.dominant_namespace == dominant
         assert {t for t in deciding if str(t).startswith(dominant)} <= owned
     else:

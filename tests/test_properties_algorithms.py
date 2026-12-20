@@ -17,9 +17,10 @@ from rdflib.term import Node
 from ontolint import Linter
 from ontolint.engine import build_context
 from ontolint.policy import Policy
+from ontolint.rules import safety as safety_module
 from ontolint.rules.hierarchy_quality import Hierarchy
 from ontolint.rules.runtime import PropertyClosure
-from ontolint.rules.safety import MAX_BLANK_NODE_DEPTH, _condensed_depths
+from ontolint.rules.safety import MAX_BLANK_NODE_DEPTH
 from ontolint.rules.support import DESCRIPTIONS, list_items
 
 pytestmark = pytest.mark.slow
@@ -290,7 +291,7 @@ def test_condensed_depths_match_a_brute_force_oracle_and_ignore_labels(
         children: dict[Node, list[Node]] = defaultdict(list)
         for a, b in sorted(edges, key=lambda e: (e[1], e[0])):
             children[BNode(labels[a])].append(BNode(labels[b]))
-        depths = _condensed_depths(children)
+        depths = safety_module._condensed_depths(children)
         assert set(depths) == {BNode(labels[n]) for n in nodes}
         assert all(depths[BNode(labels[n])] == expected[n] for n in nodes)
 

@@ -32,10 +32,11 @@ from ontolint import (
     reporting,
     worker,
 )
+from ontolint import source_locations as source_locations_module
 from ontolint.adapters import shacl
 from ontolint.datasets import EMPTY_INDEX, GraphIndex
 from ontolint.rules import bounds, hierarchy_quality, measurements, shacl_quality
-from ontolint.source_locations import SourceIndex, _iri_end, _skip_string, build_source_index
+from ontolint.source_locations import SourceIndex, build_source_index
 
 # Value objects handed between pipeline stages, cached or shared with a worker: their immutability is
 # a contract (a stage must not change what another reads), not an accident of the decorator.
@@ -222,13 +223,13 @@ def test_a_pipe_closed_before_ready_is_not_ready() -> None:
 
 
 def test_an_iri_without_its_closing_bracket_has_no_end() -> None:
-    assert _iri_end("<https://example.test/a", 1) is None
-    assert _iri_end("<a\\", 1) is None
+    assert source_locations_module._iri_end("<https://example.test/a", 1) is None
+    assert source_locations_module._iri_end("<a\\", 1) is None
 
 
 def test_an_unclosed_string_runs_to_the_end_of_the_text() -> None:
-    assert _skip_string('"abc', 0) == len('"abc')
-    assert _skip_string('"""abc"', 0) == len('"""abc"')
+    assert source_locations_module._skip_string('"abc', 0) == len('"abc')
+    assert source_locations_module._skip_string('"""abc"', 0) == len('"""abc"')
 
 
 @pytest.fixture

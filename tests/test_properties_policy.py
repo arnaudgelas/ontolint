@@ -13,8 +13,9 @@ from hypothesis import given
 from hypothesis import strategies as st
 from hypothesis_strategies import budget, hostile_mappings, valid_policy_mappings
 
+from ontolint import policy as policy_module
 from ontolint.models import Severity
-from ontolint.policy import _RUNTIME_FIELDS, METRIC_FIELDS, METRIC_QUANTITY_DEFAULTS, METRIC_RATIO_DEFAULTS, Policy
+from ontolint.policy import METRIC_FIELDS, METRIC_QUANTITY_DEFAULTS, METRIC_RATIO_DEFAULTS, Policy
 
 pytestmark = pytest.mark.slow
 
@@ -67,7 +68,7 @@ def to_mapping(policy: Policy) -> dict[str, Any]:
         b.measurement: {side: v for side, v in (("minimum", b.minimum), ("maximum", b.maximum)) if v is not None}
         for b in policy.quality_budgets
     }
-    for runtime in _RUNTIME_FIELDS:
+    for runtime in policy_module._RUNTIME_FIELDS:
         data.pop(runtime)  # bookkeeping of from_mapping and of the loader, not configuration keys
     return data
 
@@ -152,5 +153,5 @@ def test_integer_thresholds_enforce_their_lower_bounds(name: str, value: int) ->
 
 def test_policy_has_no_field_the_round_trip_test_cannot_reach() -> None:
     """Every Policy field can be written in a mapping, so the round-trip property covers the whole dataclass."""
-    runtime = _RUNTIME_FIELDS  # filled in while linting
+    runtime = policy_module._RUNTIME_FIELDS  # filled in while linting
     assert {f.name for f in fields(Policy)} - runtime == set(to_mapping(Policy()))

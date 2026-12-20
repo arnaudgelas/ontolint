@@ -21,7 +21,8 @@ from typing import Any
 
 import pytest
 
-from ontolint.cli import _release, main
+from ontolint import cli as cli_module
+from ontolint.cli import main
 
 PIPE_CLOSED = 141  # 128 + SIGPIPE
 TOOL_FAILURE = 2
@@ -370,7 +371,7 @@ def test_release_points_a_dead_pipe_at_the_null_device() -> None:
     try:
         with pytest.raises(BrokenPipeError):
             os.write(write_end, b"x")
-        _release(_Stream())  # type: ignore[arg-type]  # a stream with just a descriptor
+        cli_module._release(_Stream())  # type: ignore[arg-type]  # a stream with just a descriptor
         assert os.write(write_end, b"x") == 1
     finally:
         os.close(write_end)

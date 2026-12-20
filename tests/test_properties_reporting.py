@@ -18,11 +18,12 @@ from hypothesis import strategies as st
 from hypothesis_strategies import RULE_IDS, budget, roundtrip_triple_lists
 from hypothesis_strategies import build_graph as build
 
+from ontolint import cli as cli_module
 from ontolint.baseline import apply as apply_baseline
 from ontolint.baseline import build as build_baseline
 from ontolint.baseline import dumps as dump_baseline
 from ontolint.baseline import loads as load_baseline
-from ontolint.cli import _apply_baselines, main
+from ontolint.cli import main
 from ontolint.engine import sort_findings
 from ontolint.models import Evidence, ExecutionStatus, Finding, RuleExecution, plain_evidence
 from ontolint.reporting import (
@@ -181,8 +182,8 @@ def test_a_repeated_message_with_another_subject_is_not_hidden_by_the_baseline()
     report = FileReport("a.ttl", "a.ttl", (plain, empty))
     with tempfile.TemporaryDirectory() as folder:
         baseline = Path(folder) / "baseline.json"
-        _apply_baselines([replace(report, findings=(plain,))], _baseline_args(write=baseline))
-        kept, _stale, _removed = _apply_baselines([report], _baseline_args(baseline=baseline))
+        cli_module._apply_baselines([replace(report, findings=(plain,))], _baseline_args(write=baseline))
+        kept, _stale, _removed = cli_module._apply_baselines([report], _baseline_args(baseline=baseline))
     assert kept[0].findings == (empty,)
     assert _expected_after_baseline(report, replace(report, findings=(plain,)), False) == (empty,)
 
@@ -198,9 +199,11 @@ def test_baseline_removes_exactly_the_baselined_findings(items: list[Finding], r
     reworded = [replace(r, findings=tuple(replace(f, message=f.message + "!") for f in r.findings)) for r in reports]
     with tempfile.TemporaryDirectory() as folder:
         baseline = Path(folder) / "baseline.json"
-        _apply_baselines(known, _baseline_args(write=baseline))
-        kept, _stale, removed = _apply_baselines(reports, _baseline_args(baseline=baseline))
-        kept_reworded, _stale, removed_reworded = _apply_baselines(reworded, _baseline_args(baseline=baseline))
+        cli_module._apply_baselines(known, _baseline_args(write=baseline))
+        kept, _stale, removed = cli_module._apply_baselines(reports, _baseline_args(baseline=baseline))
+        kept_reworded, _stale, removed_reworded = cli_module._apply_baselines(
+            reworded, _baseline_args(baseline=baseline)
+        )
 
     assert removed is not None and removed_reworded is not None
     rows = zip(reports, kept, removed, reworded, kept_reworded, removed_reworded, known, strict=True)

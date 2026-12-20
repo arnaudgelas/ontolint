@@ -19,7 +19,7 @@ from ontolint.graph import (
     weakly_connected_components,
 )
 from ontolint.ontolint import FIXES, SEVERITY, Linter, main
-from ontolint.rules.classes import _chain_lengths
+from ontolint.rules import classes as classes_module
 
 TOOL_FAILURE_EXIT = 2
 PROPERTY_TEST_SETTINGS = settings(max_examples=150, deadline=None, print_blob=True)
@@ -284,7 +284,7 @@ def test_chain_lengths_match_legacy_walk(graph: tuple[list[URIRef], set[tuple[UR
         children[parent].add(child)
     expected = {n: _legacy_chain_length(n, children) for n in nodes}
 
-    assert _chain_lengths(nodes, children) == expected
+    assert classes_module._chain_lengths(nodes, children) == expected
 
 
 def test_linter_handles_chain_far_beyond_recursion_limit() -> None:
