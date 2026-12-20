@@ -75,6 +75,21 @@ The commands are `docker run --rm --network none -v DIR:/w:ro ontolint-robot:1.9
 and `validate-profile --profile DL --input /w/F.ttl` (the `--output` probe mounts DIR writable). The input files are not committed yet; #177 commits them as fixtures,
 and until then this table is an observation, not evidence the acceptance table can cite.
 
+Measured on 2026-12-20 on the pinned corpus (issue #348; the method, the commands and every figure are in
+[`docs/validation/reasoner-measurements.md`](../validation/reasoner-measurements.md)), same image and flags, three repeats:
+
+- **Budget.** HermiT takes 11 to 14 s on the EMMO closure and 2 to 5 s on CCO; ELK 2 to 5 s on EMMO and 1.5 to 4 s on CCO (the spread is
+  the load of a shared host). Every
+  `reason` run also succeeds under a 256 MiB limit, so the 2 GiB / 120 s budget is not tight on these inputs.
+- **Profile precondition.** A profile run costs 0.8 to 1.3 s, 10 to 70 % on top of `reason`. It rejects most real input:
+  `--profile DL` accepts 9 of the 21 single-file ontologies of the corpus and neither the EMMO nor the CCO umbrella closure
+  (mostly undeclared classes, properties, datatypes and annotation properties, and reserved vocabulary used as an IRI);
+  `--profile EL` accepts 2 of 21. Four of the 21 do not load at all (`UnloadableImportException`, a declared import that is
+  not on the mount).
+- **Determinism.** `reason` repeats exactly (exit, empty log, canonical written ontology) for both reasoners on all three
+  inputs. A profile report does not: its violations come in a different order from run to run and, on EMMO, the blank node
+  labels in their text move between violations. The verdict and the count of violations of each kind do repeat.
+
 Consequences that shape the options:
 
 1. **Exit status cannot tell the outcomes apart.** Unsatisfiable, inconsistent and unreadable input all exit 1, and a crash
@@ -139,7 +154,10 @@ Proposed, author recommendation unless stated:
   inconsistency); the reasoner is not part of it.
 - Findings are sorted by IRI. ROBOT's own order is not trusted.
 - A reasoner result that depends on time or on a random seed is a failure of this requirement and is reported as `failed`.
-  (Neither HermiT nor ELK is known to be nondeterministic; the fixtures below must show it, over repeated runs.)
+  (Neither HermiT nor ELK is known to be nondeterministic. Measured: `reason` repeats exactly on EMMO and CCO, see the
+  Context; a profile report does not, in order or in blank node labels. **Proposed:** the verdict of a profile run is its exit
+  status, the accepting line, and the count of violations of each kind; the text of the violations is evidence, shown sorted
+  and never compared byte for byte.)
 
 ### 4. Budgets and failure classes (proposed; open: question 3)
 
@@ -286,8 +304,10 @@ failures contain timestamps, so the fixtures compare parsed verdicts, not log by
 
 - The messages are parsed from ROBOT's log. A reworded message makes the rule `failed`, not wrong; the weekly validation
   job (which builds the image) is where that shows first.
-- The observations above were measured on a dozen small files, not on a corpus. How long reasoning takes on EMMO or CCO is
-  unknown and is the first measurement of #177, before any default is chosen, and the cost of the profile precondition is unmeasured as well.
+- The first observations above were made on a dozen small files. The corpus measurements (#348) are one host, one image,
+  three repeats and a sampled memory figure; they show the budget has room on EMMO and CCO, not that it has on every
+  ontology. The census runs on the files as given, not on Option F copies, so how many of the four load failures would then
+  pass the profile run is not measured.
 - HermiT cannot reason over some very large ontologies in 2 GB. The outcome is then a timeout or an out-of-memory exit,
   both `failed`.
 
@@ -296,11 +316,22 @@ failures contain timestamps, so the fixtures compare parsed verdicts, not log by
 Each is open; the options are in the sections cited.
 
 1. Default reasoner: HermiT, or ELK only first (section 1)?
+   Evidence (#348): both are far inside the budget, so speed does not decide. ELK's EL gate accepts 2 of 21 corpus files and
+   neither closure, so an ELK-only default gives most real ontologies no verdict (`unsupported`); HermiT's DL gate accepts 9
+   of 21. Author's recommendation, not a decision: HermiT as the default, ELK on request for input the EL run accepts.
 2. Image distribution: publish a digest-pinned image, or keep building it in each CI job (section 2)?
 3. May a run that asked for a reasoner pass when the check ends `unsupported` (either kind) or `failed` (a timeout
    included), or must it fail, as all three do today (section 4)? The proposal is that the three are gated alike, so the
    question is one choice, not three; the author recommends failing, as today.
+   Evidence (#348): the weight of this choice is larger than the ADR assumed. Under the profile invariant a run that asked
+   for SEM002 or SEM003 would end `unsupported` on 8 of the 21 corpus files and on both closures, and `failed` on 4 (the imports that do not load).
 4. Scope: single file or import closure (section 6)?
+   Evidence (#348): on the original files, 4 of 21 fail to load for a declared import, and neither closure is accepted for DL.
+   Option F removes the load failures and not the declaration violations.
 5. Does ontolint pay for the profile run, an extra container run per file (section 1), or do SEM002 and SEM003 report
    findings only, with no pass? A pass without the profile run is not an option.
+   Evidence (#348): the run costs about a second. A pass stays attainable (9 of 21 files accepted for DL, including
+   `cco-merged.ttl`); only 2 of 21 for EL. Author's recommendation: pay for it.
 6. Is the timeout one budget for the whole check or one per container (section 4)?
+   Evidence (#348): the longest check measured (profile plus reason, HermiT on EMMO) is under 15 s of a 120 s budget; the two
+   choices differ only on inputs the corpus does not contain. Author's recommendation: one budget, as proposed.
