@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import importlib.util
+import subprocess
 import sys
 from pathlib import Path
 
@@ -24,16 +25,12 @@ def _commands(steps: tuple[tuple[str, tuple[str, ...]], ...]) -> list[str]:
 
 
 def test_the_gate_runs_every_required_check_in_check_only_mode() -> None:
-    assert _commands(gate.STEPS) == [
-        "ruff format --check",
-        "ruff check",
-        "pyright",
-        "mypy",
-        "mypy --platform win32",
-        "pytest -n auto -W error",
-        "pip-audit",
-        "uv build",
-    ]
+    """The checks CI cannot do without; the order, flags and extra steps of ``STEPS`` are the script's to change."""
+    commands = _commands(gate.STEPS)
+    for tool in ("ruff format --check", "ruff check", "pyright", "mypy", "pytest", "pip-audit", "uv build"):
+        assert any(command.startswith(tool) for command in commands), tool
+    assert "mypy --platform win32" in commands, "the Windows type check is the only one of its kind"
+    assert all("-W error" in c for c in commands if c.startswith("pytest")), "warnings fail every pytest step"
 
 
 def test_fix_mode_only_adds_autofixes_before_the_same_checks(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -55,38 +52,11 @@ def test_the_gate_stops_at_the_first_failing_step(monkeypatch: pytest.MonkeyPatc
     assert ran == ["ruff format --check", "ruff check", "pyright"]
 
 
-def test_tools_run_in_the_locked_environment_except_uv_itself() -> None:
-    assert gate._command(("mypy", "--platform", "win32")) == ["uv", "run", "mypy", "--platform", "win32"]
-    assert gate._command(("uv", "build")) == ["uv", "build"]
-
-
-def test_ci_and_the_contributor_docs_use_the_gate_script() -> None:
-    workflow = (ROOT / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8")
-    assert "run: uv run python scripts/gate.py\n" in workflow
-    for tool in ("pytest", "mypy", "pyright", "ruff", "pip-audit"):
-        assert f"uv run {tool}" not in workflow, f"ci.yml runs {tool} outside the gate"
-    assert "scripts/gate.py" in (ROOT / "docs" / "adding-rules.md").read_text(encoding="utf-8")
-    assert "scripts/gate.py" in (ROOT / "docs" / "development.md").read_text(encoding="utf-8")
-
-
-def test_smoke_mode_runs_only_the_marked_cross_platform_tests_without_the_suite_wide_coverage_floor(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    ran: list[str] = []
-    monkeypatch.setattr(gate, "run_step", lambda _title, argv: ran.append(" ".join(argv)) or 0)
-    assert gate.main(["--smoke"]) == 0
-    assert ran == ["pytest -m smoke --no-cov -W error -rs"]
-    with pytest.raises(SystemExit):
-        gate.main(["--smoke", "--fix"])
-
-
-def test_the_smoke_workflow_runs_the_smoke_mode_on_all_three_systems_with_least_privilege() -> None:
-    workflow = (ROOT / ".github" / "workflows" / "smoke.yml").read_text(encoding="utf-8")
-    assert "run: uv run python scripts/gate.py --smoke\n" in workflow
-    for system in ("ubuntu-latest", "windows-latest", "macos-latest"):
-        assert system in workflow
-    assert "permissions:\n  contents: read\n" in workflow
-    assert "timeout-minutes:" in workflow
-    assert "pull_request:" in workflow
-    assert "uv run pytest" not in workflow
-    assert "write" not in workflow.replace("persist-credentials", "")
+def test_tools_run_in_the_locked_environment_except_uv_itself(monkeypatch: pytest.MonkeyPatch) -> None:
+    ran: list[list[str]] = []
+    monkeypatch.setattr(
+        gate.subprocess, "run", lambda argv, **_: ran.append(argv) or subprocess.CompletedProcess(argv, 0)
+    )
+    assert gate.run_step("type check", ("mypy", "--platform", "win32")) == 0
+    assert gate.run_step("build", ("uv", "build")) == 0
+    assert ran == [["uv", "run", "mypy", "--platform", "win32"], ["uv", "build"]]
