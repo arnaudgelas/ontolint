@@ -17,7 +17,9 @@ import signal
 _directory = os.environ.get("HANG_DUMP_DIR")
 if _directory:
     try:
-        _dump = open(os.path.join(_directory, f"{os.getpid()}.dump"), "w")  # noqa: PTH123, SIM115
+        # A descriptor, not a file object: an object left open for the life of the process is reported at exit as a
+        # ResourceWarning on stderr under ``-W error``, which fails any test that runs a child and expects it silent.
+        _dump = os.open(os.path.join(_directory, f"{os.getpid()}.dump"), os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
         faulthandler.register(signal.SIGUSR1, file=_dump, all_threads=True, chain=False)
         fcntl.lockf(_dump, fcntl.LOCK_EX | fcntl.LOCK_NB)  # last: a lock held means the handler is in place
     except OSError:
