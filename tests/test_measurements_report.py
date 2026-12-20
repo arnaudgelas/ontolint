@@ -570,5 +570,9 @@ def test_a_measurement_refuses_what_the_published_schema_does_not_allow(wrong: d
 
 
 def test_a_measurement_that_fits_the_schema_is_accepted() -> None:
-    Measurement("m", 1, MeasurementKind.HISTOGRAM, "p", buckets=((0, 2), (3, 1)))
-    Measurement("m", 1, MeasurementKind.RATIO, "p", numerator=2, denominator=3, by_namespace=(("a", 1), ("b", 1)))
+    histogram = Measurement("m", 1, MeasurementKind.HISTOGRAM, "p", buckets=((0, 2), (3, 1)))
+    ratio = Measurement(
+        "m", 1, MeasurementKind.RATIO, "p", numerator=2, denominator=3, by_namespace=(("a", 1), ("b", 1))
+    )
+    assert histogram.buckets == ((0, 2), (3, 1))
+    assert (ratio.numerator, ratio.denominator, ratio.by_namespace) == (2, 3, (("a", 1), ("b", 1)))

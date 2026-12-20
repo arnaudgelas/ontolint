@@ -147,7 +147,10 @@ def test_dirty_tree_is_refused(repo: Path) -> None:
 
 def test_untracked_files_do_not_block_a_bump(repo: Path) -> None:
     (repo / "scratch.txt").write_text("x")
-    bump.apply(repo, "patch", today=TODAY, lock=None)
+    plan = bump.apply(repo, "patch", today=TODAY, lock=None)
+    assert plan.new == (0, 1, 1)
+    assert 'version = "0.1.1"' in (repo / "pyproject.toml").read_text()
+    assert (repo / "scratch.txt").read_text() == "x"
 
 
 def test_disagreeing_version_files_are_refused(repo: Path) -> None:

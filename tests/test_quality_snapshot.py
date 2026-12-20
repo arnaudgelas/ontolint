@@ -445,7 +445,7 @@ GOOD_PATHS = [p for p in paths(good()) if p]
 @given(value=JSON)
 def test_loading_arbitrary_json_gives_a_snapshot_or_a_snapshot_error(value: Any) -> None:
     with contextlib.suppress(SnapshotError):
-        loads(json.dumps(value))
+        assert isinstance(loads(json.dumps(value)), Snapshot)
 
 
 @given(place=st.sampled_from(GOOD_PATHS), value=JSON)

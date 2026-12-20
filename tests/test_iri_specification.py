@@ -115,7 +115,10 @@ def test_iri001_does_not_report_what_iri009_reports() -> None:
 def test_iri002_extension_of_the_path() -> None:
     for ontology in ("https://a.test/o.owl", "https://a.test/o.OWL", "https://a.test/o.ttl", "https://a.test/o.rdfxml"):
         assert _foci("IRI002", onts=(ontology,)) == [ontology]
-    assert _foci("IRI002", onts=("https://a.test/o.n3", "https://a.test/o.rdf")) != []
+    assert _foci("IRI002", onts=("https://a.test/o.n3", "https://a.test/o.rdf")) == [
+        "https://a.test/o.n3",
+        "https://a.test/o.rdf",
+    ]
 
 
 def test_iri002_reads_the_path_and_ignores_query_and_fragment() -> None:
