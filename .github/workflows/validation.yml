@@ -23,6 +23,9 @@ on:
       - docker/**
       - src/ontolint/adapters/robot.py
       - tests/test_robot_convert.py
+      - tests/test_robot_reasoner_fixtures.py
+      - tests/fixtures/robot/**
+      - scripts/robot_fixtures.py
       - .github/workflows/validation.yml
       - .github/scripts/mutation_gate.py
       - docs/mutation-policy.md
@@ -91,6 +94,16 @@ jobs:
           uv run pytest tests/test_robot_convert.py --no-cov -k robot_image -rs 2>&1 \
             | tee validation-logs/docker-convert.log
           grep -q "1 passed" validation-logs/docker-convert.log
+
+      - name: Check what ROBOT prints for the reasoner fixtures
+        # ADR 0001's observations as fixtures (#177): a ROBOT release that rewords a message fails here first.
+        env:
+          ONTOLINT_ROBOT_IMAGE: ${{ env.ROBOT_IMAGE }}
+        run: |
+          set -o pipefail
+          uv run pytest tests/test_robot_reasoner_fixtures.py --no-cov -k robot_image -rs 2>&1 \
+            | tee validation-logs/docker-reasoner-fixtures.log
+          grep -q "1 passed" validation-logs/docker-reasoner-fixtures.log
 
       - name: Upload Docker validation logs
         if: always()
