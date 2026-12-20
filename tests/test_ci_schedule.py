@@ -31,8 +31,8 @@ CRON = re.compile(r'^\s*- cron: "(?P<cron>[^"]+)"', re.MULTILINE)
 TIMEOUT = re.compile(r"^\s*timeout-minutes: (?P<minutes>\d+)", re.MULTILINE)
 
 
-def _is_manual_and_read_only(text: str) -> None:
-    """The workflow can be dispatched, has no push or pull request trigger and holds read-only contents."""
+def _has_no_push_or_pull_request_trigger_and_reads_only(text: str) -> None:
+    """The workflow can be dispatched (a schedule is allowed), has no push or pull request trigger and reads only."""
     parsed = yaml.safe_load(text)
     triggers = parsed.get("on", parsed.get(True))  # YAML 1.1 reads the key `on` as True
     assert "workflow_dispatch" in triggers
@@ -63,7 +63,7 @@ def test_a_row_states_the_cron_and_the_timeouts_the_workflow_has(name: str) -> N
 
 
 def test_the_corpus_job_is_weekly_manual_read_only_and_fetches_before_it_checks() -> None:
-    _is_manual_and_read_only(CORPUS)
+    _has_no_push_or_pull_request_trigger_and_reads_only(CORPUS)
     assert CORPUS.index("scripts/corpus.py fetch") < CORPUS.index("scripts/corpus_counts.py check")
     assert CORPUS.index("scripts/shq_scope_count.py fetch") < CORPUS.index("scripts/shq_scope_count.py check")
 
@@ -231,7 +231,7 @@ BENCHMARKS = (WORKFLOWS / "benchmarks.yml").read_text(encoding="utf-8")
 
 
 def test_the_benchmark_job_is_weekly_manual_read_only_and_switched_on() -> None:
-    _is_manual_and_read_only(BENCHMARKS)
+    _has_no_push_or_pull_request_trigger_and_reads_only(BENCHMARKS)
     assert 'ONTOLINT_BENCH: "1"' in BENCHMARKS
     assert "-m benchmark tests/benchmarks" in BENCHMARKS
     assert "benchmarks.yml" in SCHEDULE
@@ -260,7 +260,7 @@ SOURCE_LOCATIONS_TESTS = (ROOT / "tests" / "test_source_locations.py").read_text
 
 
 def test_the_jena_job_is_weekly_manual_and_read_only() -> None:
-    _is_manual_and_read_only(JENA)
+    _has_no_push_or_pull_request_trigger_and_reads_only(JENA)
     assert "jena.yml" in SCHEDULE
 
 
