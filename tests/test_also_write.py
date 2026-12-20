@@ -9,6 +9,7 @@ and the same exit status, from one run.
 
 from __future__ import annotations
 
+import json
 import re
 from pathlib import Path
 
@@ -281,6 +282,41 @@ def test_an_output_failure_does_not_change_the_verdict_a_report_records(
 
     assert code == TOOL_FAILURE, "the process reports the failed write"
     assert '"exitCode": 1' in good.read_text(encoding="utf-8"), "the report keeps the lint verdict"
+
+
+def test_every_format_keeps_the_lint_verdict_when_another_file_cannot_be_written(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """#343: with ``--output ok.sarif --also-write markdown=/nonexistent/x.md`` the SARIF says what the lint found.
+
+    The contract (docs/reports.md, "Multiple reports from one run") is that the process exits 2 for the
+    failed write while each file that was written holds the verdict of the findings, in every format that has one.
+    """
+    sarif, markdown, report = tmp_path / "ok.sarif", tmp_path / "ok.md", tmp_path / "ok.json"
+    unwritable = tmp_path / "no-such-directory" / "x.md"
+
+    code, _, err = _run(
+        capsys,
+        KITCHEN,
+        "--format",
+        "sarif",
+        "--output",
+        str(sarif),
+        "--also-write",
+        f"markdown={unwritable}",
+        "--also-write",
+        f"markdown={markdown}",
+        "--also-write",
+        f"json={report}",
+    )
+
+    assert code == TOOL_FAILURE
+    assert "--also-write markdown output failed" in err
+    invocation = json.loads(sarif.read_text(encoding="utf-8"))["runs"][0]["invocations"][0]
+    assert (invocation["exitCode"], invocation["executionSuccessful"]) == (1, True)
+    assert "ontolintExit" not in invocation["properties"]
+    assert "**Failed** (exit 1)" in markdown.read_text(encoding="utf-8")
+    assert "exit" not in json.loads(report.read_text(encoding="utf-8")), "the JSON report has no exit object"
 
 
 def test_a_closed_stdout_still_leaves_the_secondary_file(
