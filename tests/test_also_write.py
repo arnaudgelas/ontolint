@@ -316,7 +316,14 @@ def test_every_format_keeps_the_lint_verdict_when_another_file_cannot_be_written
     assert (invocation["exitCode"], invocation["executionSuccessful"]) == (1, True)
     assert "ontolintExit" not in invocation["properties"]
     assert "**Failed** (exit 1)" in markdown.read_text(encoding="utf-8")
-    assert "exit" not in json.loads(report.read_text(encoding="utf-8")), "the JSON report has no exit object"
+    written = json.loads(report.read_text(encoding="utf-8"))
+    assert "exit" not in written, "the JSON report has no exit object"
+    code, _, _ = _run(capsys, KITCHEN, "--format", "json", "--output", str(tmp_path / "alone.json"))
+    assert code == 1, "the lint alone has findings, which is the verdict the files above must hold"
+    alone = json.loads((tmp_path / "alone.json").read_text(encoding="utf-8"))
+    assert written["summary"] == alone["summary"]
+    assert written["summary"]["error"] > 0
+    assert written["findings"] == alone["findings"], "the JSON report holds the findings of a run with no failed write"
 
 
 def test_a_closed_stdout_still_leaves_the_secondary_file(
