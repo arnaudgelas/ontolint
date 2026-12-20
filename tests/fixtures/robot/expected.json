@@ -1,0 +1,289 @@
+{
+  "cases": {
+    "consistent-dl.ttl": {
+      "profile-DL": {
+        "accepted": true,
+        "exit": 0,
+        "first_line": "OWL 2 DL Profile Report: [Ontology and imports closure in profile]",
+        "violation_kinds": {}
+      },
+      "profile-EL": {
+        "accepted": true,
+        "exit": 0,
+        "first_line": "OWL 2 EL Profile Report: [Ontology and imports closure in profile]",
+        "violation_kinds": {}
+      },
+      "reason-ELK": {
+        "exit": 0,
+        "log": [],
+        "wrote_output": true
+      },
+      "reason-HermiT": {
+        "exit": 0,
+        "log": [],
+        "wrote_output": true
+      }
+    },
+    "el-outside.ttl": {
+      "profile-DL": {
+        "accepted": true,
+        "exit": 0,
+        "first_line": "OWL 2 DL Profile Report: [Ontology and imports closure in profile]",
+        "violation_kinds": {}
+      },
+      "profile-EL": {
+        "accepted": false,
+        "exit": 1,
+        "first_line": "OWL 2 EL Profile Report: Ontology and imports closure NOT in profile. The following violations are present:",
+        "violation_kinds": {
+          "Class expressions not allowed in profile": 2
+        }
+      },
+      "reason-ELK": {
+        "exit": 0,
+        "log": [],
+        "wrote_output": true
+      },
+      "reason-HermiT": {
+        "exit": 0,
+        "log": [],
+        "wrote_output": true
+      }
+    },
+    "import-inconsistent-root-without-import.ttl": {
+      "profile-DL": {
+        "accepted": true,
+        "exit": 0,
+        "first_line": "OWL 2 DL Profile Report: [Ontology and imports closure in profile]",
+        "violation_kinds": {}
+      },
+      "profile-EL": {
+        "accepted": true,
+        "exit": 0,
+        "first_line": "OWL 2 EL Profile Report: [Ontology and imports closure in profile]",
+        "violation_kinds": {}
+      },
+      "reason-ELK": {
+        "exit": 0,
+        "log": [],
+        "wrote_output": true
+      },
+      "reason-HermiT": {
+        "exit": 0,
+        "log": [],
+        "wrote_output": true
+      }
+    },
+    "import-inconsistent-root.ttl": {
+      "profile-DL": {
+        "accepted": true,
+        "exit": 0,
+        "first_line": "OWL 2 DL Profile Report: [Ontology and imports closure in profile]",
+        "violation_kinds": {}
+      },
+      "profile-EL": {
+        "accepted": true,
+        "exit": 0,
+        "first_line": "OWL 2 EL Profile Report: [Ontology and imports closure in profile]",
+        "violation_kinds": {}
+      },
+      "reason-ELK": {
+        "exit": 1,
+        "log": [
+          "ERROR org.obolibrary.robot.ReasonerHelper - The ontology is inconsistent. TIP: use a tool like Protege to find explanations"
+        ],
+        "wrote_output": false
+      },
+      "reason-HermiT": {
+        "exit": 1,
+        "log": [
+          "ERROR org.obolibrary.robot.ReasonerHelper - The ontology is inconsistent. TIP: use a tool like Protege to find explanations"
+        ],
+        "wrote_output": false
+      }
+    },
+    "import-unresolvable.ttl": {
+      "profile-DL": {
+        "accepted": false,
+        "exit": 1,
+        "first_line": "org.semanticweb.owlapi.model.UnloadableImportException: Could not load imported ontology: <file:/w/absent.ttl> Cause: /w/absent.ttl (No such file or directory)",
+        "violation_kinds": {}
+      },
+      "profile-EL": {
+        "accepted": false,
+        "exit": 1,
+        "first_line": "org.semanticweb.owlapi.model.UnloadableImportException: Could not load imported ontology: <file:/w/absent.ttl> Cause: /w/absent.ttl (No such file or directory)",
+        "violation_kinds": {}
+      },
+      "reason-ELK": {
+        "exit": 1,
+        "log": [
+          "org.semanticweb.owlapi.model.UnloadableImportException: Could not load imported ontology: <file:/w/absent.ttl> Cause: /w/absent.ttl (No such file or directory)",
+          "Use the -vvv option to show the stack trace.",
+          "Use the --help option to see usage information."
+        ],
+        "wrote_output": false
+      },
+      "reason-HermiT": {
+        "exit": 1,
+        "log": [
+          "org.semanticweb.owlapi.model.UnloadableImportException: Could not load imported ontology: <file:/w/absent.ttl> Cause: /w/absent.ttl (No such file or directory)",
+          "Use the -vvv option to show the stack trace.",
+          "Use the --help option to see usage information."
+        ],
+        "wrote_output": false
+      }
+    },
+    "inconsistent.ttl": {
+      "profile-DL": {
+        "accepted": true,
+        "exit": 0,
+        "first_line": "OWL 2 DL Profile Report: [Ontology and imports closure in profile]",
+        "violation_kinds": {}
+      },
+      "profile-EL": {
+        "accepted": true,
+        "exit": 0,
+        "first_line": "OWL 2 EL Profile Report: [Ontology and imports closure in profile]",
+        "violation_kinds": {}
+      },
+      "reason-ELK": {
+        "exit": 1,
+        "log": [
+          "ERROR org.obolibrary.robot.ReasonerHelper - The ontology is inconsistent. TIP: use a tool like Protege to find explanations"
+        ],
+        "wrote_output": false
+      },
+      "reason-HermiT": {
+        "exit": 1,
+        "log": [
+          "ERROR org.obolibrary.robot.ReasonerHelper - The ontology is inconsistent. TIP: use a tool like Protege to find explanations"
+        ],
+        "wrote_output": false
+      }
+    },
+    "malformed.ttl": {
+      "profile-DL": {
+        "accepted": false,
+        "exit": 1,
+        "first_line": "Exception in thread \"main\" org.semanticweb.owlapi.rdf.turtle.parser.TokenMgrError: Lexical error at line 9, column 40.  Encountered: <EOF> after : \"\"",
+        "violation_kinds": {}
+      },
+      "profile-EL": {
+        "accepted": false,
+        "exit": 1,
+        "first_line": "Exception in thread \"main\" org.semanticweb.owlapi.rdf.turtle.parser.TokenMgrError: Lexical error at line 9, column 40.  Encountered: <EOF> after : \"\"",
+        "violation_kinds": {}
+      },
+      "reason-ELK": {
+        "exit": 1,
+        "log": [
+          "Exception in thread \"main\" org.semanticweb.owlapi.rdf.turtle.parser.TokenMgrError: Lexical error at line 9, column 40.  Encountered: <EOF> after : \"\""
+        ],
+        "wrote_output": false
+      },
+      "reason-HermiT": {
+        "exit": 1,
+        "log": [
+          "Exception in thread \"main\" org.semanticweb.owlapi.rdf.turtle.parser.TokenMgrError: Lexical error at line 9, column 40.  Encountered: <EOF> after : \"\""
+        ],
+        "wrote_output": false
+      }
+    },
+    "owl-full.ttl": {
+      "profile-DL": {
+        "accepted": false,
+        "exit": 1,
+        "first_line": "OWL 2 DL Profile Report: Ontology and imports closure NOT in profile. The following violations are present:",
+        "violation_kinds": {
+          "Cannot pun between properties": 2,
+          "Use of reserved vocabulary for class IRI": 1
+        }
+      },
+      "profile-EL": {
+        "accepted": false,
+        "exit": 1,
+        "first_line": "OWL 2 EL Profile Report: Ontology and imports closure NOT in profile. The following violations are present:",
+        "violation_kinds": {
+          "Cannot pun between properties": 2,
+          "Use of reserved vocabulary for class IRI": 2
+        }
+      },
+      "reason-ELK": {
+        "exit": 0,
+        "log": [],
+        "wrote_output": true
+      },
+      "reason-HermiT": {
+        "exit": 0,
+        "log": [],
+        "wrote_output": true
+      }
+    },
+    "truncated.ttl": {
+      "profile-DL": {
+        "accepted": false,
+        "exit": 1,
+        "first_line": "INVALID ONTOLOGY FILE ERROR Could not load a valid ontology from file: truncated.ttl",
+        "violation_kinds": {}
+      },
+      "profile-EL": {
+        "accepted": false,
+        "exit": 1,
+        "first_line": "INVALID ONTOLOGY FILE ERROR Could not load a valid ontology from file: truncated.ttl",
+        "violation_kinds": {}
+      },
+      "reason-ELK": {
+        "exit": 1,
+        "log": [
+          "INVALID ONTOLOGY FILE ERROR Could not load a valid ontology from file: truncated.ttl",
+          "For details see: http://robot.obolibrary.org/errors#invalid-ontology-file-error",
+          "Use the -vvv option to show the stack trace.",
+          "Use the --help option to see usage information."
+        ],
+        "wrote_output": false
+      },
+      "reason-HermiT": {
+        "exit": 1,
+        "log": [
+          "INVALID ONTOLOGY FILE ERROR Could not load a valid ontology from file: truncated.ttl",
+          "For details see: http://robot.obolibrary.org/errors#invalid-ontology-file-error",
+          "Use the -vvv option to show the stack trace.",
+          "Use the --help option to see usage information."
+        ],
+        "wrote_output": false
+      }
+    },
+    "unsatisfiable.ttl": {
+      "profile-DL": {
+        "accepted": true,
+        "exit": 0,
+        "first_line": "OWL 2 DL Profile Report: [Ontology and imports closure in profile]",
+        "violation_kinds": {}
+      },
+      "profile-EL": {
+        "accepted": true,
+        "exit": 0,
+        "first_line": "OWL 2 EL Profile Report: [Ontology and imports closure in profile]",
+        "violation_kinds": {}
+      },
+      "reason-ELK": {
+        "exit": 1,
+        "log": [
+          "ERROR org.obolibrary.robot.ReasonerHelper - There are 1 unsatisfiable classes in the ontology.",
+          "ERROR org.obolibrary.robot.ReasonerHelper -     unsatisfiable: https://e.test/robot#U"
+        ],
+        "wrote_output": false
+      },
+      "reason-HermiT": {
+        "exit": 1,
+        "log": [
+          "ERROR org.obolibrary.robot.ReasonerHelper - There are 1 unsatisfiable classes in the ontology.",
+          "ERROR org.obolibrary.robot.ReasonerHelper -     unsatisfiable: https://e.test/robot#U"
+        ],
+        "wrote_output": false
+      }
+    }
+  },
+  "image": "ontolint-robot:1.9.11"
+}
