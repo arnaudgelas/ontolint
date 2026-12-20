@@ -177,6 +177,7 @@ None. D1 and D3 were open when this review was written and were decided in #339 
 
 ## Not done
 
-* The maintainers of the three ontologies have not been asked (#330).
+* The maintainers of the three ontologies have not been asked (#330). The requests are drafted, and the place for their
+  answers is a table, in [`maintainer-requests.md`](maintainer-requests.md).
 * The METRIC figures of the CCO modules and of automatce (METRIC010) were read and not recomputed.
 * The single-file corpus (`rule-counts.json`, the other 21 runs) is not part of this review; only closures are.
