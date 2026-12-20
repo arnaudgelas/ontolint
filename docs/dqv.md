@@ -41,6 +41,13 @@ In the first release after 0.19.0 (issue #339) `unsigned_properties` is at defin
 `urn:ontolint:metric:unsigned_properties:2:numerator` and `...:2:denominator`; the version 1 IRIs are no longer
 published. A consumer that stored version 1 values must not compare them with version 2 ones.
 
+Upgrading a quality baseline: a snapshot written before that release holds `unsigned_properties` at version 1, and a
+`quality_budgets.unsigned_properties.delta` budget fails against it with exit `2` (`TOOL001: rule METRIC014 failed ...:
+unsigned_properties: cannot be compared with the quality baseline (definition version 1 -> 2); write a new one with
+--write-quality-snapshot`), never with a pass. Write the baseline again with `--write-quality-snapshot` from the
+revision you accept, and commit it with the ontolint upgrade; the other measurements are unchanged. A `minimum` or
+`maximum` budget reads one run and is unaffected, though METRIC008 reports fewer properties.
+
 ## IRIs
 
 Everything ontolint mints is in `urn:ontolint:` and is not hosted: `urn:ontolint:metric:<id>:<definition
