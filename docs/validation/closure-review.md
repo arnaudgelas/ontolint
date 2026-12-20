@@ -155,6 +155,12 @@ for these three ontologies. Each is for the maintainer of ontolint to decide, so
   The removal is large only where hierarchies are deep (the issue reports EMMO at up to 211 of 225 findings; that figure is
   not re-measured here); recount on the pinned closures when they are next run, the counts above are those of the
   asserted-only rule.
+
+  Provenance of the corpus refresh in the same change (issue #339): `uv run python scripts/metric_corpus.py fetch DIR`
+  then `measure DIR` on the files pinned in `metric-corpus.json` (each verified against its SHA-256), and `check DIR`
+  exits 0 on the tip. Against `main`, `metric-corpus-results.json` differs in 30 values: the `definition_version` of
+  `unsigned_properties` (2) in every vector, and the numerator of that measurement and of METRIC008 for `iao.owl`,
+  `mod.ttl` and `skos-core.rdf` (`skos-core.rdf` stops firing METRIC008, 12/18 to 1/18). No other rule or measurement moved.
 * **D3. Should LEX015 compare a `skos:hiddenLabel` with the preferred label after case folding?** A hidden label exists to hold
   variants for search, and a case variant is one; SKOS S13 only forbids the same literal. The message calls it an "alternative
   label". Three findings in EMMO, none in the other closures.
