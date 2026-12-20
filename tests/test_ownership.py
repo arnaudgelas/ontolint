@@ -270,7 +270,9 @@ class TestCliWarning:
 
     def test_json_output_unaffected_by_warning(self, tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
         main([str(self.write(tmp_path)), "--base", "http://nowhere.test/", "--format", "json", "--fail-on", "never"])
-        json.loads(capsys.readouterr().out)
+        document = json.loads(capsys.readouterr().out)
+        assert isinstance(document, dict)
+        assert document["files"]
 
 
 def test_policy_default_is_unrestricted() -> None:

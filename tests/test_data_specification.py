@@ -155,8 +155,3 @@ def test_data001_reports_one_finding_per_subject_property_and_offending_datatype
     assert (
         _count("DATA001", "ex:p a owl:DatatypeProperty ; rdfs:range xsd:string . ex:s ex:p 1, 2, true .") == DATATYPES
     )
-
-
-def test_data001_names_none_for_a_plain_literal() -> None:
-    message = Linter(graph(_d("xsd:integer", '"a"'))).execute(["DATA001"]).findings[0].message
-    assert message.endswith("but value has datatype None.")

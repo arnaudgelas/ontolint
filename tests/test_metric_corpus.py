@@ -197,7 +197,8 @@ def test_a_label_whose_expect_and_basis_disagree_is_refused(expect: str, basis: 
     ],
 )
 def test_the_consistent_label_combinations_are_accepted(expect: str, basis: str) -> None:
-    metric_corpus.validate(metric_corpus.Entry("x", "", "", {"*": {"expect": expect, "basis": basis, "why": "x"}}))
+    entry = metric_corpus.Entry("x", "", "", {"*": {"expect": expect, "basis": basis, "why": "x"}})
+    assert metric_corpus.validate(entry) is None
 
 
 def test_every_counted_positive_or_negative_finding_rests_on_a_checked_label() -> None:
