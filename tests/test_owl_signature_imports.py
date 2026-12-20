@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
+from typing import Any
 
 import pytest
 
@@ -29,10 +30,17 @@ HINTED = (
     "<https://x.example/mod> a owl:Ontology .\n"
     "ex:q a owl:ObjectProperty ; schema:domainIncludes ex:A ; schema:rangeIncludes ex:B .\n"
 )
+EQUIVALENT = (
+    "<https://x.example/mod> a owl:Ontology .\n"
+    "ex:q a owl:ObjectProperty ; owl:equivalentProperty ex:z .\n"
+    "ex:z a owl:ObjectProperty ; rdfs:domain ex:A ; rdfs:range ex:B .\n"
+)
+BOTH_OPEN = 2
+VERSION = 2  # the definition version of unsigned_properties since issue #339
 OPEN = "<https://x.example/mod> a owl:Ontology .\nex:q a owl:ObjectProperty .\n"
 
 
-def _run(directory: Path, module: str, *, follow: bool, capsys: pytest.CaptureFixture[str]) -> set[tuple[str, str]]:
+def _report(directory: Path, module: str, *, follow: bool, capsys: pytest.CaptureFixture[str]) -> dict[str, Any]:
     (directory / "catalog-v001.xml").write_text(
         '<catalog xmlns="urn:oasis:names:tc:entity:xmlns:xml:catalog">'
         '<uri name="https://x.example/mod" uri="mod.ttl"/></catalog>',
@@ -45,6 +53,7 @@ def _run(directory: Path, module: str, *, follow: bool, capsys: pytest.CaptureFi
         "json",
         "--fail-on",
         "never",
+        "--measurements",
         "--select",
         "OWL005,OWL006",
         "--base",
@@ -59,10 +68,23 @@ def _run(directory: Path, module: str, *, follow: bool, capsys: pytest.CaptureFi
             str(directory / "catalog-v001.xml"),
         ]
     assert main([str(directory / "root.ttl"), *arguments]) == 0
-    return {(f["rule"], f["focus"]) for f in json.loads(capsys.readouterr().out)["findings"]}
+    return json.loads(capsys.readouterr().out)  # type: ignore[no-any-return]
 
 
-@pytest.mark.parametrize("module", [STATED, HINTED])
+def _run(directory: Path, module: str, *, follow: bool, capsys: pytest.CaptureFixture[str]) -> set[tuple[str, str]]:
+    report = _report(directory, module, follow=follow, capsys=capsys)
+    return {(f["rule"], f["focus"]) for f in report["findings"]}
+
+
+def _unsigned(directory: Path, module: str, *, follow: bool, capsys: pytest.CaptureFixture[str]) -> tuple[int, int]:
+    """The numerator and denominator of ``unsigned_properties``: the measurement METRIC008 reads (version 2)."""
+    report = _report(directory, module, follow=follow, capsys=capsys)
+    entry = next(m for m in report["files"][0]["measurements"] if m["id"] == "unsigned_properties")
+    assert entry["definition_version"] == VERSION
+    return entry["numerator"], entry["denominator"]
+
+
+@pytest.mark.parametrize("module", [STATED, HINTED, EQUIVALENT])
 def test_a_signature_of_an_imported_super_property_is_inherited(
     tmp_path: Path, capsys: pytest.CaptureFixture[str], module: str
 ) -> None:
@@ -82,3 +104,20 @@ def test_an_imported_super_property_that_states_nothing_gives_nothing(
     found = _run(tmp_path, OPEN, follow=True, capsys=capsys)
     assert ("OWL005", "https://x.example/onto#p") in found
     assert ("OWL006", "https://x.example/onto#p") in found
+
+
+@pytest.mark.parametrize("module", [STATED, HINTED, EQUIVALENT])
+def test_the_measurement_counts_the_imported_signature_as_the_rules_do(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], module: str
+) -> None:
+    """METRIC008 must stay in step with OWL005 and OWL006: the same signature, followed or not."""
+    assert _unsigned(tmp_path, module, follow=True, capsys=capsys)[0] == 0
+    assert _unsigned(tmp_path, module, follow=False, capsys=capsys)[0] == 1  # p is open until the import is read
+
+
+def test_the_measurement_leaves_open_a_property_under_an_imported_super_property_that_states_nothing(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    assert (
+        _unsigned(tmp_path, OPEN, follow=True, capsys=capsys)[0] == VERSION
+    )  # p, and q itself once it is in the graph

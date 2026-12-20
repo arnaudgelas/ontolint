@@ -24,6 +24,7 @@ FIXTURES = Path(__file__).parent / "fixtures" / "quality"
 BEFORE, AFTER, GROWN = (str(FIXTURES / f"{name}.ttl") for name in ("before", "after", "grown"))
 COVERAGE = "class_definition_coverage"
 RULE = "METRIC014"
+NEW_VERSION = 2  # the definition version of unsigned_properties since issue #339
 FAILURE = 2  # a tool failure, a policy error and a usage error all exit 2
 
 
@@ -275,6 +276,27 @@ def test_a_definition_version_change_is_not_comparable(
     changed.write_text(json.dumps(other), encoding="utf-8")
     code, _, err = _run(capsys, _policy(tmp_path, {"removed": {"maximum": 99}}), changed, AFTER, "--format", "json")
     assert code == FAILURE and "definition version" in err
+
+
+def test_a_snapshot_taken_before_unsigned_properties_followed_sub_property_of_must_be_written_again(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], baseline: Path
+) -> None:
+    """Issue #339 moved ``unsigned_properties`` to definition version 2: a version 1 baseline fails with the way out."""
+    other = json.loads(baseline.read_text(encoding="utf-8"))
+    entry = next(m for m in other["measurements"] if m["id"] == "unsigned_properties")
+    assert entry["definition_version"] == NEW_VERSION
+    entry["definition_version"] = 1  # what a baseline written by the release before looked like
+    old = tmp_path / "old.json"
+    old.write_text(json.dumps(other), encoding="utf-8")
+    policy = tmp_path / "unsigned.json"
+    policy.write_text(
+        json.dumps({"quality_budgets": {"unsigned_properties": {"delta": {"regressed": {"maximum": 0}}}}}),
+        encoding="utf-8",
+    )
+    code, _, err = _run(capsys, policy, old, AFTER, "--format", "json")
+    assert code == FAILURE
+    assert "unsigned_properties: cannot be compared with the quality baseline (definition version 1 -> 2)" in err
+    assert "write a new one with --write-quality-snapshot" in err
 
 
 def test_a_measurement_that_was_not_taken_is_not_comparable(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
