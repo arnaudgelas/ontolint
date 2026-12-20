@@ -239,42 +239,50 @@ def test_worker_main_masks_what_it_writes_to_stderr_and_restores_it(capsys: pyte
 
 
 class FakeProcess:
-    """A worker that ignores SIGTERM: only ``kill`` ends it."""
+    """A worker as the OS shows it: ``terminate`` ends it unless it ignores SIGTERM, ``kill`` always does."""
 
     def __init__(self, survives_terminate: bool) -> None:
         self.survives_terminate = survives_terminate
         self.alive = True
-        self.calls: list[str] = []
+        self.killed = False
+        self.reaped = False
+        self.closed = False
+        self.signalled_a_dead_worker = False  # a signal to an exited worker may reach a process that reused its pid
 
     def is_alive(self) -> bool:
         return self.alive
 
     def terminate(self) -> None:
-        self.calls.append("terminate")
+        self.signalled_a_dead_worker |= not self.alive
         self.alive = self.survives_terminate
 
     def kill(self) -> None:
-        self.calls.append("kill")
+        self.signalled_a_dead_worker |= not self.alive
+        self.killed = True
         self.alive = False
 
     def join(self, timeout: float | None = None) -> None:
-        self.calls.append(f"join({timeout})")
+        self.reaped = self.reaped or (timeout is None and not self.alive)
 
     def close(self) -> None:
-        self.calls.append("close")
+        assert not self.alive, "a worker must be dead before its handle is released"
+        self.closed = True
 
 
-def test_stop_terminates_first_and_kills_only_a_worker_that_survives() -> None:
-    polite = FakeProcess(survives_terminate=False)
-    worker._stop(polite)
-    assert polite.calls == ["terminate", "join(2.0)", "join(None)", "close"]
-    stubborn = FakeProcess(survives_terminate=True)
-    worker._stop(stubborn)
-    assert stubborn.calls == ["terminate", "join(2.0)", "kill", "join(None)", "close"]
-    gone = FakeProcess(survives_terminate=False)
-    gone.alive = False
-    worker._stop(gone)
-    assert gone.calls == ["join(None)", "close"]
+@pytest.mark.parametrize(
+    ("survives_terminate", "already_gone", "needs_kill"),
+    [(False, False, False), (True, False, True), (False, True, False)],
+    ids=["ends on terminate", "ignores terminate", "already gone"],
+)
+def test_stop_always_leaves_a_dead_reaped_worker_and_kills_only_one_that_survives(
+    survives_terminate: bool, already_gone: bool, needs_kill: bool
+) -> None:
+    process = FakeProcess(survives_terminate)
+    process.alive = not already_gone
+    worker._stop(process)
+    assert (process.alive, process.reaped, process.closed) == (False, True, True)
+    assert process.killed is needs_kill
+    assert not process.signalled_a_dead_worker
 
 
 # --- the graph codec ----------------------------------------------------------------------------------------------

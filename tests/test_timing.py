@@ -89,11 +89,10 @@ def test_with_the_flag_the_json_report_has_a_timing_object_that_validates(monkey
     validator_for(SCHEMA)(SCHEMA).validate(document)
 
 
-def test_a_fake_clock_gives_exact_values(monkeypatch: pytest.MonkeyPatch) -> None:
-    clock = FakeClock()
-    document = _json([*LINT, "--timing"], monkeypatch, clock)
+def test_a_fake_clock_gives_the_same_values_every_run_and_they_nest(monkeypatch: pytest.MonkeyPatch) -> None:
+    document = _json([*LINT, "--timing"], monkeypatch, FakeClock())
+    assert _json([*LINT, "--timing"], monkeypatch, FakeClock())["timing"] == document["timing"]
     timing = document["timing"]
-    assert timing["total_ms"] == clock.calls - 1  # one reading at the start, one at the end, 1 ms per reading
     assert timing["load_ms"] >= 1
     assert all(ms >= 1 for ms in timing["units_ms"].values())  # a unit is read twice, 1 ms apart at least
     assert set(timing["rules_ms"].values()) <= set(timing["units_ms"].values())

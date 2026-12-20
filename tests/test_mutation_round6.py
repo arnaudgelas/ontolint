@@ -34,14 +34,15 @@ def test_owning_term_beyond_depth_without_named_owner_is_node() -> None:
     assert support.owning_term(g, chain[0]) is chain[0]
 
 
-def test_iri_scan_repeated_and_non_iri_terms() -> None:
+def test_a_repeated_iri_and_a_literal_with_a_bad_character_are_accepted_and_a_bad_iri_is_named() -> None:
     g = Graph()
     good = URIRef(EX + "ok")
     g.add((good, URIRef(EX + "p"), good))
     g.add((good, URIRef(EX + "q"), Literal("bad iri {")))
-    assert shacl._first_unserialisable_iri(g) is None
+    check_graph(g, "g")
     g.add((good, URIRef(EX + "r"), URIRef(EX + "bad{")))
-    assert shacl._first_unserialisable_iri(g) == EX + "bad{"
+    with pytest.raises(shacl.ShapesRejected, match=r"cannot be serialised.*bad\{"):
+        check_graph(g, "g")
 
 
 def test_walk_list_stops_at_cell_outside_list() -> None:
