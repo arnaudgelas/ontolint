@@ -20,10 +20,11 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from engine_seam import use_family_runner
 from jsonschema.validators import validator_for
 from test_report_schema import SCHEMA
 
-from ontolint import cli, engine, exit_reasons
+from ontolint import cli, exit_reasons
 from ontolint.cli import main
 from ontolint.exit_reasons import (
     KINDS,
@@ -87,7 +88,7 @@ def _break_rule_module(monkeypatch: pytest.MonkeyPatch, rule: str, message: str)
     def boom(_ctx: Any) -> None:
         raise ValueError(message)
 
-    monkeypatch.setitem(engine.FAMILY_RUNNERS, default_registry().get(rule).module, boom)
+    use_family_runner(monkeypatch, default_registry().get(rule).module, boom)
 
 
 def _break_measurement(monkeypatch: pytest.MonkeyPatch) -> None:

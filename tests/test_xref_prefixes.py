@@ -13,6 +13,7 @@ from pathlib import Path
 from types import ModuleType
 
 import pytest
+from engine_seam import use_family_runner
 from rdflib import Graph
 
 from ontolint import engine
@@ -184,7 +185,7 @@ def test_obo017_collects_only_when_it_is_selected(monkeypatch: pytest.MonkeyPatc
     loaded: list[str] = []
     real = obo._known_prefixes
     monkeypatch.setattr(obo, "_known_prefixes", lambda: loaded.append("loaded") or real())
-    monkeypatch.setitem(engine.FAMILY_RUNNERS, "obo", obo.run)
+    use_family_runner(monkeypatch, "obo", obo.run)
 
     def lint(selectors: list[str]) -> tuple[list[str], list[str]]:
         graph = _graph_with_unknown_xref()

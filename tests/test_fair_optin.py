@@ -8,8 +8,9 @@ from dataclasses import replace
 from pathlib import Path
 
 import pytest
+from engine_seam import use_family_runner
 
-from ontolint import engine, main
+from ontolint import main
 from ontolint.models import RuleSpec
 from ontolint.profiles import OPT_IN_FAMILIES, PROFILES, is_opt_in
 from ontolint.rules import fair_offline, specs
@@ -33,7 +34,7 @@ def registry() -> RuleRegistry:
 @pytest.fixture
 def run(registry: RuleRegistry, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch) -> Run:
     monkeypatch.setattr("ontolint.cli.default_registry", lambda: registry)
-    monkeypatch.setitem(engine.FAMILY_RUNNERS, "fair_offline", fair_offline.run)
+    use_family_runner(monkeypatch, "fair_offline", fair_offline.run)
     for spec in fair_offline.SPECS:
         monkeypatch.setitem(specs.SEVERITY, spec.rule_id, spec.severity.value)
         monkeypatch.setitem(specs.FIXES, spec.rule_id, spec.suggestion)

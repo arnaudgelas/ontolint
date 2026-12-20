@@ -21,6 +21,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from engine_seam import use_family_runner
 from jsonschema.validators import validator_for
 from test_differential import FIXTURES
 
@@ -210,7 +211,7 @@ def test_a_rule_module_that_raises_still_records_its_time(monkeypatch: pytest.Mo
     def boom(_ctx: object) -> None:
         raise RuntimeError("boom")
 
-    monkeypatch.setitem(engine.FAMILY_RUNNERS, "owl", boom)
+    use_family_runner(monkeypatch, "owl", boom)
     document = _json([*LINT, "--timing", "--select", "OWL001"], monkeypatch, FakeClock())
     execution = next(x for x in document["files"][0]["executions"] if x["rule"] == "OWL001")
     assert execution["status"] == "failed"
