@@ -129,6 +129,33 @@ def test_a_silent_command_gets_stacks_then_its_whole_group_is_ended_even_a_term_
     assert _gone(int(pidfile.read_text()))  # the stubborn child was killed, not left holding the pipe
 
 
+def test_a_new_registration_moves_the_clock_of_the_silence_and_a_missing_one_does_not(tmp_path: Path) -> None:
+    started, first, again, other, second = 10.0, 20.0, 30.0, 40.0, 50.0
+    registrations = watchdog._Registrations(tmp_path, started)
+    assert registrations.poll(first) == started  # nothing yet: the clock is the start
+    (tmp_path / "123.dump").write_text("")
+    assert registrations.poll(first) == first
+    assert registrations.poll(again) == first  # the same file again is not a new process
+    (tmp_path / "notes.dump").write_text("")  # not a pid: not a registration
+    assert registrations.poll(other) == first
+    (tmp_path / "124.dump").write_text("")
+    assert registrations.poll(second) == second
+
+
+def test_a_command_that_starts_a_new_process_every_so_often_is_not_silent(tmp_path: Path) -> None:
+    """pytest-gremlins confirms each timed-out mutant in a new process and prints nothing meanwhile (#357, #299)."""
+    code = textwrap.dedent(
+        """\
+        import subprocess, sys, time
+        for _ in range(8):
+            subprocess.run([sys.executable, "-c", "pass"], check=True)
+            time.sleep(0.4)
+        """
+    )
+    status = watchdog.supervise(tmp_path / "mutation.log", [sys.executable, "-c", code], idle_seconds=1.5, **FAST)
+    assert status == 0
+
+
 def test_a_process_outside_the_group_is_not_signalled(tmp_path: Path) -> None:
     bystander = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(600)"], start_new_session=True)  # noqa: S603
     try:
