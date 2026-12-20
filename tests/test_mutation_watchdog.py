@@ -73,6 +73,19 @@ def test_the_dump_hook_registers_a_file_and_writes_the_stacks_there(tmp_path: Pa
     assert "most recent call first" in dump.read_text(encoding="utf-8")
 
 
+def test_a_process_that_loaded_the_hook_ends_silently_under_warnings_as_errors(tmp_path: Path) -> None:
+    """A file object kept open by the hook was reported at exit as a ResourceWarning, which fails any test that runs
+    a child with ``-W error`` and expects an empty stderr (``test_module_entry``): the mutation job's pre-scan failed
+    on a Python that reports it, and pytest-gremlins then ran no mutant (#365)."""
+    env = {**os.environ, "PYTHONPATH": str(SCRIPTS / "hang_dump"), "HANG_DUMP_DIR": str(tmp_path)}
+    done = subprocess.run(
+        [sys.executable, "-W", "error", "-c", "pass"], env=env, capture_output=True, text=True, check=False
+    )  # noqa: S603
+    assert done.returncode == 0
+    assert done.stderr == ""
+    assert len(list(tmp_path.glob("*.dump"))) == 1  # registered all the same
+
+
 def test_the_hook_does_nothing_without_a_dump_directory() -> None:
     env = {k: v for k, v in os.environ.items() if k != "HANG_DUMP_DIR"}
     env["PYTHONPATH"] = str(SCRIPTS / "hang_dump")
