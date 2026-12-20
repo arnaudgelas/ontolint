@@ -318,35 +318,48 @@ def test_line_numbers_are_exact_across_many_lines(tmp_path: Path) -> None:
     )
 
 
-def test_the_index_is_computed_only_when_read(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    calls: list[str] = []
-    real = source_locations._locations
+class _CountingGraph(Graph):
+    """A graph that counts how often the locator asks it for its prefixes, which it does once per computation."""
 
-    def counting(*args: object) -> object:
-        calls.append("built")
-        return real(*args)  # type: ignore[arg-type]
+    asked = 0
 
-    monkeypatch.setattr(source_locations, "_locations", counting)
-    document = _document(tmp_path, "a.ttl", ONTOLOGY_TTL)
-    assert calls == []
-    assert document.source_index.locations
-    assert document.source_index.locations
-    assert calls == ["built"]
+    def namespaces(self):  # type: ignore[no-untyped-def]
+        type(self).asked += 1
+        return super().namespaces()
 
 
-def test_only_sarif_output_computes_locations(
+def test_the_index_is_computed_only_when_read_and_only_once() -> None:
+    _CountingGraph.asked = 0
+    graph = _CountingGraph()
+    graph.parse(data=ONTOLOGY_TTL, format="turtle")
+    baseline = _CountingGraph.asked
+    index = source_locations.build_source_index(ONTOLOGY_TTL.encode(), "turtle", "file:///a.ttl", graph)
+    assert _CountingGraph.asked == baseline
+    assert index.locations
+    computed = _CountingGraph.asked
+    assert computed > baseline
+    assert index.locations
+    assert _CountingGraph.asked == computed
+
+
+def test_only_sarif_output_reads_the_locations(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    calls: list[str] = []
-    monkeypatch.setattr(source_locations, "_locations", lambda *_args: calls.append("built") or {})
+    reads: list[str] = []
+    real = source_locations.SourceIndex.locations
+    monkeypatch.setattr(
+        source_locations.SourceIndex,
+        "locations",
+        property(lambda self: reads.append("read") or real.fget(self)),  # type: ignore[misc]
+    )
     path = tmp_path / "a.ttl"
     path.write_text(ONTOLOGY_TTL, encoding="utf-8")
     for output in ("text", "json"):
         main([str(path), "--format", output, "--fail-on", "never"])
-    assert calls == []
+    assert reads == []
     main([str(path), "--format", "sarif", "--fail-on", "never"])
     capsys.readouterr()
-    assert calls == ["built"]
+    assert reads
 
 
 def test_sarif_says_when_regions_are_unavailable(
