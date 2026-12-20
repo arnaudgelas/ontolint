@@ -177,6 +177,50 @@ suppression limits. Score thresholds are therefore enforced by
 the library: `(zapped + timeout) / (total - pardoned)`. Survived and errored
 mutants count against the score.
 
+## Growth of the run (#300)
+
+What was measured, from the job log of scheduled run 49374035799 (2026-12-14) and the figures the docs and issues
+recorded before it:
+
+| Date | Mutants | Pre-scan | Mutants phase | Per mutant | Source |
+| --- | ---: | ---: | ---: | ---: | --- |
+| 2026-11-13 | 2422 | | | | the run ended on a runner shutdown at about 1 h 45 |
+| 2026-11-28 | 3104 | 15 min | 95 min | 1.8 s | run 46122669870 |
+| 2026-12-14 | 3188 | 20.0 min | 117.7 min | 2.2 s | run 49374035799 (`mutation_runs.py`) |
+
+- The count did not keep growing at 28% a fortnight: 3104 to 3188 is 2.7% in sixteen days. The estimate "used up in
+  about a month" rested on two points and is withdrawn.
+- The time grew faster than the count: 2.7% more mutants took 24% longer on the mutants and 33% longer on the
+  pre-scan. The cost follows the size of the suite (each mutant runs its covering tests; the pre-scan runs them all),
+  not only the number of mutants.
+- Throughput fell during the run: 50, 28, 20 and 13.5 mutants a minute over its four quarters of 797 mutants. The
+  log does not say why; the order of the files and the timed-out mutants (each waits the mutant timeout in a worker)
+  are the candidates, and a per-file timing would tell.
+- Before the confirmation of the timed-out mutants (see "Reading the runs") the step had used 138 of 180 minutes
+  (77%). The confirmation after it took at least 25 minutes in that run, so the whole run needed at least 163
+  minutes (91%), and the number of timed-out mutants decides the rest.
+
+The four options of #300, weighed with that:
+
+1. *Shard by module.* Every shard pays the pre-scan (20 minutes, and growing with the suite), so four shards would
+   spend 80 runner minutes on it (against 20) to bring the mutants from 118 minutes to about 30 of wall clock, need the
+   gate to merge four reports and compute the pardon limits on their union, and would pay the confirmation once per
+   shard. It is the way out when the run does
+   not fit, not before.
+2. *A narrowed run on changed files, more often.* Narrowed dispatches finished in 16 to 22 minutes (76 to 338
+   mutants). This is cheap and gives a verdict per change, but it does not replace the whole-scope run: the pardon
+   limits and the per-operator minimums are read on the whole scope.
+3. *Cut the pre-scan by running only the tests that import the target.* The pre-scan is pytest-gremlins' own
+   coverage collection; there is no option for it, so this needs the plugin to change. Not decided here.
+4. *Accept the limit, with an alarm.* The limit is already 180 minutes. What is missing is the warning before it is
+   reached.
+
+Decision (2026-12-20): **4 now, 2 next, 1 only when a trigger is met, 3 not at all without the plugin.** The 180 minute
+limit stays. The trigger for sharding is a full run whose step lasted more than 144 minutes (80% of the limit) twice
+in a row, the alarm being the figure `mutation_runs.py` prints. The work this decides is in issues, not in this
+change: a step that warns above 144 minutes; a per-file timing of the mutants phase and the count of timed-out
+selections (which set the confirmation); and a scheduled narrowed run on the files a change touched.
+
 ## Operators
 
 The operator set in `[tool.pytest-gremlins]` is the policy set. The gate fails
