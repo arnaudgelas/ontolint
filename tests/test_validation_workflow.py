@@ -1,65 +1,80 @@
-"""The mutation job has the time it measured, takes a narrowed target safely, and always uploads (#151, #71)."""
+"""The mutation job takes a narrowed target safely, supervises its command and always uploads (#151, #71, #357)."""
 
 # ruff: noqa: PLR2004
 
 from __future__ import annotations
 
 import os
-import re
 import signal
 import subprocess
 import sys
 import time
+from collections.abc import Iterator
 from pathlib import Path
+from typing import Any
 
 import pytest
 import yaml
 
 REPO = Path(__file__).parent.parent
 WORKFLOW = (Path(__file__).parent.parent / ".github" / "workflows" / "validation.yml").read_text(encoding="utf-8")
-JOB = WORKFLOW[WORKFLOW.index("\n  mutation:") :]
-TIMEOUT_MINUTES = int(re.search(r"timeout-minutes: (\d+)", JOB)[1])  # type: ignore[index]
-# Run 46122669870 (3104 mutants): a 15 minute coverage pre-scan, 95 minutes of mutants, then about 9 minutes with no
-# output. It was cut at 120 minutes, so a run needs 120 minutes at least, and the count of mutants only grows.
-MEASURED_MINUTES = 120
-HEADROOM = 1.5
+PARSED = yaml.safe_load(WORKFLOW)
+STEPS: list[dict[str, Any]] = PARSED["jobs"]["mutation"]["steps"]
 
 
-def test_the_job_timeout_leaves_headroom_over_the_measured_run() -> None:
-    assert TIMEOUT_MINUTES >= MEASURED_MINUTES * HEADROOM
+def _step(name: str) -> dict[str, Any]:
+    return next(step for step in STEPS if step.get("name") == name)
+
+
+def _position(name: str) -> int:
+    return [step.get("name") for step in STEPS].index(name)
+
+
+def _strings(node: object) -> Iterator[str]:
+    """Every string in a parsed workflow, keys included."""
+    if isinstance(node, str):
+        yield node
+    elif isinstance(node, dict):
+        for key, value in node.items():
+            yield from _strings(key)
+            yield from _strings(value)
+    elif isinstance(node, list):
+        for value in node:
+            yield from _strings(value)
 
 
 def test_the_dispatch_takes_a_paths_input_that_defaults_to_the_whole_scope() -> None:
-    inputs = WORKFLOW[WORKFLOW.index("  workflow_dispatch:") : WORKFLOW.index("  pull_request:")]
-    assert re.search(r"\n      paths:\n(?:        .*\n)*?        default: \"\"", inputs)
+    triggers = PARSED.get("on", PARSED.get(True))  # YAML 1.1 reads the key `on` as True
+    assert triggers["workflow_dispatch"]["inputs"]["paths"]["default"] == ""
 
 
 def test_the_targets_are_checked_after_the_checkout_and_before_anything_is_installed() -> None:
-    check = JOB.index("- name: Check the mutation targets")
-    assert JOB.index("- name: Check out repository") < check < JOB.index("- name: Set up uv")
-    assert "run: python3 .github/scripts/mutation_targets.py" in JOB[check : JOB.index("- name: Set up uv")]
+    assert _position("Check out repository") < _position("Check the mutation targets") < _position("Set up uv")
+    assert _step("Check the mutation targets")["run"].strip() == "python3 .github/scripts/mutation_targets.py"
 
 
 def test_the_paths_input_reaches_the_script_and_the_command_only_by_the_environment() -> None:
-    assert WORKFLOW.count("inputs.paths") == 1  # the env line below; no script interpolates it
-    assert "MUTATION_PATHS: ${{ inputs.paths }}" in JOB
+    # Nothing but one environment value mentions the input, so no script interpolates what a dispatcher typed.
+    mentions = [text for text in _strings(PARSED) if "inputs.paths" in text]
+    assert mentions == ["${{ inputs.paths }}"]
+    assert PARSED["jobs"]["mutation"]["env"]["MUTATION_PATHS"] == "${{ inputs.paths }}"
 
 
 def test_the_narrowed_targets_are_passed_to_gremlins() -> None:
-    assert '--gremlin-targets="$MUTATION_PATHS"' in JOB
+    """Without the flag a narrowed dispatch silently runs the whole scope, which takes three hours (#295)."""
+    assert '--gremlin-targets="$MUTATION_PATHS"' in _step("Run mutation tests")["run"]
 
 
 def test_the_reports_are_uploaded_whatever_the_outcome() -> None:
-    upload = JOB[JOB.index("- name: Upload mutation reports") :]
-    assert re.match(r"- name: Upload mutation reports\n\s+if: always\(\)", upload)
+    assert _step("Upload mutation reports")["if"] == "always()"
 
 
 def test_the_supervisor_runs_pytest_and_its_timeout_status_is_reported_first() -> None:
-    step = JOB[JOB.index("- name: Run mutation tests") : JOB.index("- name: Enforce mutation policy")]
+    step = _step("Run mutation tests")["run"]
     assert "python3 .github/scripts/mutation_watchdog.py mutation.log 0 -- \\\n" in step
     assert "uv run pytest" in step
     assert "tee" not in step
-    policy = JOB[JOB.index("- name: Enforce mutation policy") : JOB.index("- name: Upload mutation reports")]
+    policy = _step("Enforce mutation policy")["run"]
     assert policy.index('"$PYTEST_STATUS" = 124') < policy.index("mutation_gate.py")
 
 
@@ -87,8 +102,7 @@ def _gone(pid: int, seconds: float = 5.0) -> bool:
 @pytest.mark.skipif(sys.platform == "win32", reason="the step runs in bash on a Linux runner")
 def test_a_cancelled_step_passes_the_signal_to_the_supervisor_and_records_its_status(tmp_path: Path) -> None:
     """The runner signals the step's shell, not the supervisor: the shell forwards it (review of #360)."""
-    steps = yaml.safe_load(WORKFLOW)["jobs"]["mutation"]["steps"]
-    script = next(step["run"] for step in steps if step.get("name") == "Run mutation tests")
+    script = _step("Run mutation tests")["run"]
     (tmp_path / "step.sh").write_text(script, encoding="utf-8")
     (tmp_path / ".github").symlink_to(REPO / ".github")
     bin_dir = tmp_path / "bin"
@@ -135,6 +149,5 @@ def test_a_cancelled_step_passes_the_signal_to_the_supervisor_and_records_its_st
 
 
 def test_the_policy_step_names_the_status_it_judged_first() -> None:
-    policy = JOB[JOB.index("- name: Enforce mutation policy") : JOB.index("- name: Upload mutation reports")]
-    first = policy[policy.index("run: |") :].splitlines()[1].strip()
+    first = _step("Enforce mutation policy")["run"].splitlines()[0].strip()
     assert first == 'echo "mutation policy judged exit status: $PYTEST_STATUS"'  # scripts/mutation_runs.py reads it
