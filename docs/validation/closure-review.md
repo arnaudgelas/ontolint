@@ -1,7 +1,7 @@
 # Closure review: what ontolint reports on CCO, EMMO and automatce
 
 Issue #328, part of the epic #39. The recorded closure runs of the pinned corpus
-([`rule-counts.json`](rule-counts.json), [`corpus.md`](corpus.md)) report 1,732 findings on four runs. This page says, for every
+([`rule-counts.json`](rule-counts.json), [`corpus.md`](corpus.md)) report 1,518 findings on four runs. This page says, for every
 rule that reports on each of them, whether the finding is right, and what was done where it is not. It is the review this
 repository can do and check itself; asking the maintainers of the three ontologies is a separate, optional step (#330).
 
@@ -9,7 +9,7 @@ repository can do and check itself; asking the maintainers of the three ontologi
 | --- | --- | --- | --- |
 | `cco-umbrella/umbrella` | Common Core Ontologies `662f3a6f`, `AllCoreOntology.ttl` | 12 files, 14,014 triples | 339 |
 | `cco-umbrella/modules` | the same, the eleven modules linted as eleven inputs | each input is its own closure | 691 |
-| `emmo/closure` | EMMO 1.0.4 `ad9b707c`, `emmo.ttl` | 43 files, 19,303 triples | 593 |
+| `emmo/closure` | EMMO 1.0.4 `ad9b707c`, `emmo.ttl` | 43 files, 19,303 triples | 379 |
 | `automatce-edit/closure` | automatce `7b9e9880`, the ODK edit file read through ROBOT | 12 files, 11,290 triples | 109 |
 
 ontolint 0.19.0 plus the change of this review (below) and the decision D2 (#340). Reproduce a run with `scripts/corpus.py fetch DIR` and
@@ -88,13 +88,13 @@ works and is not a defect. What is specific to this run is the header of each mo
 | `GOV011` | 3 | true positive, informative | `ExtendedRelationOntology`, `GeospatialOntology` and `TimeOntology` carry `owl:versionInfo` and no change history |
 | `METRIC010` | 3 | true positive, informative | read, not recomputed: 51 of 51, 98 of 124 and 118 of 128 structural references point to another namespace (threshold 0.5) |
 
-## `emmo/closure`: 593 findings (after the fix above and the decision D2)
+## `emmo/closure`: 379 findings (after the fix above and the decisions D1, D2 and D3)
 
 | Rule | Findings | Class | Checked |
 | --- | ---: | --- | --- |
 | `LEX002` | 202 | true positive | 125 classes and 77 properties, none with any definition-like annotation (EMMO's `elucidation` is below `rdfs:comment` and is accepted) |
-| `OWL005` | 119 | unclear (D1) | no asserted domain, true; but 118 of the 119 properties inherit one from an asserted super-property |
-| `OWL006` | 106 | unclear (D1) | no asserted range, true; 93 of the 106 inherit one |
+| `OWL005` | 1 | true positive | `hasDimensionString`, a datatype property with no super-property and no asserted domain (D1 removed the other 118) |
+| `OWL006` | 13 | true positive | 13 datatype properties (`hasDimensionString`, `dataValue`, `uncertainty`, ...) with no range asserted on them or on a super-property, none with an `owl:inverseOf`, rechecked on the graph (D1 removed the other 93) |
 | `LEX020` | 41 | true positive | the definition is the same text on several terms |
 | `CLS004` | 26 | true positive | all 26 edges are implied by another asserted path, rechecked |
 | `GOV001` | 22 | true positive | all 22 referenced terms carry `owl:deprecated true` (17 uses of a deprecated property, 5 as the object of `rdfs:subPropertyOf`) |
@@ -105,7 +105,6 @@ works and is not a defect. What is specific to this run is the header of each mo
 | `CLS011` | 6 | true positive, informative | 161, 108, 118, 199, 60 and 120 named direct subclasses, recounted (threshold 50) |
 | `OWL004` | 3 | true positive | two domains (two properties) or two ranges (one): an intersection, as the message says |
 | `CLS007` | 3 | true positive, informative | single-child chains of 3 edges |
-| `LEX015` | 3 | unclear (D3) | the "alternative label" is a `skos:hiddenLabel` that differs from the preferred label by case only (`…WaveNumber` against `…Wavenumber`) |
 | `DATA003` | 1 | true positive | `rdfs:comment "Implementation of equality based on mereology."^^rdfs:Literal`: `rdfs:Literal` has no lexical space in OWL 2 |
 | `LEX025` | 1 | true positive | a `note` value with trailing whitespace and a line break |
 | `CLS005` | 1 | true positive, informative | asserted subtree depth 23 (threshold 10) |
@@ -130,14 +129,15 @@ works and is not a defect. What is specific to this run is the header of each mo
 
 ## Open decisions
 
-None of these is a defect found by a failing example: each is a place where a rule does what it says and the result is doubtful
-for these three ontologies. Each is for the maintainer of ontolint to decide, so none is changed here.
+None. D1 and D3 were open when this review was written and were decided in #339 and #341; they are below with D2.
+
+## Decided
 
 * **D1. Should OWL005 and OWL006 count a domain or range inherited from an asserted super-property?** The specification says no
   ("a domain implied through `owl:inverseOf` or a superproperty is not considered", and the whole OWL family reads the asserted
   graph only, `docs/rules/owl.md`). In EMMO, which has deep
   property hierarchies, 118 of 119 OWL005 findings and 93 of 106 OWL006 findings are properties that do have an entailed domain or
-  range: 225 of its 593 findings. RDFS entailment gives the sub-property the domain; the labels, definitions and notes
+  range: 225 of its 593 findings at the time. RDFS entailment gives the sub-property the domain; the labels, definitions and notes
   already follow `rdfs:subPropertyOf` (PREDICATE-CLOSURE). A change would only remove findings.
 
   **Decided (issue #339): follow `rdfs:subPropertyOf` and `owl:equivalentProperty`, with no option.** The finding says a
@@ -152,9 +152,8 @@ for these three ontologies. Each is for the maintainer of ontolint to decide, so
   a super-property the graph does not contain. METRIC008 reads the same set, so its measurement
   `unsigned_properties` moves to definition version 2. An option was rejected: it forks every baseline and report into
   two populations to protect a reading (the sub-property must repeat the domain) that no corpus finding supports.
-  The removal is large only where hierarchies are deep (the issue reports EMMO at up to 211 of 225 findings; that figure is
-  not re-measured here); recount on the pinned closures when they are next run, the counts above are those of the
-  asserted-only rule.
+  The removal is large only where hierarchies are deep (the issue reported EMMO at up to 211 of 225 findings). Measured on the pinned closure when the counts were re-recorded (#423):
+  OWL005 119 to 1 and OWL006 106 to 13, 211 of 225 findings, the issue's figure.
 
   Provenance of the corpus refresh in the same change (issue #339): `uv run python scripts/metric_corpus.py fetch DIR`
   then `measure DIR` on the files pinned in `metric-corpus.json` (each verified against its SHA-256), and `check DIR`
@@ -165,18 +164,15 @@ for these three ontologies. Each is for the maintainer of ontolint to decide, so
   variants for search, and a case variant is one; SKOS S13 only forbids the same literal. The message calls it an "alternative
   label". Three findings in EMMO, none in the other closures.
   **Decided in #341: no.** LEX015 folds an `skos:altLabel` and compares an `skos:hiddenLabel` as the same text only, so the three
-  EMMO findings above (recorded before the decision, and not re-recorded) disappear on the next run; a hidden label identical to a label is still reported (and by SKOS002 as an error when
+  EMMO findings disappear (they were re-recorded in #423: EMMO has no LEX015 finding left); a hidden label identical to a label is still reported (and by SKOS002 as an error when
   that label is `skos:prefLabel`).
-
-## Decided
-
 * **D2. Is "no term IRI starts with the ontology IRI" (IRI004) right for ontologies whose terms sit beside their ontology IRI?
   Decided (#340): no, exempt them.** IRI004 reported 12 of the 12 CCO headers (terms `https://www.commoncoreontologies.org/ont…`,
   ontology IRI `…/AgentOntology`) and EMMO (terms in `https://w3id.org/emmo#`, ontology IRI `https://w3id.org/emmo/emmo`), the
   only finding on those headers that was a fault of the rule. A term whose namespace is exactly the directory the ontology IRI
   sits in, or that directory written with `#`, now relates the term to the ontology, and so does an ontology IRI that differs from
   the terms' namespace only by a file extension (the namespace ownership derives). The rows of IRI004 are removed above
-  (1, 11 and 1 findings, 13 in all; 1,745 findings become 1,732). The specification is `docs/rules/iri.md`; the pinned cases are in
+  (1, 11 and 1 findings, 13 in all; 1,745 findings become 1,732; #339 and #341 then make it 1,518 on the four runs). The specification is `docs/rules/iri.md`; the pinned cases are in
   `tests/test_iri_specification.py`.
 
 ## Not done

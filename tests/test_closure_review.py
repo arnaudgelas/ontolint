@@ -18,7 +18,7 @@ ROOT = Path(__file__).parent.parent
 PAGE = (ROOT / "docs" / "validation" / "closure-review.md").read_text(encoding="utf-8")
 COUNTS = json.loads((ROOT / "docs" / "validation" / "rule-counts.json").read_text(encoding="utf-8"))["runs"]
 RUNS = ("cco-umbrella/umbrella", "cco-umbrella/modules", "emmo/closure", "automatce-edit/closure")
-EMMO_FINDINGS = 593  # 7 before the ownership of a closure ignored the borrowed declarations of its root
+EMMO_FINDINGS = 379  # 7 before the ownership fix (#328); 593 before #339 and #341 moved OWL005, OWL006, LEX015
 CLASSES = (
     "true positive",
     "true positive, by decision",
@@ -91,7 +91,7 @@ def test_every_unclear_row_names_a_decision_and_every_decision_is_named_by_a_row
     decisions = set(re.findall(r"^\* \*\*(D\d)\.", PAGE, re.MULTILINE))
 
     assert decisions == {"D1", "D2", "D3"}
-    assert named == {"D1", "D3"}  # D2 (IRI004) was decided in #340: its rows are gone, its decision stays on the page
+    assert named == set()  # D1, D2 and D3 are decided (#339, #340, #341): no row is unclear, the decisions stay
 
 
 def test_the_defect_the_review_found_is_described_with_its_test_and_its_effect() -> None:
