@@ -26,6 +26,19 @@ def _step(name: str) -> dict[str, Any]:
     return next(step for step in STEPS if step.get("name") == name)
 
 
+def test_every_step_of_the_mutation_job_has_its_own_name() -> None:
+    """``_step`` and ``_position`` look a step up by name; a duplicate would make them answer for the first one."""
+    names = [step.get("name") for step in STEPS]
+    assert None not in names
+    assert len(names) == len(set(names))
+
+
+def test_the_job_timeout_is_the_one_the_schedule_page_states() -> None:
+    """The headroom over a measured run is not pinned here: ``test_ci_schedule`` ties ``timeout-minutes`` to the row of
+    ``docs/ci-schedule.md`` (#317, which dropped a copy of the measured run time that went stale)."""
+    assert isinstance(PARSED["jobs"]["mutation"]["timeout-minutes"], int)
+
+
 def _position(name: str) -> int:
     return [step.get("name") for step in STEPS].index(name)
 
