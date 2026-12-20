@@ -45,11 +45,11 @@ ROOT = Path(__file__).resolve().parent.parent
 PAGES = sorted((ROOT / "docs" / "rules").glob("*.md"))
 RECORD = (ROOT / "docs" / "severity-decisions.md").read_text(encoding="utf-8")
 HEADING = re.compile(r"^#### ([A-Z]+[0-9]+): ")
-KEEP = re.compile(r"\bkeeps?\s+(error|warning|info)\b")
+#: The verbs a decision uses to leave a severity as it is; a row that retains, preserves or keeps is read alike.
+RETAIN = r"(?:keeps?|retains?|preserves?)"
+KEEP = re.compile(rf"^{RETAIN}\s+(?:the\s+)?(error|warning|info)\b")
 SEVERITY_WORD = re.compile(r"\b(?:error|warning|info)\b")
-#: Rows whose "keep" is scoped to part of a rule ("SHQ008 derived integer types keep the error"), so the row does not
-#: state the rule's severity; ``tests/test_shq_severity_decisions.py`` pins it.
-SCOPED_KEEP = {"SHQ008, SHQ018"}
+RETAIN_WORD = re.compile(rf"\b{RETAIN}\b")
 RULE_ID = re.compile(r"\b[A-Z]+[0-9]+\b")
 SEVERITY = re.compile(r"^- \*\*Severity:\*\* (error|warning|info)$")
 REGENERATE = "uv run python tests/rule_docs_generator.py"
@@ -188,12 +188,13 @@ def test_a_rule_that_grades_each_finding_still_does(rule_id: str, emitted: dict[
 def _recorded(record: str = RECORD) -> tuple[dict[str, str], list[str]]:
     """The severity each row of the decision table that keeps one states, and the rows that cannot be read.
 
-    A row whose decision says "keep" (any case, any markup) and names a severity right after it is read; one that
-    mentions a severity but not after "keep" is a problem (it is not clear what it keeps); one that keeps something
-    else (``keep heuristic``, ``keep the widened condition``) is not a severity row.  A rule that is not registered is
-    a problem too, so a renamed or removed rule cannot drop out silently, and so is a row that keeps a severity but
-    names no rule (it would read as a valid row and record nothing).  A record without the ``### The rows`` heading
-    raises, so that a renamed heading is a diagnostic and not an ``IndexError``.
+    A clause of a decision (split at ";" and ",") that starts with "keep", "retain" or "preserve", in any case and
+    markup, and names a severity right after it is read.  A clause that starts with a rule id is a keep scoped to part
+    of that rule and is skipped.  One that mentions a severity but not right after the verb is a problem, since it is
+    not clear what it keeps; one that keeps something else (``keep heuristic``) is not a severity row.  A rule that is
+    not registered is a problem, so a renamed or removed rule cannot drop out silently, and so is a row that keeps a
+    severity but names no rule.  A record without the ``### The rows`` heading raises, so that a renamed heading is a
+    diagnostic and not an ``IndexError``.
     """
     if "### The rows" not in record:
         raise AssertionError("docs/severity-decisions.md has no '### The rows' heading: the parser has nothing to read")
@@ -205,20 +206,25 @@ def _recorded(record: str = RECORD) -> tuple[dict[str, str], list[str]]:
             continue
         rules, _, rest = line.strip().strip("|").partition("|")
         decision = re.sub(r"\s+", " ", re.sub(r"[`*_]", "", rest.split("|")[0])).strip().lower()
-        if "keep" not in decision or rules.strip() in SCOPED_KEEP:
-            continue
-        keep = KEEP.search(decision)
-        if keep is None:
-            if SEVERITY_WORD.search(decision):
-                problems.append(f"row {rules.strip()!r}: cannot tell which severity it keeps in {decision!r}")
-            continue
         ids = RULE_ID.findall(rules)
-        if not ids:
-            problems.append(f"row {rules.strip()!r}: keeps {keep.group(1)} but names no rule")
-        problems += [
-            f"row {rules.strip()!r}: {rule_id} is not a registered rule" for rule_id in ids if rule_id not in SPECS
-        ]
-        kept.update({rule_id: keep.group(1) for rule_id in ids if rule_id in SPECS})
+        for clause in (c.strip() for c in re.split(r"[;,]", decision)):
+            if not RETAIN_WORD.search(clause):
+                continue
+            if RULE_ID.match(clause.upper()):
+                # "SHQ008 derived integer types keep the error": the keep is scoped to part of a rule, so the row does
+                # not state the rule's severity; the test of that rule pins it.
+                continue
+            keep = KEEP.search(clause)
+            if keep is None:
+                if SEVERITY_WORD.search(clause):
+                    problems.append(f"row {rules.strip()!r}: cannot tell which severity it keeps in {clause!r}")
+                continue
+            if not ids:
+                problems.append(f"row {rules.strip()!r}: keeps {keep.group(1)} but names no rule")
+            problems += [
+                f"row {rules.strip()!r}: {rule_id} is not a registered rule" for rule_id in ids if rule_id not in SPECS
+            ]
+            kept.update({rule_id: keep.group(1) for rule_id in ids if rule_id in SPECS})
     return kept, problems
 
 
@@ -250,6 +256,25 @@ def test_a_row_that_names_an_unregistered_rule_is_a_problem() -> None:
 def test_a_well_formed_row_is_read_and_a_row_that_keeps_something_else_is_not() -> None:
     kept, problems = _recorded(_table("| OWL005 | keep info | ok |", "| OWL006 | keep heuristic | not a severity |"))
     assert (kept, problems) == ({"OWL005": "info"}, [])
+
+
+@pytest.mark.parametrize("decision", ["retain error", "Preserves **error**", "KEEP  `error`", "keep the error"])
+def test_a_retain_wording_and_any_markup_is_read_like_keep(decision: str) -> None:
+    kept, problems = _recorded(_table(f"| OWL038 | {decision} | none |"))
+    assert (kept, problems) == ({"OWL038": "error"}, [])
+
+
+def test_a_retain_row_that_does_not_say_what_it_retains_is_a_problem() -> None:
+    kept, problems = _recorded(_table("| OWL038 | retain it at error level | none |"))
+    assert kept == {}
+    assert len(problems) == 1
+
+
+@pytest.mark.parametrize("rules", ["SHQ008, SHQ018", "`SHQ008`, `SHQ018`", "SHQ008 ,  SHQ018"])
+def test_a_scoped_keep_is_skipped_whatever_the_markup_of_the_rule_cell(rules: str) -> None:
+    row = f"| {rules} | `certain`; SHQ008 derived integer types keep the error | none |"
+    kept, problems = _recorded(_table(row, "| OWL038 | keep error | none |"))
+    assert (kept, problems) == ({"OWL038": "error"}, [])
 
 
 def test_a_record_without_the_rows_heading_fails_with_a_diagnostic() -> None:
