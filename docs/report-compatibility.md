@@ -129,6 +129,31 @@ measurement ids, ascending buckets, a namespace split that sums to its numerator
 is the full validator. `tests/test_schema_reader_parity.py` mutates a snapshot and pins which mutations the schema accepts and the
 reader refuses, so the gap is a list that changes only on purpose, and it pins that the schema never refuses what the reader reads.
 
+## Decisions on `rule_counts` and the catalogue (issue #266)
+
+Three questions were left open when `catalogue` and `rule_counts` shipped in 0.18.0. Each is decided here, so a later change is a
+change of this page and not a drift.
+
+1. **`not_selected` stays in `rule_counts` only; `executions[].status` stays at four values.** The two lists answer different
+   questions. `executions` records what happened to a rule the run selected, so a rule the user ignored is `skipped` there.
+   `rule_counts` has one row for every implemented rule, including the many that no selector, profile or opt-in family chose and that
+   therefore have no execution record at all; for those, "not selected" is the only honest word, and `skipped` (a rule that was selected
+   and then not run) would be wrong. An ignored rule is `not_selected` in `rule_counts` because it was not run for this report, and its
+   `skipped` execution says why. Unifying would mean a fifth execution status or a `skipped` with a reason in `rule_counts`; both
+   change a closed enumeration, which is breaking (table above), for a difference a consumer resolves with the mapping in the previous
+   sentence. Rejected for that reason. Revisit only together with a version bump of the lint report.
+2. **`catalogue` and `rule_counts` stay in every report, with no opt-out flag.** Measured on 0.19.0 (indented JSON, which is what
+   `--format json` and `--format sarif` write): the two take about 28 KB in every report whatever the input. On `kitchen_sink.ttl` that is 14%
+   of the JSON report (194 KB) and 8% of the SARIF report (347 KB); on `clean.ttl`, the clean-run worst case, 20% of 142 KB and 12% of 241 KB. A
+   report that is always present is the property that makes "never ran" distinguishable from "ran clean" for any consumer, and an
+   option that removed it would give consumers two shapes to handle. No size limit of a known consumer is near: GitHub's SARIF upload
+   limit is 10 MB gzipped, and the step summary is the Markdown report, which carries neither. Revisit when a real consumer
+   reports a limit, with a compact form rather than an opt-out.
+3. **The SARIF property names stay `ontolintCatalogue` and `ontolintRuleCounts`, and their inner keys stay `snake_case`.** The outer name
+   follows the rule of the SARIF section (a new property starts with `ontolint`, camelCase like the other property bags); the inner keys
+   are the keys of the JSON report, so a consumer reads one shape from both documents. Both shipped in 0.18.0, so renaming either is
+   breaking and has no benefit that outweighs it.
+
 ## Why a run exits 2
 
 Exit status 2 (a tool failure) never changes. When the run wrote a report, the report says why (issue #175): the `exit` object of the JSON lint
