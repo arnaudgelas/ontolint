@@ -119,7 +119,11 @@ the first mutant (the coverage pre-scan), the minutes on the mutants, and the mi
 output that follows it, with the number of timeouts of `gremlins.json`. It takes them from the runner's stamps on the
 `Progress N/N` lines: the newline after the last one is held back until the report is printed, so the stamp of the last
 `Progress` line is the end of the wait after the last mutant, and the one before it the last mutant. The wait includes
-the gap of one mutant. The first supervised full run (scheduled run 49374035799, 2026-12-14, 3188 mutants) read:
+the gap of one mutant. In a run that was ended first, by the supervisor or a cancellation, that stamp is when the run was
+ended, so the wait is at least what is printed. The figures are approximate and no check reads them: they depend on how
+the runner stamps and on how the plugin flushes its lines. A test reads an unedited excerpt of the log of the run below
+(`tests/fixtures/mutation_job_log_49374035799.txt`); it fixes the format as it was then, and cannot show that the runner
+still writes it. The first supervised full run (scheduled run 49374035799, 2026-12-14, 3188 mutants) read:
 20.0 minutes of pre-scan, 117.7 minutes on the mutants, then 25.3 minutes of silence, which is the supervisor's 25
 minutes: before the last mutant the job had used 138 of its 180 minutes, and what came after is the confirmation of the
 timed-out mutants described above. The nine silent minutes of run 46122669870 (#299), on the same phase, are about

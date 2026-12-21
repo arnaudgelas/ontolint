@@ -1,0 +1,10 @@
+Mutation testing	UNKNOWN STEP	2026-12-14T19:33:54.5703123Z ^[[36;1mpython3 .github/scripts/mutation_watchdog.py mutation.log 0 -- \^[[0m
+Mutation testing	UNKNOWN STEP	2026-12-14T19:33:54.5703536Z ^[[36;1m  uv run pytest -p no:randomly -m 'not slow' --gremlins --no-cov \^[[0m
+Mutation testing	UNKNOWN STEP	2026-12-14T19:53:53.8601364Z pytest-gremlins: Progress 1/3188
+Mutation testing	UNKNOWN STEP	2026-12-14T19:53:53.8661335Z pytest-gremlins: Progress 2/3188
+Mutation testing	UNKNOWN STEP	2026-12-14T19:53:53.8721479Z pytest-gremlins: Progress 3/3188
+Mutation testing	UNKNOWN STEP	2026-12-14T21:51:23.1529169Z pytest-gremlins: Progress 3185/3188
+Mutation testing	UNKNOWN STEP	2026-12-14T21:51:26.6574167Z pytest-gremlins: Progress 3186/3188
+Mutation testing	UNKNOWN STEP	2026-12-14T21:51:38.6434361Z pytest-gremlins: Progress 3187/3188
+Mutation testing	UNKNOWN STEP	2026-12-14T22:16:54.7430108Z pytest-gremlins: Progress 3188/3188::error::no output for 25 minutes; dumping 4 processes
+Mutation testing	UNKNOWN STEP	2026-12-14T22:17:09.8688984Z --- stacks of process 13674 ---
