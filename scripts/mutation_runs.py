@@ -405,11 +405,19 @@ def render(readings: Sequence[Reading], *, streak: bool = True) -> str:
     ]
     for r in sorted((r for r in readings if r.phases), key=lambda r: r.created_at, reverse=True):
         assert r.phases is not None  # noqa: S101 -- narrowed by the filter above
-        tail = "" if r.phases.tail is None else f", then {r.phases.tail / 60:.1f} min to the output after the last"
+        tail = (
+            ""
+            if r.phases.tail is None
+            else (
+                f", then {r.phases.tail / 60:.1f} min to the output after the last "
+                "(the wait, with the gap of one mutant)"
+            )
+        )
         timeouts = "" if r.timed_out_mutants is None else f"; the report counts {r.timed_out_mutants} timeouts"
         lines += [
             "",
-            f"Run {r.run_id} phases: {r.phases.prescan / 60:.1f} min before the first mutant, "
+            f"Run {r.run_id} phases (read from the runner's stamps, so approximate): "
+            f"{r.phases.prescan / 60:.1f} min before the first mutant, "
             f"{r.phases.mutants / 60:.1f} min on the mutants{tail}{timeouts}.",
         ]
     hung = [r for r in readings if r.stacks or r.orphans]
