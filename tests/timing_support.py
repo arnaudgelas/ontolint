@@ -19,6 +19,11 @@ How the comparison is made:
 - The small and large runs alternate, and the best of ``REPEATS`` of each is kept: a spike that hits one run is left
   out, and load that changes during the test affects both sizes alike.  ``scripts/contention_check.py`` runs the suite
   twice at once beside CPU-bound loops to check that this holds (#362).
+- A small run that turns out shorter than ``MIN_MEASURED_SECONDS`` once warm is measured again with twice the calls.
+- A ratio over the limit is measured again, and the test fails only when ``ATTEMPTS`` measurements in a row are over
+  it. Hosted runners gave single ratios of 6.8x and 7.5x for linear scans that passed on the next run; the cause was
+  not reproduced. A quadratic scan is over the limit every time. A term close to the 0.8 bound below, whose ratio
+  straddles the limit, is now seen less often.
 
 What a ratio can see: a cost ``L + Q`` at the small size (linear part ``L``, quadratic part ``Q``) becomes
 ``4L + 16Q`` at four times the size, which stays under the 6x limit while ``Q < L / 5``. At the large size, where the
@@ -43,6 +48,10 @@ CLOCK = time.thread_time
 # dominate.
 MIN_MEASURED_SECONDS = max(0.02, 10 * time.get_clock_info("thread_time").resolution)
 REPEATS = 3
+# A warm small run may fall this far short of the calibrated minimum before it is measured again.
+SHORTEST_KEPT_SECONDS = 0.9 * MIN_MEASURED_SECONDS
+# How many measurements in a row must be over the limit before the test fails.
+ATTEMPTS = 3
 
 
 def _seconds(run: Callable[[], object], times: int) -> float:
@@ -63,11 +72,15 @@ def repeats_for(run: Callable[[], object], least: float = MIN_MEASURED_SECONDS) 
 def measure(small: Callable[[], object], large: Callable[[], object]) -> tuple[float, float]:
     """The best time of ``small`` and of ``large``, each called the same number of times, the runs alternating."""
     times = repeats_for(small)
-    small_seconds = large_seconds = float("inf")
-    for _ in range(REPEATS):
-        small_seconds = min(small_seconds, _seconds(small, times))
-        large_seconds = min(large_seconds, _seconds(large, times))
-    return small_seconds, large_seconds
+    while True:
+        small_seconds = large_seconds = float("inf")
+        for _ in range(REPEATS):
+            small_seconds = min(small_seconds, _seconds(small, times))
+            large_seconds = min(large_seconds, _seconds(large, times))
+        # The calibration timed cold calls; warm ones can be faster and leave the small run too short to compare.
+        if small_seconds >= SHORTEST_KEPT_SECONDS:
+            return small_seconds, large_seconds
+        times *= 2
 
 
 def assert_linear(small: Callable[[], object], large: Callable[[], object], what: str = "") -> None:
@@ -76,7 +89,12 @@ def assert_linear(small: Callable[[], object], large: Callable[[], object], what
     Build the inputs before calling: only the two callables are timed, and each runs several times.
     """
     small_seconds, large_seconds = measure(small, large)
+    for _ in range(ATTEMPTS - 1):
+        if large_seconds < small_seconds * LINEAR_RATIO_LIMIT:
+            break
+        small_seconds, large_seconds = measure(small, large)
     assert large_seconds < small_seconds * LINEAR_RATIO_LIMIT, (
         f"{what + ': ' if what else ''}{SIZE_FACTOR} times the input took {large_seconds:.3f}s against "
-        f"{small_seconds:.3f}s: {large_seconds / max(small_seconds, 1e-9):.1f}x, not about {SIZE_FACTOR}x"
+        f"{small_seconds:.3f}s: {large_seconds / max(small_seconds, 1e-9):.1f}x, not about {SIZE_FACTOR}x, "
+        f"in each of {ATTEMPTS} measurements"
     )

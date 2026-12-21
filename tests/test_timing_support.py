@@ -83,6 +83,36 @@ def test_the_best_run_of_each_size_is_kept(clock: FakeClock) -> None:
     assert timing_support.measure(run, run) == pytest.approx((0.1, 0.4))
 
 
+def test_a_warm_run_shorter_than_the_minimum_is_measured_again_with_more_calls(clock: FakeClock) -> None:
+    # The calibration call is slow (cold), the later ones four times as fast: 1 call is too short, then 2, then 4.
+    costs = iter([MIN_MEASURED_SECONDS])
+
+    def small() -> None:
+        clock.now += next(costs, MIN_MEASURED_SECONDS / 4)
+
+    measured = timing_support.measure(small, clock.costing(MIN_MEASURED_SECONDS))
+    assert measured == pytest.approx((MIN_MEASURED_SECONDS, 4 * MIN_MEASURED_SECONDS))
+
+
+def test_one_disturbed_measurement_does_not_fail_a_linear_scan(monkeypatch: pytest.MonkeyPatch) -> None:
+    results = iter([(0.012, 0.084), (0.012, 0.048)])
+    monkeypatch.setattr(timing_support, "measure", lambda _small, _large: next(results))
+    assert_linear(lambda: None, lambda: None)
+
+
+def test_a_ratio_over_the_limit_fails_after_every_attempt(monkeypatch: pytest.MonkeyPatch) -> None:
+    calls: list[int] = []
+
+    def over(_small: object, _large: object) -> tuple[float, float]:
+        calls.append(1)
+        return 0.01, 0.16
+
+    monkeypatch.setattr(timing_support, "measure", over)
+    with pytest.raises(AssertionError, match="in each of"):
+        assert_linear(lambda: None, lambda: None)
+    assert len(calls) == timing_support.ATTEMPTS
+
+
 @pytest.mark.parametrize(
     ("small", "large", "passes"),
     [
@@ -127,8 +157,16 @@ def test_the_clock_counts_this_thread_s_work() -> None:
     assert timing_support.CLOCK() > started
 
 
-def test_the_two_sizes_alternate(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_the_two_sizes_alternate(monkeypatch: pytest.MonkeyPatch, clock: FakeClock) -> None:
     order: list[str] = []
     monkeypatch.setattr(timing_support, "repeats_for", lambda run: 1)
-    timing_support.measure(lambda: order.append("small"), lambda: order.append("large"))
+
+    def timed(name: str) -> Callable[[], None]:
+        def run() -> None:
+            order.append(name)
+            clock.now += MIN_MEASURED_SECONDS
+
+        return run
+
+    timing_support.measure(timed("small"), timed("large"))
     assert order == ["small", "large"] * timing_support.REPEATS
