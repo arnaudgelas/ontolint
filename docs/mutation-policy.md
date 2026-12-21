@@ -329,13 +329,24 @@ is `selected_tests`, the tests run against each mutant. Two runs and that list b
 1. The baseline (the job's command, with `--gremlin-clear-cache --gremlin-report=json`): keep `gremlins.json`.
 2. The same run with `--ignore-glob='tests/test_mutation_*.py' --ignore-glob='tests/test_coverage_*.py'`: keep its
    `gremlins.json`. A mutant that is zapped in the first and survives in the second is killed by the layer only.
-3. `uv run python scripts/mutation_layer.py compare baseline.json without-layer.json --full-scope --collect`.
+3. Straight after each run, on the tree it ran on, write what the report is a report of (a `gremlins.json` holds no
+   commit, no tool version and no test tree):
+   `uv run python scripts/mutation_layer.py provenance baseline.json --role baseline --targets PATHS`, and the same with
+   `without-layer.json --role without-layer`. Give `--targets` and `--operators` exactly as the runs had them. The
+   sidecar (`REPORT.provenance.json`) holds the pytest-gremlins and Python versions, the targets, the operators, the
+   hashes of `src/`, of `pyproject.toml` and `uv.lock`, of the tests outside the layer and of the layer's own files (they
+   are on disk in the second run, which only ignores them), and the hash of the report itself.
+4. `uv run python scripts/mutation_layer.py compare baseline.json without-layer.json --full-scope --collect`. It refuses
+   a report without a sidecar, a sidecar of another report or role, and two runs that differ in any of the above; the
+   commit is shown and not compared, because equal content is the stricter test and a rebase changes only the commit.
+   A sidecar cannot show that the tree stayed unchanged between the run and the command that wrote it: do not edit the
+   tree in between.
 
 The output has three classes of layer test. *Proven necessary*: the only layer test selected for a layer-only mutant, so
 the only killer of it. *Candidates*: selected for no layer-only mutant, so the only killer of no mutant (the argument is
 in the script's docstring and checked against a brute-force model in `tests/test_mutation_layer_ablation.py`).
 *Undetermined*: sharing a layer-only mutant with others; one more run with the test or its file deselected settles it.
-Candidates are a bound on what can go, not a verdict: the reading is of mutants, not of the behaviour a test states, and
+The reading is advisory and prints that: it is not a gate for deleting a test, with or without provenance. Candidates are a bound on what can go, not a verdict: the reading is of mutants, not of the behaviour a test states, and
 `--full-scope` must only be given for two whole-scope runs, since in a narrowed run a test that kills mutants elsewhere
 looks useless. A mutant that times out or errors without the layer is counted as unclear, never as layer-only.
 
