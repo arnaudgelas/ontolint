@@ -266,25 +266,244 @@ def test_a_failed_collection_is_an_error(tmp_path: Path, monkeypatch: pytest.Mon
         script.collect_layer(("x.py",), runner)
 
 
+def _fake_git(argv: Sequence[str]) -> subprocess.CompletedProcess[str]:
+    out = {"rev-parse": "abc123\n", "status": ""}[argv[1]]
+    return subprocess.CompletedProcess(argv, 0, out, "")
+
+
+def _tree(root: Path) -> Path:
+    """A small repository layout: the code, the run configuration, one layer test and one other test."""
+    for name, text in (
+        ("src/ontolint/x.py", "X = 1\n"),
+        ("pyproject.toml", "[project]\n"),
+        ("uv.lock", "lock\n"),
+        ("tests/test_mutation_core.py", "def test_a(): pass\n"),
+        ("tests/test_owl_specification.py", "def test_r(): pass\n"),
+    ):
+        path = root / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text, encoding="utf-8")
+    return root
+
+
+def _sidecar(report: Path, root: Path, role: str, **kwargs: Any) -> dict[str, Any]:
+    options: dict[str, Any] = {"role": role, "targets": "src/ontolint/x.py", "root": root, "runner": _fake_git}
+    options.update(kwargs)
+    sidecar = script.provenance(report, **options)
+    script.sidecar_path(report).write_text(json.dumps(sidecar), encoding="utf-8")
+    return sidecar
+
+
+def _pair(tmp_path: Path, **second: Any) -> tuple[Path, Path, Path]:
+    """Two reports and their sidecars, written on one tree; ``second`` changes what the second sidecar is told."""
+    root = _tree(tmp_path / "repo")
+    paths = []
+    for name, rows in (("b.json", BASE), ("w.json", WITHOUT)):
+        results = [_result(gid, status, selected, line) for line, (gid, status, selected) in enumerate(rows)]
+        (tmp_path / name).write_text(json.dumps({"results": results}), encoding="utf-8")
+        paths.append(tmp_path / name)
+    _sidecar(paths[0], root, "baseline")
+    _sidecar(paths[1], root, "without-layer", **second)
+    return paths[0], paths[1], root
+
+
+def _compare(base: Path, without: Path, *extra: str) -> int:
+    return int(script.main(["compare", str(base), str(without), *extra]))
+
+
 def test_main_prints_the_reading_and_exits_2_on_reports_that_do_not_match(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    for name, rows in (("b.json", BASE), ("w.json", WITHOUT), ("o.json", [("g9", "survived", [])])):
-        results = [_result(gid, status, selected, line) for line, (gid, status, selected) in enumerate(rows)]
-        (tmp_path / name).write_text(json.dumps({"results": results}), encoding="utf-8")
+    base, without, _root = _pair(tmp_path)
+    other = tmp_path / "o.json"
+    other.write_text(json.dumps({"results": [_result("g9", "survived", [], 0)]}), encoding="utf-8")
+    baseline_sidecar = script.sidecar_path(base).read_text(encoding="utf-8")
+    script.sidecar_path(other).write_text(baseline_sidecar.replace('"baseline"', '"without-layer"'), encoding="utf-8")
     tests = tmp_path / "tests.txt"
     tests.write_text("\n".join([L1, L2, L3, L_UNUSED]) + "\n", encoding="utf-8")
 
-    assert (
-        script.main(
-            ["compare", str(tmp_path / "b.json"), str(tmp_path / "w.json"), "--full-scope", "--tests", str(tests)]
-        )
-        == 0
-    )
-    assert f"* `{L_UNUSED}`" in capsys.readouterr().out
-    assert script.main(["compare", str(tmp_path / "b.json"), str(tmp_path / "o.json")]) == 2
-    assert "different mutants" in capsys.readouterr().err
-    assert script.main(["compare", str(tmp_path / "b.json"), str(tmp_path / "missing.json")]) == 2
+    assert _compare(base, without, "--full-scope", "--tests", str(tests)) == 0
+    out = capsys.readouterr().out
+    assert f"* `{L_UNUSED}`" in out
+    assert out.startswith("# Mutation-driven layer")
+    assert "Advisory:" in out
+    assert "Provenance: pytest-gremlins" in out
+    assert "commit abc123 in both" in out
+    assert _compare(base, other) == 2
+    assert _compare(base, tmp_path / "missing.json") == 2
+
+
+def test_the_output_names_both_commits_when_the_content_is_identical_but_the_commits_differ(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    base, without, root = _pair(tmp_path)
+
+    def other_commit(argv: Sequence[str]) -> subprocess.CompletedProcess[str]:
+        return subprocess.CompletedProcess(argv, 0, "def456\n" if argv[1] == "rev-parse" else "", "")
+
+    _sidecar(without, root, "without-layer", runner=other_commit)
+
+    assert _compare(base, without) == 0
+    assert "commits abc123 and def456 with identical content" in capsys.readouterr().out
+
+
+# What must match between the two runs, and what may differ: each case changes one thing after the baseline's sidecar.
+MISMATCHES = {
+    "targets": ({"targets": "src/ontolint/y.py"}, "targets:"),
+    "operators": ({"operators": "comparison"}, "operators:"),
+    "layer": ({"layer": ("tests/test_other_*.py",)}, "layer"),
+}
+
+
+@pytest.mark.parametrize("case", sorted(MISMATCHES))
+def test_a_run_made_with_other_options_is_refused(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], case: str
+) -> None:
+    changed, expected = MISMATCHES[case]
+    base, without, _root = _pair(tmp_path, **changed)
+
+    assert _compare(base, without) == 2
+    assert expected in capsys.readouterr().err
+
+
+@pytest.mark.parametrize(
+    ("relative", "key"),
+    [
+        ("src/ontolint/x.py", "src_sha256"),
+        ("pyproject.toml", "config_sha256"),
+        ("uv.lock", "config_sha256"),
+        ("tests/test_owl_specification.py", "tests_outside_layer_sha256"),
+        ("tests/test_mutation_core.py", "layer_sha256"),
+    ],
+)
+def test_a_tree_that_changed_between_the_two_runs_is_refused_whichever_part_of_it_changed(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], relative: str, key: str
+) -> None:
+    base, without, root = _pair(tmp_path)
+    (root / relative).write_text("changed = True\n", encoding="utf-8")
+    _sidecar(without, root, "without-layer")
+
+    assert _compare(base, without) == 2
+    err = capsys.readouterr().err
+    assert f"{key}:" in err
+    assert "not runs of one tree and one command" in err
+
+
+def test_the_hashes_ignore_bytecode_caches_and_the_order_of_the_files(tmp_path: Path) -> None:
+    base, _without, root = _pair(tmp_path)
+    before = script.provenance(base, role="baseline", targets="t", root=root, runner=_fake_git)
+    cache = root / "src" / "ontolint" / "__pycache__"
+    cache.mkdir()
+    (cache / "x.cpython-313.pyc").write_bytes(b"\0")
+    (root / "tests" / ".hypothesis").mkdir()
+    (root / "tests" / ".hypothesis" / "junk").write_text("x", encoding="utf-8")
+
+    assert script.provenance(base, role="baseline", targets="t", root=root, runner=_fake_git) == before
+
+
+def test_a_report_without_a_sidecar_is_refused_with_the_command_that_writes_it(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    base, without, _root = _pair(tmp_path)
+    script.sidecar_path(without).unlink()
+
+    assert _compare(base, without) == 2
+    err = capsys.readouterr().err
+    assert "no provenance" in err
+    assert "mutation_layer.py provenance" in err
+    assert "--role without-layer" in err
+
+
+def test_a_sidecar_of_another_report_or_role_is_refused(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    base, without, _root = _pair(tmp_path)
+
+    assert _compare(without, base) == 2  # the two reports given in the other order: the roles are swapped
+    assert "written for the" in capsys.readouterr().err
+    results = [_result("g1", "zapped", [L1], 1)]
+    without.write_text(json.dumps({"results": results}), encoding="utf-8")  # the report changed after its sidecar
+    assert _compare(base, without) == 2
+    assert "belongs to another" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize(
+    ("text", "message"),
+    [
+        ("not json", "not a readable provenance file"),
+        ("[1]", "not a provenance file of this script"),
+        ('{"version": 1}', "not a provenance file of this script"),
+    ],
+)
+def test_a_sidecar_that_is_not_one_is_refused(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], text: str, message: str
+) -> None:
+    base, without, _root = _pair(tmp_path)
+    script.sidecar_path(base).write_text(text, encoding="utf-8")
+
+    assert _compare(base, without) == 2
+    assert message in capsys.readouterr().err
+
+
+def test_a_sidecar_of_another_version_is_refused(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    base, without, _root = _pair(tmp_path)
+    data = json.loads(script.sidecar_path(base).read_text(encoding="utf-8"))
+    data["version"] = 99
+    script.sidecar_path(base).write_text(json.dumps(data), encoding="utf-8")
+
+    assert _compare(base, without) == 2
+    assert "provenance version 99" in capsys.readouterr().err
+
+
+def test_the_provenance_command_writes_the_sidecar_beside_the_report(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    base, _without, root = _pair(tmp_path)
+    script.sidecar_path(base).unlink()
+    monkeypatch.setattr(script, "ROOT", root)
+    monkeypatch.setattr(script, "provenance", lambda *a, **k: _real_provenance(*a, root=root, runner=_fake_git, **k))
+
+    assert script.main(["provenance", str(base), "--role", "baseline", "--targets", "src/a.py, src/b.py"]) == 0
+    assert "Wrote" in capsys.readouterr().out
+    written = json.loads(script.sidecar_path(base).read_text(encoding="utf-8"))
+    assert written["targets"] == ["src/a.py", "src/b.py"]
+    assert written["role"] == "baseline"
+    assert written["commit"] == "abc123"
+    assert written["dirty"] is False
+
+
+_real_provenance = script.provenance
+
+
+def test_the_provenance_command_exits_2_on_an_unreadable_report_or_a_bad_role(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    assert script.main(["provenance", str(tmp_path / "none.json"), "--role", "baseline", "--targets", "t"]) == 2
+    assert "mutation_layer:" in capsys.readouterr().err
+    with pytest.raises(script.ReportError, match="the role is one of"):
+        script.provenance(tmp_path / "x.json", role="both", targets="t")
+
+
+def test_a_git_that_is_missing_or_fails_is_recorded_as_unknown(tmp_path: Path) -> None:
+    base, _without, root = _pair(tmp_path)
+
+    def missing(argv: Sequence[str]) -> subprocess.CompletedProcess[str]:
+        raise FileNotFoundError(argv[0])
+
+    def failing(argv: Sequence[str]) -> subprocess.CompletedProcess[str]:
+        return subprocess.CompletedProcess(argv, 128, "", "not a repository")
+
+    for runner in (missing, failing):
+        sidecar = script.provenance(base, role="baseline", targets="t", root=root, runner=runner)
+        assert sidecar["commit"] == "unknown"
+        assert sidecar["dirty"] is None
+
+
+def test_a_dirty_tree_is_recorded_without_refusing_it(tmp_path: Path) -> None:
+    base, _without, root = _pair(tmp_path)
+
+    def dirty(argv: Sequence[str]) -> subprocess.CompletedProcess[str]:
+        return subprocess.CompletedProcess(argv, 0, " M src/x.py\n" if argv[1] == "status" else "abc\n", "")
+
+    assert script.provenance(base, role="baseline", targets="t", root=root, runner=dirty)["dirty"] is True
 
 
 # The reasoning, against a brute-force model.  Each mutant has the tests selected for it and the subset of them that
