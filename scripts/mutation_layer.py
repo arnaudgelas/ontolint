@@ -19,7 +19,10 @@ selected tests bound it from both sides, with no assumption about which test fai
         --gremlin-report=json --gremlin-targets=PATHS \\
         --ignore-glob='tests/test_mutation_*.py' --ignore-glob='tests/test_coverage_*.py'
     cp coverage/gremlins/gremlins.json without-layer.json
-    # 3. read them
+    # 3. say what each report is a report of, right after its run, on the same tree (the reports do not say)
+    uv run python scripts/mutation_layer.py provenance baseline.json --role baseline --targets PATHS
+    uv run python scripts/mutation_layer.py provenance without-layer.json --role without-layer --targets PATHS
+    # 4. read them
     uv run python scripts/mutation_layer.py compare baseline.json without-layer.json [--full-scope --collect]
 
 A mutant zapped in the baseline that survives without the layer is killed **only** by the layer ("layer-only").  Then:
@@ -42,6 +45,17 @@ Limits, said in the output too:
   narrows it.
 * Reports of another scope, commit or operator list are refused: the mutants must be the same.
 
+Provenance.  A ``gremlins.json`` holds no commit, no test tree and no tool version, so two reports of two trees can
+carry the same mutants.  ``compare`` therefore requires a sidecar for each report (``REPORT.provenance.json``,
+written by ``provenance`` after the run) and refuses two that differ in the pytest-gremlins version, the Python
+version, the targets, the operators, the hash of ``src/``, the hash of ``pyproject.toml`` and ``uv.lock``, the hash
+of the tests outside the layer, the hash of the layer's own files (it is on disk in both runs; the second run only
+ignores it) or the layer globs.  It also refuses a sidecar that belongs to another report file, or that is not the
+baseline's or the other's.  The commit is shown and not compared: the hashes of the content are the stricter test, and
+a rebase changes the commit alone.  What a sidecar cannot show is that the tree stayed as it was between the run and
+the ``provenance`` command: write it straight after the run and do not edit the tree in between.  The reading stays
+advisory: it is a bound on mutants, it says so, and it is not a gate for deleting a test.
+
 Exit status: 0 on a reading, 2 when the input is not two comparable reports.
 """
 
@@ -50,13 +64,17 @@ from __future__ import annotations
 import argparse
 import fnmatch
 import glob
+import hashlib
+import importlib.metadata
 import json
+import platform
 import subprocess
 import sys
 from collections import Counter, defaultdict
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
+from typing import Any
 
 DEFAULT_LAYER = ("tests/test_mutation_*.py", "tests/test_coverage_*.py")
 ZAPPED = "zapped"
@@ -64,6 +82,28 @@ SURVIVED = "survived"
 SPREAD_LIMIT = 10  # a label of the table of the spread, not a threshold of the reading
 NEEDED = ("gremlin_id", "file_path", "line_number", "status", "operator", "description", "selected_tests")
 Runner = Callable[[Sequence[str]], "subprocess.CompletedProcess[str]"]
+ROOT = Path(__file__).resolve().parent.parent
+PROVENANCE_VERSION = 1
+PROVENANCE_SUFFIX = ".provenance.json"
+ROLES = ("baseline", "without-layer")
+CONFIG_FILES = ("pyproject.toml", "uv.lock")
+MUST_MATCH = (
+    "pytest_gremlins",
+    "python",
+    "targets",
+    "operators",
+    "layer",
+    "src_sha256",
+    "config_sha256",
+    "tests_outside_layer_sha256",
+    "layer_sha256",
+)
+PROVENANCE_KEYS = (*MUST_MATCH, "version", "role", "report_sha256", "commit", "dirty")
+ADVISORY = (
+    "Advisory: a bound on what mutants show, not a specification and not a gate for deleting a test; the provenance "
+    "below is what the two sidecars say, and it cannot show that the tree stayed unchanged between a run and its "
+    "sidecar."
+)
 
 
 class ReportError(ValueError):
@@ -102,6 +142,7 @@ class Reading:
     candidates: list[str] | None = None
     candidates_note: str = ""
     spread: Counter[str] = field(default_factory=Counter)
+    provenance: list[str] = field(default_factory=list)  # what the two sidecars agreed on, for the output
 
 
 def _relative(path: str) -> str:
@@ -160,6 +201,132 @@ def same_mutants(baseline: Mapping[str, Mutant], without: Mapping[str, Mutant]) 
                 f"{gremlin_id} is {mutant.key()} in the baseline and {without[gremlin_id].key()} in the other: "
                 "the source differs between the two runs."
             )
+
+
+def _digest(root: Path, files: Iterable[Path]) -> str:
+    """One hash of the relative names and the contents of some files, whatever the order they were listed in."""
+    digest = hashlib.sha256()
+    for path in sorted(files):
+        digest.update(path.relative_to(root).as_posix().encode() + b"\0")
+        digest.update(hashlib.sha256(path.read_bytes()).digest())
+    return digest.hexdigest()
+
+
+def _tree(root: Path, directory: str) -> list[Path]:
+    base = root / directory
+    skip = ("__pycache__", ".hypothesis", ".pytest_cache")
+    return sorted(
+        path
+        for path in base.rglob("*")
+        if path.is_file() and not any(part in skip for part in path.parts) and path.suffix != ".pyc"
+    )
+
+
+def _file_sha256(path: Path) -> str:
+    return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+def _git(root: Path, args: Sequence[str], runner: Runner | None) -> str | None:
+    run = runner or (lambda argv: subprocess.run(argv, capture_output=True, text=True, check=False, cwd=root))  # noqa: S603
+    try:
+        done = run(["git", *args])
+    except OSError:
+        return None
+    return done.stdout.strip() if done.returncode == 0 else None
+
+
+def provenance(  # noqa: PLR0913 -- the arguments are the things a sidecar names
+    report: Path,
+    *,
+    role: str,
+    targets: str,
+    operators: str = "",
+    layer: Sequence[str] = DEFAULT_LAYER,
+    root: Path = ROOT,
+    runner: Runner | None = None,
+) -> dict[str, Any]:
+    """What a report is a report of: the tool, the options and a hash of every input that decides its verdicts."""
+    if role not in ROLES:
+        raise ReportError(f"the role is one of {', '.join(ROLES)}, not {role!r}")
+    try:
+        version = importlib.metadata.version("pytest-gremlins")
+    except importlib.metadata.PackageNotFoundError:
+        version = "unknown"
+    tests = _tree(root, "tests")
+    layer_files = [path for path in tests if in_layer(path.relative_to(root).as_posix(), layer)]
+    commit = _git(root, ["rev-parse", "HEAD"], runner)
+    status = _git(root, ["status", "--porcelain"], runner)
+    return {
+        "version": PROVENANCE_VERSION,
+        "role": role,
+        "report_sha256": _file_sha256(report),
+        "pytest_gremlins": version,
+        "python": platform.python_version(),
+        "targets": sorted(part.strip() for part in targets.split(",") if part.strip()),
+        "operators": sorted(part.strip() for part in operators.split(",") if part.strip()),
+        "layer": sorted(layer),
+        "src_sha256": _digest(root, _tree(root, "src")),
+        "config_sha256": _digest(root, [root / name for name in CONFIG_FILES if (root / name).is_file()]),
+        "tests_outside_layer_sha256": _digest(root, [path for path in tests if path not in layer_files]),
+        "layer_sha256": _digest(root, layer_files),
+        "commit": commit or "unknown",
+        "dirty": None if status is None else bool(status),
+    }
+
+
+def sidecar_path(report: Path) -> Path:
+    return report.with_name(report.name + PROVENANCE_SUFFIX)
+
+
+def load_provenance(path: Path, report: Path, role: str) -> dict[str, Any]:
+    """The sidecar of a report, checked to be one, to be of this report and of this role."""
+    hint = f"write it right after the run: mutation_layer.py provenance {report} --role {role} --targets PATHS"
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except FileNotFoundError as error:
+        raise ReportError(f"{path}: no provenance for {report}; {hint}") from error
+    except (OSError, json.JSONDecodeError) as error:
+        raise ReportError(f"{path}: not a readable provenance file ({error})") from error
+    if not isinstance(data, dict) or any(key not in data for key in PROVENANCE_KEYS):
+        raise ReportError(
+            f"{path}: not a provenance file of this script (missing {', '.join(PROVENANCE_KEYS)}); {hint}"
+        )
+    if data["version"] != PROVENANCE_VERSION:
+        raise ReportError(f"{path}: provenance version {data['version']!r}, this script reads {PROVENANCE_VERSION}")
+    if data["role"] != role:
+        raise ReportError(f"{path}: written for the {data['role']} run, given as the {role} one")
+    if data["report_sha256"] != _file_sha256(report):
+        raise ReportError(f"{path}: belongs to another {report.name} than the one given (the hash differs)")
+    return data
+
+
+def same_provenance(baseline: Mapping[str, Any], without: Mapping[str, Any], layer: Sequence[str]) -> list[str]:
+    """Refuse two reports of two inputs; return the lines that say what they agree on, for the output."""
+    problems = [
+        f"{key}: {baseline[key]!r} in the baseline, {without[key]!r} in the other"
+        for key in MUST_MATCH
+        if baseline[key] != without[key]
+    ]
+    if baseline["layer"] != sorted(layer):
+        problems.append(f"layer: the sidecars name {baseline['layer']!r}, this reading uses {sorted(layer)!r}")
+    if problems:
+        raise ReportError(
+            "the two runs are not runs of one tree and one command: " + "; ".join(problems) + ". "
+            "Run both again on the same tree with the same --gremlin-targets and --gremlin-operators, and write "
+            "each sidecar right after its run."
+        )
+    commits = (
+        f"commit {baseline['commit']} in both"
+        if baseline["commit"] == without["commit"]
+        else f"commits {baseline['commit']} and {without['commit']} with identical content"
+    )
+    return [
+        f"pytest-gremlins {baseline['pytest_gremlins']}, Python {baseline['python']}",
+        f"targets {', '.join(map(str, baseline['targets'])) or 'none named'}; operators "
+        f"{', '.join(map(str, baseline['operators'])) or 'the default'}",
+        "the hashes of `src/`, of the run configuration, of the tests outside the layer and of the layer agree; "
+        + commits,
+    ]
 
 
 def in_layer(test: str, layer: Sequence[str]) -> bool:
@@ -285,6 +452,9 @@ def render(reading: Reading) -> str:
     lines = [
         "# Mutation-driven layer: what it kills that nothing else kills",
         "",
+        ADVISORY,
+        "",
+        *([f"Provenance: {line}." for line in reading.provenance] + [""] if reading.provenance else []),
         f"Layer: {', '.join(f'`{pattern}`' for pattern in reading.layer)}.  Read from a baseline run and a run without "
         "the layer; the tests that could kill a mutant are its selected tests (the report does not say which one did).",
         "",
@@ -366,8 +536,29 @@ def main(argv: Sequence[str] | None = None, runner: Runner | None = None) -> int
     cmp.add_argument("--full-scope", action="store_true", help="both runs covered the whole mutation scope")
     cmp.add_argument("--collect", action="store_true", help="list the layer's tests with pytest --collect-only")
     cmp.add_argument("--tests", type=Path, help="a file of test ids, one per line, instead of --collect")
+    cmp.add_argument("--baseline-provenance", type=Path, help="default: BASELINE.provenance.json")
+    cmp.add_argument("--without-provenance", type=Path, help="default: WITHOUT.provenance.json")
+    prov = commands.add_parser("provenance", help="write the sidecar of a report, right after its run")
+    prov.add_argument("report", type=Path)
+    prov.add_argument("--role", choices=ROLES, required=True)
+    prov.add_argument("--targets", required=True, help="the --gremlin-targets of the run, as given")
+    prov.add_argument("--operators", default="", help="the --gremlin-operators of the run, as given (default: none)")
+    prov.add_argument("--layer", action="append", help="a glob of test files in the layer (repeatable)")
+    prov.add_argument("--out", type=Path, help="default: REPORT.provenance.json")
     args = parser.parse_args(argv)
     layer = tuple(args.layer) if args.layer else DEFAULT_LAYER
+    if args.command == "provenance":
+        try:
+            sidecar = provenance(
+                args.report, role=args.role, targets=args.targets, operators=args.operators, layer=layer
+            )
+        except (ReportError, OSError) as error:
+            print(f"mutation_layer: {error}", file=sys.stderr)
+            return 2
+        out = args.out or sidecar_path(args.report)
+        out.write_text(json.dumps(sidecar, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+        print(f"Wrote {out}.")
+        return 0
     try:
         collected: list[str] | None = None
         if args.tests:
@@ -375,9 +566,15 @@ def main(argv: Sequence[str] | None = None, runner: Runner | None = None) -> int
             collected = sorted({line.strip() for line in lines if "::" in line})
         elif args.collect:
             collected = collect_layer(layer, runner)
+        agreed = same_provenance(
+            load_provenance(args.baseline_provenance or sidecar_path(args.baseline), args.baseline, "baseline"),
+            load_provenance(args.without_provenance or sidecar_path(args.without), args.without, "without-layer"),
+            layer,
+        )
         reading = compare(
             load(args.baseline), load(args.without), layer, collected=collected, full_scope=args.full_scope
         )
+        reading.provenance = agreed
     except (ReportError, OSError) as error:
         print(f"mutation_layer: {error}", file=sys.stderr)
         return 2
