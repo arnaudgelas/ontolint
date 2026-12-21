@@ -224,6 +224,23 @@ def _lines(log: str) -> list[tuple[str, str]]:
     return [(row.split("\t")[2][11:27], row.split("\t")[2][29:]) for row in log.splitlines()]
 
 
+def test_the_phases_are_read_from_an_excerpt_of_a_real_job_log() -> None:
+    """Ten unedited lines of what ``gh run view --job ... --log`` printed for run 49374035799: the echo of the step's
+    command with its colour codes, the first and last ``Progress`` lines, and the supervisor's line glued to the
+    last."""
+    log = (ROOT / "tests" / "fixtures" / "mutation_job_log_49374035799.txt").read_text(encoding="utf-8")
+    found = script.phases(log)
+    assert found is not None
+    assert found.tail is not None
+    minutes = (found.prescan / 60, found.mutants / 60, found.tail / 60)
+    assert [round(m, 1) for m in minutes] == [20.0, 117.7, 25.3]
+
+
+def test_the_workflow_still_runs_the_command_the_phases_start_at() -> None:
+    workflow = (ROOT / ".github" / "workflows" / "validation.yml").read_text(encoding="utf-8")
+    assert script.START_MARK in workflow
+
+
 def test_the_table_gives_the_phases_and_the_timeouts_of_a_run() -> None:
     reading = script.read(_evidence(HANG_LOG, _job("failure", policy="failure"), report=False, job_log=PHASED))
     text = script.render([reading])
