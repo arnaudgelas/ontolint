@@ -111,9 +111,27 @@ advisory (`blocking` is refused) and still runs the whole coverage pre-scan, so 
 `--gremlin-max-pardons-pct` is a share of the narrowed total, so a narrowed run can exit 1 on it after
 `gremlins.json` is written.
 
-The incremental cache is not kept between runs: pytest-gremlins 1.13.2 batches the verdicts and commits them
-when the session closes, so a run that is cut writes none of them. Whether an interrupt before the timeout lets
-the session close is not established.
+The incremental cache is not kept between runs: pytest-gremlins batches the verdicts and commits them
+when the session closes, so a run that is cut writes none of them. Whether a stop before the timeout lets
+the session close was measured (#298, `uv run python scripts/mutation_signal_experiment.py MODE`, pytest-gremlins 1.15.1,
+30 mutants, two workers, the cache on, the signal sent to the pytest process once 8 mutants had finished, the run started
+in a session of its own so that nothing ignores SIGINT):
+
+| Signal | Exit of pytest | Verdicts kept in `results.db` | Second run |
+| --- | --- | ---: | --- |
+| SIGINT to the process | -2 (`KeyboardInterrupt`) | 8 | 8 from the cache, 22 to test |
+| SIGINT to its process group | -2 | 8 | 8 from the cache, 22 to test |
+| SIGTERM to the process | -15 | 0 | all 30 again |
+| SIGKILL to the process | -9 | 0 | all 30 again |
+
+So a stop that begins with SIGINT keeps what was done, and SIGTERM and SIGKILL keep nothing. The supervisor's teardown
+(a hang, or a cancelled job) sends SIGTERM to the group at once, so even with a cache saved on every outcome it would
+save an empty one. A cache would need the supervisor to send SIGINT first and wait for pytest to exit, and a restore and
+save step with `if: always()`; neither is made here, since a cached verdict is valid only while the mutant and its
+covering tests are unchanged and the weekly run changes both most weeks. What is not known is how much of a real cut run
+that would keep, and whether `uv run` passes a SIGINT on to pytest (the experiment signals pytest itself); one cut run
+with the cache saved would tell. The first attempt of #298, which found nothing, started
+the run in the background of a non-interactive shell (which ignores SIGINT) and then signalled `uv`.
 
 The command excludes the tests marked `slow` (the Hypothesis property tests and the
 fuzz tests). They exercise every rule, so gremlins would select them for almost every
