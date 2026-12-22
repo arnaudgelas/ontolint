@@ -25,7 +25,10 @@ How the comparison is made:
 - The test is an "any of ``ATTEMPTS`` measurements is under the limit" test (#460). Hosted runners gave single ratios
   of 6.8x and 7.5x for linear scans that passed on the next run; the cause was not reproduced. Three is a judgement,
   not a measurement: if a disturbance hit one measurement with probability p and the measurements were independent,
-  a false failure would need p cubed, and the guard costs at most three times the time when it does fail. What the
+  a false failure would need p cubed. A passing test costs what it did, unless
+  the first ratio is over the limit. A failing one runs up to ``ATTEMPTS`` measurements, and each can take up to
+  ``2 ** (MAX_RECALIBRATIONS + 1) - 1`` (31) times the calls of a single round when the small run keeps coming out
+  short: a bound, not the usual cost. What the
   retry costs in detection: a quadratic scan is over the limit in every measurement, so it still fails (the negative
   controls of ``scripts/run_timing_controls.py`` fail at 8.7x to 16.4x); a term near the 0.8 bound below, whose ratio
   straddles the limit, is seen less often; a regression that comes and goes with load or cache state is not what a
@@ -107,5 +110,5 @@ def assert_linear(small: Callable[[], object], large: Callable[[], object], what
     assert large_seconds < small_seconds * LINEAR_RATIO_LIMIT, (
         f"{what + ': ' if what else ''}{SIZE_FACTOR} times the input took {large_seconds:.3f}s against "
         f"{small_seconds:.3f}s: {large_seconds / max(small_seconds, 1e-9):.1f}x, not about {SIZE_FACTOR}x, "
-        f"in each of {ATTEMPTS} measurements"
+        f"(the last of {ATTEMPTS} measurements; the test passes if any one is under the limit)"
     )

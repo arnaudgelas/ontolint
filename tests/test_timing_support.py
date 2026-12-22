@@ -131,7 +131,7 @@ def test_a_ratio_over_the_limit_fails_after_every_attempt(monkeypatch: pytest.Mo
         return 0.01, 0.16
 
     monkeypatch.setattr(timing_support, "measure", over)
-    with pytest.raises(AssertionError, match="in each of"):
+    with pytest.raises(AssertionError, match="the last of"):
         assert_linear(lambda: None, lambda: None)
     assert len(calls) == timing_support.ATTEMPTS
 
