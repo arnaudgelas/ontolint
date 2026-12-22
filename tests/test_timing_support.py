@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import itertools
 import random
 import time
 from collections.abc import Callable
@@ -82,19 +83,21 @@ def counting(clock: FakeClock, calls: dict[str, int], name: str, costs: Callable
 
 def test_the_large_size_is_called_n_times_and_the_small_one_four_times_as_many(clock: FakeClock) -> None:
     calls = {"small": 0, "large": 0}
-    small, large = MIN_MEASURED_SECONDS / 4, MIN_MEASURED_SECONDS  # the small run needs 4 calls, the large 1
+    small, large = MIN_MEASURED_SECONDS / 10, MIN_MEASURED_SECONDS / 2  # the small size needs 4 calls for a fourth
     measured = timing_support.measure(
         counting(clock, calls, "small", lambda _n: small), counting(clock, calls, "large", lambda _n: large)
     )
     assert measured == pytest.approx((4 * small, 4 * large))  # the time of 4 calls of each
-    # Calibration takes 1, 2 and 4 calls; then REPEATS runs of 16 calls of the small size and of 4 of the large one.
+    # Calibration takes 1, 2 and 4 calls (a fourth of the minimum); then REPEATS runs of 16 calls of the small size and
+    # of 4 of the large one.
     assert calls == {"small": 7 + timing_support.REPEATS * 16, "large": timing_support.REPEATS * 4}
 
 
 def test_the_best_run_of_each_size_is_kept(monkeypatch: pytest.MonkeyPatch, clock: FakeClock) -> None:
-    monkeypatch.setattr(timing_support, "repeats_for", lambda _run: 1)
-    small_runs = iter([2.0, 0.4, 1.2, 0.6, 0.8])  # the time of the four calls of each run of the small size
-    large_runs = iter([4.0, 3.0, 0.9, 5.0, 1.5])
+    monkeypatch.setattr(timing_support, "repeats_for", lambda *_args: 1)
+    # The time of the four calls of each run of the small size, and of the one call of each run of the large one.
+    small_runs = itertools.cycle([2.0, 0.4, 1.2, 0.6, 0.8])
+    large_runs = itertools.cycle([4.0, 3.0, 0.9, 5.0, 1.5])
     count = {"small": 0, "large": 0}
 
     def small() -> None:
@@ -112,12 +115,12 @@ def test_the_best_run_of_each_size_is_kept(monkeypatch: pytest.MonkeyPatch, cloc
 
 
 def test_a_warm_run_shorter_than_the_minimum_is_measured_again_with_more_calls(clock: FakeClock) -> None:
-    # The calibration call is slow (cold), the later ones four times as fast: 1 call is too short, then 2, then 4.
+    # The calibration call is slow (cold), the later ones sixteen times as fast: 1 call is too short, then 2, then 4.
     calls = {"small": 0, "large": 0}
-    small = counting(clock, calls, "small", lambda n: MIN_MEASURED_SECONDS if n == 1 else MIN_MEASURED_SECONDS / 4)
+    small = counting(clock, calls, "small", lambda n: MIN_MEASURED_SECONDS if n == 1 else MIN_MEASURED_SECONDS / 16)
     large = counting(clock, calls, "large", lambda _n: MIN_MEASURED_SECONDS)
     measured = timing_support.measure(small, large)
-    assert measured == pytest.approx((MIN_MEASURED_SECONDS, 4 * MIN_MEASURED_SECONDS))
+    assert measured == pytest.approx((MIN_MEASURED_SECONDS / 4, 4 * MIN_MEASURED_SECONDS))
     # One calibration call, then REPEATS runs of 1, of 2 and of 4 calls of the large size (4 times as many: small).
     assert calls == {"small": 1 + timing_support.REPEATS * 4 * 7, "large": timing_support.REPEATS * 7}
 
@@ -179,7 +182,8 @@ def _fails_in(true_ratio: float, sd: float, trials: int = 2_000) -> float:
 
 
 def test_the_policy_keeps_a_linear_scan_and_a_clear_regression_apart() -> None:
-    # sd of 0.20 on a ratio of 4 (5 %) is what the measurements beside twice as many busy loops as cores gave.
+    # sd of 0.20 on a ratio of 4 (5 %), more than the 0.13 that the measurements beside twice as many busy loops as
+    # cores gave.
     assert _fails_in(SIZE_FACTOR, 0.05) == 0  # linear: never
     assert _fails_in(SIZE_FACTOR * 2, 0.05) == 1  # 8x: always
     assert _fails_in(SIZE_FACTOR * 4, 0.05) == 1  # quadratic: always
@@ -240,7 +244,7 @@ def test_the_clock_counts_this_thread_s_work() -> None:
 
 def test_the_two_sizes_alternate(monkeypatch: pytest.MonkeyPatch, clock: FakeClock) -> None:
     order: list[str] = []
-    monkeypatch.setattr(timing_support, "repeats_for", lambda run: 1)
+    monkeypatch.setattr(timing_support, "repeats_for", lambda *_args: 1)
 
     def timed(name: str) -> Callable[[], None]:
         def run() -> None:

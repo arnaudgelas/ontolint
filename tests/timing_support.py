@@ -12,23 +12,24 @@ How the comparison is made:
   linear scan of 20 ms measured 2.0x to 2.4x on this clock and 2x to 8x on ``perf_counter``. The timed callable must
   therefore do its work in the calling thread; work in another thread or process is not counted.
 
-- Each timed run repeats the callable enough times that the run at the small size lasts at least
-  ``MIN_MEASURED_SECONDS``. A scan of microseconds is therefore compared on milliseconds of work, where the timer
-  and start-up costs no longer decide the ratio, and the limit is a plain ratio at every size: there is no absolute
-  allowance under which quadratic growth passes.
+- Each timed run repeats the callable enough times to last at least ``MIN_MEASURED_SECONDS``. A scan of
+  microseconds is therefore compared on milliseconds of work, where the timer and start-up costs no longer decide the
+  ratio, and the limit is a plain ratio at every size: there is no absolute allowance under which quadratic growth
+  passes.
 - The two runs that are compared last as long as each other. The large input is called ``n`` times and the small one
   ``SIZE_FACTOR * n`` times (its time is divided by ``SIZE_FACTOR``), so a linear scan gives two runs of the same
-  length. With runs of 20 ms and 80 ms the short one finds a quiet slot that the long one cannot, and the best of
-  each, taken separately, then reads high: on one real scan beside twice as many CPU-bound loops as cores (macOS,
-  60 to 80 measurements), the median ratio was 4.30 where 4.00 is exact, and 4.00 to 4.05 with runs of equal length.
+  length, each about ``MIN_MEASURED_SECONDS``. Runs of 20 ms against 80 ms were what this helper compared before:
+  the short run finds a quiet slot that the long one cannot, and the best of each, taken separately, then reads
+  high. On one real scan beside twice as many CPU-bound loops as cores (macOS, 80 measurements each), the median
+  ratio was 4.24 where 4.00 is exact, and 3.99 to 4.02 with runs of equal length.
 - The small and large runs alternate, and the best of ``REPEATS`` of each is kept: a spike that hits one run is left
-  out, and load that changes during the test affects both sizes alike.  With five of each instead of three the
-  standard deviation of the ratio fell from 0.36 to 0.20 and the largest ratio from 4.88 to 4.39 (120 measurements
-  beside the loops). The median of paired ratios was tried and not kept: its spread was as large as the best-of
-  rule's (0.36) and its lowest ratio fell to 2.8, so a regression could read as linear on a noisy sample.
-  ``scripts/contention_check.py`` runs the suite twice at once beside CPU-bound loops to check that this holds
-  (#362).
-- A small run that turns out shorter than ``MIN_MEASURED_SECONDS`` once warm is measured again with twice the calls,
+  out, and load that changes during the test affects both sizes alike.  Eight runs of 20 ms cost about what three
+  of 20 ms and 80 ms did, and the standard deviation of the ratio fell from 0.31 to 0.13, the largest ratio from
+  4.78 to 4.46 (five runs of 20 ms: 0.25; five of 80 ms: 0.19, at two and a half times the cost). The median of
+  paired ratios was tried and not kept: its spread was as large as the old rule's and its lowest ratio fell to 2.8,
+  so a regression could read as linear on a noisy sample.  ``scripts/contention_check.py`` runs the suite twice at
+  once beside CPU-bound loops to check that this holds (#362).
+- A run that turns out shorter than ``MIN_MEASURED_SECONDS`` once warm is measured again with twice the calls,
   at most ``MAX_RECALIBRATIONS`` times, and no run is asked for more than ``MAX_CALLS`` calls: a callable that
   keeps getting cheaper, or one that never moves the clock, ends the measurement (the last stands, or the test
   fails with the count) instead of running on.
@@ -64,9 +65,10 @@ CLOCK = time.thread_time
 # The least work a timed run measures; below it, the clock's resolution (about 15 ms on Windows) and start-up costs
 # dominate.
 MIN_MEASURED_SECONDS = max(0.02, 10 * time.get_clock_info("thread_time").resolution)
-REPEATS = 5
-# A warm small run may fall this far short of the calibrated minimum before it is measured again.
-SHORTEST_KEPT_SECONDS = 0.9 * MIN_MEASURED_SECONDS
+REPEATS = 8
+# A warm run of the small size may fall this far short of its share of the minimum (a fourth: it is called four times
+# as often in the run that is timed) before it is measured again.
+SHORTEST_KEPT_SECONDS = 0.9 * MIN_MEASURED_SECONDS / SIZE_FACTOR
 # How many measurements may be over the limit, in a row, before the test fails.
 ATTEMPTS = 2
 # How many times the calls of a too-short small run are doubled before the measurement stands as it is.
@@ -99,7 +101,7 @@ def measure(small: Callable[[], object], large: Callable[[], object]) -> tuple[f
     The large run makes ``times`` calls and the small one ``SIZE_FACTOR * times``, so that a linear scan gives runs of
     the same length; the small time is returned for ``times`` calls (divided by ``SIZE_FACTOR``).
     """
-    times = repeats_for(small)
+    times = repeats_for(small, MIN_MEASURED_SECONDS / SIZE_FACTOR)
     recalibrations = 0
     while True:
         small_seconds = large_seconds = float("inf")
@@ -129,6 +131,7 @@ def assert_linear(small: Callable[[], object], large: Callable[[], object], what
         measured.append((small_seconds, large_seconds))
         if large_seconds < small_seconds * LINEAR_RATIO_LIMIT:
             return
+    small_seconds, large_seconds = measured[-1]
     ratios = ", ".join(f"{large / max(small, 1e-9):.1f}x" for small, large in measured)
     message = (
         f"{what + ': ' if what else ''}{SIZE_FACTOR} times the input took {large_seconds:.3f}s against "
