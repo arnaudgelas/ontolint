@@ -86,12 +86,35 @@ def test_the_best_run_of_each_size_is_kept(clock: FakeClock) -> None:
 def test_a_warm_run_shorter_than_the_minimum_is_measured_again_with_more_calls(clock: FakeClock) -> None:
     # The calibration call is slow (cold), the later ones four times as fast: 1 call is too short, then 2, then 4.
     costs = iter([MIN_MEASURED_SECONDS])
+    calls = {"small": 0, "large": 0}
 
     def small() -> None:
+        calls["small"] += 1
         clock.now += next(costs, MIN_MEASURED_SECONDS / 4)
 
-    measured = timing_support.measure(small, clock.costing(MIN_MEASURED_SECONDS))
+    def large() -> None:
+        calls["large"] += 1
+        clock.now += MIN_MEASURED_SECONDS
+
+    measured = timing_support.measure(small, large)
     assert measured == pytest.approx((MIN_MEASURED_SECONDS, 4 * MIN_MEASURED_SECONDS))
+    # One calibration call, then REPEATS runs of 1, of 2 and of 4 calls; the large run follows the small one each time.
+    assert calls == {"small": 1 + timing_support.REPEATS * 7, "large": timing_support.REPEATS * 7}
+
+
+def test_the_recalibration_stops_for_a_callable_that_keeps_getting_cheaper(clock: FakeClock) -> None:
+    costs = iter([MIN_MEASURED_SECONDS])
+    calls = {"small": 0}
+
+    def small() -> None:
+        calls["small"] += 1
+        clock.now += next(costs, MIN_MEASURED_SECONDS / 10_000)
+
+    small_seconds, large_seconds = timing_support.measure(small, clock.costing(MIN_MEASURED_SECONDS))
+    doublings = sum(2**n for n in range(timing_support.MAX_RECALIBRATIONS + 1))
+    assert calls["small"] == 1 + timing_support.REPEATS * doublings
+    assert small_seconds < timing_support.SHORTEST_KEPT_SECONDS  # the last measurement stands, short as it is
+    assert large_seconds == pytest.approx(MIN_MEASURED_SECONDS * 2**timing_support.MAX_RECALIBRATIONS)
 
 
 def test_one_disturbed_measurement_does_not_fail_a_linear_scan(monkeypatch: pytest.MonkeyPatch) -> None:

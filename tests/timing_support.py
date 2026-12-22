@@ -19,11 +19,18 @@ How the comparison is made:
 - The small and large runs alternate, and the best of ``REPEATS`` of each is kept: a spike that hits one run is left
   out, and load that changes during the test affects both sizes alike.  ``scripts/contention_check.py`` runs the suite
   twice at once beside CPU-bound loops to check that this holds (#362).
-- A small run that turns out shorter than ``MIN_MEASURED_SECONDS`` once warm is measured again with twice the calls.
-- A ratio over the limit is measured again, and the test fails only when ``ATTEMPTS`` measurements in a row are over
-  it. Hosted runners gave single ratios of 6.8x and 7.5x for linear scans that passed on the next run; the cause was
-  not reproduced. A quadratic scan is over the limit every time. A term close to the 0.8 bound below, whose ratio
-  straddles the limit, is now seen less often.
+- A small run that turns out shorter than ``MIN_MEASURED_SECONDS`` once warm is measured again with twice the calls,
+  at most ``MAX_RECALIBRATIONS`` times; after that the last measurement stands and the ratio decides, so a callable
+  that keeps getting cheaper cannot make the test run away.
+- The test is an "any of ``ATTEMPTS`` measurements is under the limit" test (#460). Hosted runners gave single ratios
+  of 6.8x and 7.5x for linear scans that passed on the next run; the cause was not reproduced. Three is a judgement,
+  not a measurement: if a disturbance hit one measurement with probability p and the measurements were independent,
+  a false failure would need p cubed, and the guard costs at most three times the time when it does fail. What the
+  retry costs in detection: a quadratic scan is over the limit in every measurement, so it still fails (the negative
+  controls of ``scripts/run_timing_controls.py`` fail at 8.7x to 16.4x); a term near the 0.8 bound below, whose ratio
+  straddles the limit, is seen less often; a regression that comes and goes with load or cache state is not what a
+  ratio guards, and an exact operation count is (see the held-line stream). Each measurement keeps its own best small
+  and best large run, as before: the pair is compared inside one measurement, never across two.
 
 What a ratio can see: a cost ``L + Q`` at the small size (linear part ``L``, quadratic part ``Q``) becomes
 ``4L + 16Q`` at four times the size, which stays under the 6x limit while ``Q < L / 5``. At the large size, where the
@@ -52,6 +59,8 @@ REPEATS = 3
 SHORTEST_KEPT_SECONDS = 0.9 * MIN_MEASURED_SECONDS
 # How many measurements in a row must be over the limit before the test fails.
 ATTEMPTS = 3
+# How many times the calls of a too-short small run are doubled before the measurement stands as it is.
+MAX_RECALIBRATIONS = 4
 
 
 def _seconds(run: Callable[[], object], times: int) -> float:
@@ -72,15 +81,17 @@ def repeats_for(run: Callable[[], object], least: float = MIN_MEASURED_SECONDS) 
 def measure(small: Callable[[], object], large: Callable[[], object]) -> tuple[float, float]:
     """The best time of ``small`` and of ``large``, each called the same number of times, the runs alternating."""
     times = repeats_for(small)
+    recalibrations = 0
     while True:
         small_seconds = large_seconds = float("inf")
         for _ in range(REPEATS):
             small_seconds = min(small_seconds, _seconds(small, times))
             large_seconds = min(large_seconds, _seconds(large, times))
         # The calibration timed cold calls; warm ones can be faster and leave the small run too short to compare.
-        if small_seconds >= SHORTEST_KEPT_SECONDS:
+        if small_seconds >= SHORTEST_KEPT_SECONDS or recalibrations == MAX_RECALIBRATIONS:
             return small_seconds, large_seconds
         times *= 2
+        recalibrations += 1
 
 
 def assert_linear(small: Callable[[], object], large: Callable[[], object], what: str = "") -> None:
