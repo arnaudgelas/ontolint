@@ -16,4 +16,7 @@ from ontolint.engine import RuleFamily
 
 def use_family_runner(monkeypatch: pytest.MonkeyPatch, module: str, runner: RuleFamily) -> None:
     """Run ``runner`` for the family ``module`` until the test ends, on a copy of the engine's dict."""
+    if module not in engine.FAMILY_RUNNERS:
+        message = f"{module!r} is not a family of the engine's registry; a typo would patch a key nothing reads"
+        raise KeyError(message)
     monkeypatch.setattr(engine, "FAMILY_RUNNERS", {**engine.FAMILY_RUNNERS, module: runner})

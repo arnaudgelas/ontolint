@@ -48,6 +48,13 @@ def test_the_replaced_runner_is_the_one_the_engine_runs_on_both_paths(monkeypatc
     assert real is not spy
 
 
+def test_the_seam_refuses_a_family_the_registry_does_not_have(monkeypatch: pytest.MonkeyPatch) -> None:
+    before = dict(engine.FAMILY_RUNNERS)
+    with pytest.raises(KeyError, match="not a family"):
+        use_family_runner(monkeypatch, "no_such_family", lambda *_a, **_k: None)
+    assert before == engine.FAMILY_RUNNERS
+
+
 def test_the_seam_replaces_the_registry_on_a_copy_and_gives_the_real_one_back(monkeypatch: pytest.MonkeyPatch) -> None:
     original = engine.FAMILY_RUNNERS
     real = dict(original)
