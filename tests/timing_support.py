@@ -13,27 +13,34 @@ How the comparison is made:
   therefore do its work in the calling thread; work in another thread or process is not counted.
 
 - Each timed run repeats the callable enough times that the run at the small size lasts at least
-  ``MIN_MEASURED_SECONDS``, and the run at the large size repeats it as many times. A scan of microseconds is
-  therefore compared on milliseconds of work, where the timer and start-up costs no longer decide the ratio, and the
-  limit is a plain ratio at every size: there is no absolute allowance under which quadratic growth passes.
+  ``MIN_MEASURED_SECONDS``. A scan of microseconds is therefore compared on milliseconds of work, where the timer
+  and start-up costs no longer decide the ratio, and the limit is a plain ratio at every size: there is no absolute
+  allowance under which quadratic growth passes.
+- The two runs that are compared last as long as each other. The large input is called ``n`` times and the small one
+  ``SIZE_FACTOR * n`` times (its time is divided by ``SIZE_FACTOR``), so a linear scan gives two runs of the same
+  length. With runs of 20 ms and 80 ms the short one finds a quiet slot that the long one cannot, and the best of
+  each, taken separately, then reads high: on one real scan beside twice as many CPU-bound loops as cores (macOS,
+  60 to 80 measurements), the median ratio was 4.30 where 4.00 is exact, and 4.00 to 4.05 with runs of equal length.
 - The small and large runs alternate, and the best of ``REPEATS`` of each is kept: a spike that hits one run is left
-  out, and load that changes during the test affects both sizes alike.  ``scripts/contention_check.py`` runs the suite
-  twice at once beside CPU-bound loops to check that this holds (#362).
+  out, and load that changes during the test affects both sizes alike.  With five of each instead of three the
+  standard deviation of the ratio fell from 0.36 to 0.20 and the largest ratio from 4.88 to 4.39 (120 measurements
+  beside the loops). The median of paired ratios was tried and not kept: its spread was as large as the best-of
+  rule's (0.36) and its lowest ratio fell to 2.8, so a regression could read as linear on a noisy sample.
+  ``scripts/contention_check.py`` runs the suite twice at once beside CPU-bound loops to check that this holds
+  (#362).
 - A small run that turns out shorter than ``MIN_MEASURED_SECONDS`` once warm is measured again with twice the calls,
-  at most ``MAX_RECALIBRATIONS`` times; after that the last measurement stands and the ratio decides, so a callable
-  that keeps getting cheaper cannot make the test run away.
-- The test is an "any of ``ATTEMPTS`` measurements is under the limit" test (#460). Hosted runners gave single ratios
-  of 6.8x and 7.5x for linear scans that passed on the next run; the cause was not reproduced. Three is a judgement,
-  not a measurement: if a disturbance hit one measurement with probability p and the measurements were independent,
-  a false failure would need p cubed. A passing test costs what it did, unless
-  the first ratio is over the limit. A failing one runs up to ``ATTEMPTS`` measurements, and each can take up to
-  ``2 ** (MAX_RECALIBRATIONS + 1) - 1`` (31) times the calls of a single round when the small run keeps coming out
-  short: a bound, not the usual cost. What the
-  retry costs in detection: a quadratic scan is over the limit in every measurement, so it still fails (the negative
-  controls of ``scripts/run_timing_controls.py`` fail at 8.7x to 16.4x); a term near the 0.8 bound below, whose ratio
-  straddles the limit, is seen less often; a regression that comes and goes with load or cache state is not what a
-  ratio guards, and an exact operation count is (see the held-line stream). Each measurement keeps its own best small
-  and best large run, as before: the pair is compared inside one measurement, never across two.
+  at most ``MAX_RECALIBRATIONS`` times, and no run is asked for more than ``MAX_CALLS`` calls: a callable that
+  keeps getting cheaper, or one that never moves the clock, ends the measurement (the last stands, or the test
+  fails with the count) instead of running on.
+- A ratio over the limit is measured once more, and the test fails when both are over it (#460). The hosted runners
+  gave single ratios of 6.8x and 7.5x for linear scans that passed on the next run; the cause was not reproduced, and
+  nothing above reproduces it either, so this is a guard against what was not explained, not a fix for it. It costs
+  detection only in a narrow band: a quadratic scan is over the limit every time and fails (the negative controls of
+  ``scripts/run_timing_controls.py`` fail at 8.7x to 16.4x), while a term whose ratio straddles the limit is seen less
+  often. Two measurements assume a disturbance does not last through both. The failure message lists every ratio.
+  A passing test costs what it did unless the first ratio is over the limit; a failing one costs two measurements,
+  each at most ``MAX_CALLS`` calls per run. A regression that comes and goes with load or cache state is not what a
+  ratio guards; an exact operation count is (see the held-line stream).
 
 What a ratio can see: a cost ``L + Q`` at the small size (linear part ``L``, quadratic part ``Q``) becomes
 ``4L + 16Q`` at four times the size, which stays under the 6x limit while ``Q < L / 5``. At the large size, where the
@@ -57,13 +64,15 @@ CLOCK = time.thread_time
 # The least work a timed run measures; below it, the clock's resolution (about 15 ms on Windows) and start-up costs
 # dominate.
 MIN_MEASURED_SECONDS = max(0.02, 10 * time.get_clock_info("thread_time").resolution)
-REPEATS = 3
+REPEATS = 5
 # A warm small run may fall this far short of the calibrated minimum before it is measured again.
 SHORTEST_KEPT_SECONDS = 0.9 * MIN_MEASURED_SECONDS
-# How many measurements in a row must be over the limit before the test fails.
-ATTEMPTS = 3
+# How many measurements may be over the limit, in a row, before the test fails.
+ATTEMPTS = 2
 # How many times the calls of a too-short small run are doubled before the measurement stands as it is.
 MAX_RECALIBRATIONS = 4
+# The most calls one timed run makes of a callable.
+MAX_CALLS = 2**20
 
 
 def _seconds(run: Callable[[], object], times: int) -> float:
@@ -74,24 +83,35 @@ def _seconds(run: Callable[[], object], times: int) -> float:
 
 
 def repeats_for(run: Callable[[], object], least: float = MIN_MEASURED_SECONDS) -> int:
-    """How many calls of ``run`` take at least ``least`` seconds (a power of two)."""
+    """How many calls of ``run`` take at least ``least`` seconds (a power of two below ``MAX_CALLS // 4``)."""
     times = 1
     while _seconds(run, times) < least:
+        if times * SIZE_FACTOR >= MAX_CALLS:
+            message = f"{least:.3f}s of work not reached in {times} calls: too cheap, or the clock stands"
+            raise AssertionError(message)
         times *= 2
     return times
 
 
 def measure(small: Callable[[], object], large: Callable[[], object]) -> tuple[float, float]:
-    """The best time of ``small`` and of ``large``, each called the same number of times, the runs alternating."""
+    """The time of ``times`` calls of ``small`` and of ``large``, each the best of ``REPEATS`` runs, alternating.
+
+    The large run makes ``times`` calls and the small one ``SIZE_FACTOR * times``, so that a linear scan gives runs of
+    the same length; the small time is returned for ``times`` calls (divided by ``SIZE_FACTOR``).
+    """
     times = repeats_for(small)
     recalibrations = 0
     while True:
         small_seconds = large_seconds = float("inf")
         for _ in range(REPEATS):
-            small_seconds = min(small_seconds, _seconds(small, times))
+            small_seconds = min(small_seconds, _seconds(small, SIZE_FACTOR * times) / SIZE_FACTOR)
             large_seconds = min(large_seconds, _seconds(large, times))
         # The calibration timed cold calls; warm ones can be faster and leave the small run too short to compare.
-        if small_seconds >= SHORTEST_KEPT_SECONDS or recalibrations == MAX_RECALIBRATIONS:
+        if (
+            small_seconds >= SHORTEST_KEPT_SECONDS
+            or recalibrations == MAX_RECALIBRATIONS
+            or 2 * SIZE_FACTOR * times > MAX_CALLS
+        ):
             return small_seconds, large_seconds
         times *= 2
         recalibrations += 1
@@ -100,15 +120,19 @@ def measure(small: Callable[[], object], large: Callable[[], object]) -> tuple[f
 def assert_linear(small: Callable[[], object], large: Callable[[], object], what: str = "") -> None:
     """Fail when ``large`` (``SIZE_FACTOR`` times the work of ``small``) takes ``LINEAR_RATIO_LIMIT`` times as long.
 
-    Build the inputs before calling: only the two callables are timed, and each runs several times.
+    Build the inputs before calling: only the two callables are timed, and each runs several times. A ratio over
+    the limit is measured again, up to ``ATTEMPTS`` measurements in all, and the test passes if any one is under it.
     """
-    small_seconds, large_seconds = measure(small, large)
-    for _ in range(ATTEMPTS - 1):
-        if large_seconds < small_seconds * LINEAR_RATIO_LIMIT:
-            break
+    measured: list[tuple[float, float]] = []
+    for _ in range(ATTEMPTS):
         small_seconds, large_seconds = measure(small, large)
-    assert large_seconds < small_seconds * LINEAR_RATIO_LIMIT, (
+        measured.append((small_seconds, large_seconds))
+        if large_seconds < small_seconds * LINEAR_RATIO_LIMIT:
+            return
+    ratios = ", ".join(f"{large / max(small, 1e-9):.1f}x" for small, large in measured)
+    message = (
         f"{what + ': ' if what else ''}{SIZE_FACTOR} times the input took {large_seconds:.3f}s against "
-        f"{small_seconds:.3f}s: {large_seconds / max(small_seconds, 1e-9):.1f}x, not about {SIZE_FACTOR}x, "
-        f"(the last of {ATTEMPTS} measurements; the test passes if any one is under the limit)"
+        f"{small_seconds:.3f}s: {large_seconds / max(small_seconds, 1e-9):.1f}x, not about {SIZE_FACTOR}x "
+        f"(limit {LINEAR_RATIO_LIMIT:g}x; every one of {len(measured)} measurements was over it: {ratios})"
     )
+    raise AssertionError(message)

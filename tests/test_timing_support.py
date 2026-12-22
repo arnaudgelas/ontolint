@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import random
 import time
 from collections.abc import Callable
 
@@ -69,52 +70,87 @@ def test_a_cheap_run_is_repeated_until_it_is_measurable(clock: FakeClock, cost: 
     assert timing_support.repeats_for(clock.costing(cost)) == times
 
 
-def test_both_sizes_are_called_as_many_times_as_the_small_one_needs(clock: FakeClock) -> None:
-    small, large = MIN_MEASURED_SECONDS / 4, MIN_MEASURED_SECONDS  # the small run needs 4 calls, the large 1
-    assert timing_support.measure(clock.costing(small), clock.costing(large)) == pytest.approx((4 * small, 4 * large))
-
-
-def test_the_best_run_of_each_size_is_kept(clock: FakeClock) -> None:
-    costs = iter([MIN_MEASURED_SECONDS, 0.5, 4.0, 0.1, 0.4, 0.3, 1.2])  # calibration, then small and large in turn
+def counting(clock: FakeClock, calls: dict[str, int], name: str, costs: Callable[[int], float]) -> Callable[[], None]:
+    """A callable that counts its calls in ``calls[name]`` and costs ``costs(call number)`` fake seconds."""
 
     def run() -> None:
-        clock.now += next(costs)
+        calls[name] += 1
+        clock.now += costs(calls[name])
 
-    assert timing_support.measure(run, run) == pytest.approx((0.1, 0.4))
+    return run
+
+
+def test_the_large_size_is_called_n_times_and_the_small_one_four_times_as_many(clock: FakeClock) -> None:
+    calls = {"small": 0, "large": 0}
+    small, large = MIN_MEASURED_SECONDS / 4, MIN_MEASURED_SECONDS  # the small run needs 4 calls, the large 1
+    measured = timing_support.measure(
+        counting(clock, calls, "small", lambda _n: small), counting(clock, calls, "large", lambda _n: large)
+    )
+    assert measured == pytest.approx((4 * small, 4 * large))  # the time of 4 calls of each
+    # Calibration takes 1, 2 and 4 calls; then REPEATS runs of 16 calls of the small size and of 4 of the large one.
+    assert calls == {"small": 7 + timing_support.REPEATS * 16, "large": timing_support.REPEATS * 4}
+
+
+def test_the_best_run_of_each_size_is_kept(monkeypatch: pytest.MonkeyPatch, clock: FakeClock) -> None:
+    monkeypatch.setattr(timing_support, "repeats_for", lambda _run: 1)
+    small_runs = iter([2.0, 0.4, 1.2, 0.6, 0.8])  # the time of the four calls of each run of the small size
+    large_runs = iter([4.0, 3.0, 0.9, 5.0, 1.5])
+    count = {"small": 0, "large": 0}
+
+    def small() -> None:
+        if count["small"] % timing_support.SIZE_FACTOR == 0:
+            small.current = next(small_runs) / timing_support.SIZE_FACTOR  # type: ignore[attr-defined]
+        count["small"] += 1
+        clock.now += small.current  # type: ignore[attr-defined]
+
+    def large() -> None:
+        clock.now += next(large_runs)
+
+    best_small, best_large = timing_support.measure(small, large)
+    assert best_small == pytest.approx(0.4 / timing_support.SIZE_FACTOR)  # the best run of four calls, for one call
+    assert best_large == pytest.approx(0.9)
 
 
 def test_a_warm_run_shorter_than_the_minimum_is_measured_again_with_more_calls(clock: FakeClock) -> None:
     # The calibration call is slow (cold), the later ones four times as fast: 1 call is too short, then 2, then 4.
-    costs = iter([MIN_MEASURED_SECONDS])
     calls = {"small": 0, "large": 0}
-
-    def small() -> None:
-        calls["small"] += 1
-        clock.now += next(costs, MIN_MEASURED_SECONDS / 4)
-
-    def large() -> None:
-        calls["large"] += 1
-        clock.now += MIN_MEASURED_SECONDS
-
+    small = counting(clock, calls, "small", lambda n: MIN_MEASURED_SECONDS if n == 1 else MIN_MEASURED_SECONDS / 4)
+    large = counting(clock, calls, "large", lambda _n: MIN_MEASURED_SECONDS)
     measured = timing_support.measure(small, large)
     assert measured == pytest.approx((MIN_MEASURED_SECONDS, 4 * MIN_MEASURED_SECONDS))
-    # One calibration call, then REPEATS runs of 1, of 2 and of 4 calls; the large run follows the small one each time.
-    assert calls == {"small": 1 + timing_support.REPEATS * 7, "large": timing_support.REPEATS * 7}
+    # One calibration call, then REPEATS runs of 1, of 2 and of 4 calls of the large size (4 times as many: small).
+    assert calls == {"small": 1 + timing_support.REPEATS * 4 * 7, "large": timing_support.REPEATS * 7}
 
 
 def test_the_recalibration_stops_for_a_callable_that_keeps_getting_cheaper(clock: FakeClock) -> None:
-    costs = iter([MIN_MEASURED_SECONDS])
-    calls = {"small": 0}
-
-    def small() -> None:
-        calls["small"] += 1
-        clock.now += next(costs, MIN_MEASURED_SECONDS / 10_000)
-
-    small_seconds, large_seconds = timing_support.measure(small, clock.costing(MIN_MEASURED_SECONDS))
+    calls = {"small": 0, "large": 0}
+    small = counting(clock, calls, "small", lambda n: MIN_MEASURED_SECONDS if n == 1 else MIN_MEASURED_SECONDS / 10_000)
+    large = counting(clock, calls, "large", lambda _n: MIN_MEASURED_SECONDS)
+    small_seconds, large_seconds = timing_support.measure(small, large)
     doublings = sum(2**n for n in range(timing_support.MAX_RECALIBRATIONS + 1))
-    assert calls["small"] == 1 + timing_support.REPEATS * doublings
+    assert calls["small"] == 1 + timing_support.REPEATS * 4 * doublings
     assert small_seconds < timing_support.SHORTEST_KEPT_SECONDS  # the last measurement stands, short as it is
     assert large_seconds == pytest.approx(MIN_MEASURED_SECONDS * 2**timing_support.MAX_RECALIBRATIONS)
+
+
+def test_no_run_asks_for_more_calls_than_the_maximum(monkeypatch: pytest.MonkeyPatch, clock: FakeClock) -> None:
+    monkeypatch.setattr(timing_support, "MAX_CALLS", 32)
+    calls = {"small": 0, "large": 0}
+    small = counting(clock, calls, "small", lambda n: MIN_MEASURED_SECONDS if n == 1 else MIN_MEASURED_SECONDS / 10_000)
+    timing_support.measure(small, counting(clock, calls, "large", lambda _n: MIN_MEASURED_SECONDS))
+    # Runs of 4, 8, 16 and 32 calls of the small size; the next one, of 64, is not made.
+    assert calls["small"] == 1 + timing_support.REPEATS * (4 + 8 + 16 + 32)
+
+
+def test_a_callable_that_never_moves_the_clock_fails_with_the_count_instead_of_running_on(clock: FakeClock) -> None:
+    calls = {"n": 0}
+
+    def free() -> None:
+        calls["n"] += 1
+
+    with pytest.raises(AssertionError, match=r"not reached in \d+ calls"):
+        timing_support.repeats_for(free)
+    assert calls["n"] < 2 * timing_support.MAX_CALLS
 
 
 def test_one_disturbed_measurement_does_not_fail_a_linear_scan(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -123,17 +159,38 @@ def test_one_disturbed_measurement_does_not_fail_a_linear_scan(monkeypatch: pyte
     assert_linear(lambda: None, lambda: None)
 
 
-def test_a_ratio_over_the_limit_fails_after_every_attempt(monkeypatch: pytest.MonkeyPatch) -> None:
-    calls: list[int] = []
-
-    def over(_small: object, _large: object) -> tuple[float, float]:
-        calls.append(1)
-        return 0.01, 0.16
-
-    monkeypatch.setattr(timing_support, "measure", over)
-    with pytest.raises(AssertionError, match="the last of"):
+def test_the_message_lists_every_measurement_and_the_rule(monkeypatch: pytest.MonkeyPatch) -> None:
+    results = iter([(0.01, 0.16), (0.01, 0.12)])
+    monkeypatch.setattr(timing_support, "measure", lambda _small, _large: next(results))
+    with pytest.raises(AssertionError, match=r"limit 6x; every one of 2 measurements was over it: 16\.0x, 12\.0x"):
         assert_linear(lambda: None, lambda: None)
-    assert len(calls) == timing_support.ATTEMPTS
+
+
+def _fails_in(true_ratio: float, sd: float, trials: int = 2_000) -> float:
+    """The share of ``trials`` in which a scan of ratio ``true_ratio`` fails, each measurement being noisy by ``sd``."""
+    rng = random.Random(338)  # noqa: S311 -- a seeded noise model, not a secret
+    failed = 0
+    for _ in range(trials):
+        failed += all(
+            true_ratio * (1 + rng.gauss(0, sd)) >= timing_support.LINEAR_RATIO_LIMIT
+            for _ in range(timing_support.ATTEMPTS)
+        )
+    return failed / trials
+
+
+def test_the_policy_keeps_a_linear_scan_and_a_clear_regression_apart() -> None:
+    # sd of 0.20 on a ratio of 4 (5 %) is what the measurements beside twice as many busy loops as cores gave.
+    assert _fails_in(SIZE_FACTOR, 0.05) == 0  # linear: never
+    assert _fails_in(SIZE_FACTOR * 2, 0.05) == 1  # 8x: always
+    assert _fails_in(SIZE_FACTOR * 4, 0.05) == 1  # quadratic: always
+
+
+def test_the_policy_catches_a_borderline_regression_about_half_the_time_not_always() -> None:
+    # What the second measurement costs, pinned so that a change of ATTEMPTS shows: a ratio 3 % over the limit.
+    # One measurement would fail it about 70 % of the time, two (both over) about half.
+    limit = timing_support.LINEAR_RATIO_LIMIT
+    share = _fails_in(limit * 1.03, 0.05)
+    assert LOWEST_SHARE < share < HIGHEST_SHARE
 
 
 @pytest.mark.parametrize(
@@ -162,6 +219,7 @@ def test_the_message_names_what_was_timed(monkeypatch: pytest.MonkeyPatch) -> No
         assert_linear(lambda: None, lambda: None, "has_userinfo")
 
 
+LOWEST_SHARE, HIGHEST_SHARE = 0.35, 0.65
 RESOLUTION = time.get_clock_info("thread_time").resolution
 
 
@@ -192,4 +250,4 @@ def test_the_two_sizes_alternate(monkeypatch: pytest.MonkeyPatch, clock: FakeClo
         return run
 
     timing_support.measure(timed("small"), timed("large"))
-    assert order == ["small", "large"] * timing_support.REPEATS
+    assert order == (["small"] * SIZE_FACTOR + ["large"]) * timing_support.REPEATS
