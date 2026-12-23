@@ -105,6 +105,12 @@ def _evidence(
         (FINISHED_LOG, _job("failure", policy="failure"), False, "failed"),  # no gremlins.json: not a finished run
         (HANG_LOG, _job("failure", run="success", policy="failure"), False, "hang ended by the supervisor"),
         (CANCELLED_LOG, _job("cancelled", run="cancelled"), False, "cancelled, the supervisor ended the command"),
+        (
+            CANCELLED_LOG.replace("SIGTERM", "SIGINT") + TRAILER.format(130),
+            _cut_at_the_limit(),
+            False,
+            "cut at the time limit, the supervisor ended the command",
+        ),
         (PROGRESS, _cut_at_the_limit(), False, "hung before the supervisor"),
         (PROGRESS, _job("cancelled", run="cancelled"), False, "cancelled"),  # cut by hand, not by the limit
         ("collecting ...\n", _job("cancelled", run="cancelled"), False, "cancelled"),
@@ -347,6 +353,59 @@ def test_a_malformed_report_is_no_report_and_hides_no_other_run(tmp_path: Path) 
 
     assert evidence is not None and evidence.report is None
     assert script.classify(evidence) == "failed"
+
+
+def test_a_run_the_limit_cut_while_the_supervisor_watched_is_not_read_as_cancelled_by_hand(tmp_path: Path) -> None:
+    """Run 50783913446 (2026-12-21): the 180 minute limit cut it 44.6 minutes after its last mutant, the runner sent
+    SIGINT, the step's shell passed it on and the supervisor ended the command with 130.  Nobody cancelled it: the
+    verdict says the limit cut it, which is what #300's budget is read from."""
+    log = "Progress 3183/3183::error::the supervisor got SIGINT and ended the command; this is not a hang\n"
+    log += TRAILER.format(130)
+    by_hand = _job("cancelled", run="cancelled", policy="skipped") | {
+        "startedAt": "2026-12-21T10:49:01Z",
+        "completedAt": "2026-12-21T11:30:00Z",
+    }
+    gh = FakeGh(by_hand, {"mutation.log": log})
+    cancelled = script.classify(script.fetch(gh, {"databaseId": 1}, tmp_path))
+    assert cancelled == "cancelled, the supervisor ended the command"
+
+    gh.annotations = "The job has exceeded the maximum execution time of 3h0m0s\nThe operation was canceled.\n"
+    evidence = script.fetch(gh, {"databaseId": 1}, tmp_path / "limit")
+    assert evidence is not None
+    assert script.classify(evidence) == "cut at the time limit, the supervisor ended the command"
+
+    whole = _job("cancelled", run="cancelled", policy="skipped") | {
+        "startedAt": "2026-12-21T10:49:01Z",
+        "completedAt": "2026-12-21T13:49:04Z",
+    }
+    assert script.classify(_evidence(log, whole, report=False)) == script.SUPERVISED_LIMIT, "the duration alone says it"
+    wrong_status = log.replace("status: 130", "status: 143")
+    assert script.classify(_evidence(wrong_status, whole, report=False)) == "uncertain", "SIGINT is 130, not 143"
+
+
+def test_the_policy_step_a_cancelled_run_never_reached_is_not_a_failed_check() -> None:
+    """A step without ``if: always()`` is skipped when the job is cancelled, so the policy step of a cancelled or cut
+    run prints nothing.  Run 50783913446 was read with *policy judged that status* failed, which pointed at a defect
+    that was not there.  The check is left out when the run step itself was cancelled and the policy step said
+    nothing."""
+    log = CANCELLED_LOG.replace("SIGTERM", "SIGINT") + TRAILER.format(130)
+    cut = _job("cancelled", run="cancelled", policy="skipped")
+    checks = script.checks(_evidence(log, cut, report=False, job_log=_job_log(None)))
+    assert "policy judged that status" not in checks
+    assert checks == {
+        "artifact uploaded": True,
+        "artifact of this attempt": True,
+        "exit status in the log": True,
+        "no orphan left": True,
+    }
+    reading = script.read(_evidence(log, cut, report=False, job_log=_job_log(None)))
+    assert "| none |" in script.render([reading], streak=False)
+    assert not script.clean(reading), "a cut run is never a clean one"
+
+    skipped_after_success = script.checks(_evidence(FINISHED_LOG, _job(policy="skipped"), job_log=_job_log(None)))
+    assert skipped_after_success["policy judged that status"] is False, "a step that ran to its end must be judged"
+    said = script.checks(_evidence(log, cut, report=False, job_log=_job_log(130)))
+    assert said["policy judged that status"] is False, "a policy step that ran is held to the check"
 
 
 def test_a_cancellation_in_the_middle_of_the_run_is_not_the_hang_after_its_last_mutant() -> None:
