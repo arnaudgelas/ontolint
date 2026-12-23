@@ -51,10 +51,30 @@ have run, then confirms each mutant that timed out, one distinct selection after
 unmutated in a new process (a timeout is a kill only if the unmutated selection finishes within half the mutant
 timeout), and prints nothing while it does. Measured on a project of four modules, each with a mutant that loops
 and a test of 8 s, with a mutant timeout of 5 s: the silence after `Progress N/N` was 10, 20 and 40 s for 1, 2 and
-4 selections, so about twice the timeout per selection. The repository sets no `mutant_timeout`, so if the plugin's
-default of 30 s applies a selection costs about a minute, and 25 silent minutes is about 25 selections. The silent
-9 minutes of run 46122669870 (#299) fit the same phase. A stack is one sample, so this does not show that those
-runs would have finished; it shows that silence after the last `Progress` does not tell a stuck run from a slow one.
+4 selections, so about twice the timeout per selection. The repository sets no `mutant_timeout`, so the plugin's
+default of 30 s applies (`DEFAULT_MUTANT_TIMEOUT_SECONDS` in pytest-gremlins 1.15.1; it is scaled only for
+pytest-rerunfailures, which is not installed). A stack is one sample, so this does not show that those runs would have
+finished; it shows that silence after the last `Progress` does not tell a stuck run from a slow one.
+
+What the wait is made of (#299), read in pytest-gremlins 1.15.1 (`plugin.py`, `_collect_pooled_results` then
+`_confirm_and_cache_pooled_results`; `verdicts.py`, `_rerun_timeout_alone` and `_confirm_timeout_kill`). The parallel
+run first collects every worker's result, printing `Progress N/N` for each. Only then, in the parent and one after
+another, does it confirm the results that confirmation can change, and it prints nothing while it does:
+
+- a mutant that timed out in the pool is run again alone, with its own selection and the same limit, since the pool may
+  only have slowed it: up to 30 s, less if it finishes;
+- if it times out again, its selection is run without the mutant, once per distinct selection (the outcome is kept for
+  the next mutant with the same selection): up to 30 s, and the timeout stays a kill only if that run takes at most half
+  the limit, otherwise the mutant is an error;
+- a collection kill is checked against its unmutated selection, and these checks run concurrently first.
+
+So each mutant that timed out in the pool adds at most about a minute to the wait after the last `Progress` (30 s alone,
+then 30 s for its selection if no earlier mutant had the same one), and less when it finishes alone. It is not the
+report (the reports are made from the confirmed results, after it), not a shutdown, and not a hang. Its length is set
+by the number of mutants that timed out in the pool, which only a finished run's `gremlins.json` gives (`summary.timeout`,
+plus the errors that say a timeout was not confirmed, plus the mutants that finished alone), and a silent wait of N
+minutes means at least N of them. The 9 silent minutes of run 46122669870 mean at least 9. What the wait does to the
+job's budget is #300's to decide.
 
 The supervisor therefore counts a new registered process as activity: the clock of the silence starts again when a
 process that loads the hook leaves a new dump file, which each of those unmutated runs does, and it still ends a run
@@ -139,8 +159,11 @@ the runner stamps and on how the plugin flushes its lines. A test reads an unedi
 still writes it. The first supervised full run (scheduled run 49374035799, 2026-12-14, 3188 mutants) read:
 20.0 minutes of pre-scan, 117.7 minutes on the mutants, then 25.3 minutes of silence, which is the supervisor's 25
 minutes: before the last mutant the job had used 138 of its 180 minutes, and what came after is the confirmation of the
-timed-out mutants described above. The nine silent minutes of run 46122669870 (#299), on the same phase, are about
-nine selections at a minute each if the plugin's 30 s default applies; its raw log is the only place that could tell.
+timed-out mutants described above. The second supervised full run (scheduled run 50783913446, 2026-12-21, 3183
+mutants, on the supervisor that counts a new process as activity) read 19.3 minutes of pre-scan and 116.0 on the
+mutants, then the 180 minute limit cut the confirmation after at least 44.6 minutes, with no report: at the cost above,
+at least 45 mutants had timed out in the pool. Neither run says how many in all, nor how long the whole confirmation
+takes: both were ended in it.
 
 What the maintainer runs (the token of an automated session cannot dispatch):
 
