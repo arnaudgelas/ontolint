@@ -43,8 +43,15 @@ How the comparison is made:
   gave single ratios of 6.8x and 7.5x for linear scans that passed on the next run; the cause was not reproduced, and
   nothing above reproduces it either, so this is a guard against what was not explained, not a fix for it. It costs
   detection only in a narrow band: a quadratic scan is over the limit every time and fails (the negative controls of
-  ``scripts/run_timing_controls.py`` fail at 8.7x to 16.4x), while a term whose ratio straddles the limit is seen less
-  often. Two measurements assume a disturbance does not last through both. The failure message lists every ratio.
+  ``scripts/run_timing_controls.py`` fail at about 8.5x to 16.6x from run to run), while a term whose ratio straddles
+  the limit is seen less often. Two measurements assume a disturbance does not last through both. The failure message
+  lists every ratio.
+- What the helper is for, and what it no longer promises: it fails a scan whose ratio is over the limit in every
+  measurement, which is what the backtracking regressions it guards do (seconds against milliseconds). It does not
+  promise to fail a scan whose ratio is within about a tenth of the limit (under a model of independent noise of 5 %,
+  one 3 % over it fails about half the time and one 10 % over about nine times in ten; ``test_timing_support.py``
+  pins that model, not the runners), nor one whose cost is superlinear only under some cache or load states. Those
+  need an operation count, not a clock.
   A passing test costs what it did unless the first ratio is over the limit; a failing one costs two measurements,
   each at most ``MAX_CALLS`` calls per run. A regression that comes and goes with load or cache state is not what a
   ratio guards; an exact operation count is (see the held-line stream).
@@ -91,7 +98,7 @@ def _seconds(run: Callable[[], object], times: int) -> float:
 
 
 def repeats_for(run: Callable[[], object], least: float = MIN_MEASURED_SECONDS) -> int:
-    """How many calls of ``run`` take at least ``least`` seconds (a power of two below ``MAX_CALLS // 4``)."""
+    """How many calls of ``run`` take at least ``least`` seconds (a power of two, at most ``MAX_CALLS // 4``)."""
     times = 1
     while _seconds(run, times) < least:
         if times * SIZE_FACTOR >= MAX_CALLS:
@@ -128,9 +135,11 @@ def measure(small: Callable[[], object], large: Callable[[], object]) -> tuple[f
 def assert_linear(small: Callable[[], object], large: Callable[[], object], what: str = "") -> None:
     """Fail when ``large`` (``SIZE_FACTOR`` times the work of ``small``) takes ``LINEAR_RATIO_LIMIT`` times as long.
 
-    Build the inputs before calling: only the two callables are timed, and each runs several times, the small one
-    ``SIZE_FACTOR`` times as often, so each call must do the same work as the last. A ratio over
-    the limit is measured again, up to ``ATTEMPTS`` measurements in all, and the test passes if any one is under it.
+    Build the inputs before calling: only the two callables are timed, and each runs many times, the small one
+    ``SIZE_FACTOR`` times as often. Each callable must therefore be repeatable: the same work on every call, with no
+    side effect that a later call reads (a consumed iterator, a growing sink, a cache it fills). This is not checked;
+    a callable that breaks it gives a ratio of its own history, not of its input. A ratio over the limit is measured
+    again, up to ``ATTEMPTS`` measurements in all, and the test passes if any one is under it.
     """
     measured: list[tuple[float, float]] = []
     for _ in range(ATTEMPTS):
