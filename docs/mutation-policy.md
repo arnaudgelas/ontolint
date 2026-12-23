@@ -58,9 +58,11 @@ finished; it shows that silence after the last `Progress` does not tell a stuck 
 What the wait is made of (#299), read in pytest-gremlins 1.15.1, the version `uv.lock` pins (`plugin.py`,
 `_collect_pooled_results` then `_confirm_and_cache_pooled_results`; `verdicts.py`, `_rerun_timeout_alone` and
 `_confirm_timeout_kill`). 1.13.2 has the same functions, in `plugin.py`, with the same bodies on the timeout path and the
-same constants, and no hung-worker watchdog. This is a reading of those two versions. The parallel run first collects
-every worker's result, printing `Progress N/N` for each. Only then, in the parent and one after another, does it
-confirm the results that confirmation can change, and it prints nothing while it does:
+same constants, and no hung-worker watchdog. This is a reading of those two versions: `pyproject.toml` allows any
+version from 1.13.2, so `tests/test_mutation_policy_doc.py` fails when `uv.lock` pins another one, and the reading is
+done again before that version is pinned. The parallel run first collects every worker's result, printing
+`Progress N/N` for each. Only then, in the parent and one after another, does it confirm the results that confirmation
+can change, and it prints nothing while it does:
 
 - a mutant that timed out in the pool is run again alone, with its own selection and the same limit, since the pool may
   only have slowed it: up to 30 s, less if it finishes;
