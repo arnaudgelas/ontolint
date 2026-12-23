@@ -64,7 +64,7 @@ uv run python scripts/contention_check.py --timing-only   # only the files that 
 # call do the same work as the last; the small one is called four times as often. A callable that consumes an
 # iterator, grows a sink or fills a cache a later call reads gives a ratio of its own history; this is not checked,
 # so a reviewer reads it. A fresh stream, index or scan per call is what every current caller does (audited in #459).
-# What the helper guards is gross, repeatable regressions: a ratio over 6x in two measurements in a row. A ratio
+# What the helper guards is gross, repeatable regressions: a ratio of at least 6x in two measurements in a row. A ratio
 # within about a tenth of the limit, or one superlinear only under some cache or load states, needs an operation
 # count, not a clock (#463). After a change, the negative controls must still fail
 uv run python scripts/run_timing_controls.py

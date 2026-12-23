@@ -42,7 +42,8 @@ How the comparison is made:
   fails with the count) instead of running on. This bounds the number of calls, not the wall time: a callable that
   waits (I/O, a lock, a sleep) spends no CPU time of its thread, so each call can last any time before the count is
   reached; ``pytest-timeout`` is the only wall-clock bound.
-- A ratio over the limit is measured once more, and the test fails when both are over it (#460). The hosted runners
+- A ratio passes only below the limit; exactly the limit fails. A ratio at or over it is measured once more, and the
+  test fails when both are at or over it (#460). The hosted runners
   gave single ratios of 6.8x and 7.5x for linear scans that passed on the next run; the cause was not reproduced, and
   nothing above reproduces it either, so this is a guard against what was not explained, not a fix for it. It costs
   detection only in a narrow band: a quadratic scan is over the limit every time and fails (the negative controls of
@@ -50,15 +51,15 @@ How the comparison is made:
   the limit is seen less often. Two measurements assume a disturbance does not last through both. The failure message
   lists every ratio.
 - What the helper is for, and what it no longer promises: its safety envelope is gross, repeatable regressions. It
-  fails a scan whose ratio is over the limit in every measurement, which is what the backtracking regressions it
+  fails a scan whose ratio is at or over the limit in every measurement, which is what the backtracking regressions it
   guards do (seconds against milliseconds). It does not
   promise to fail a scan whose ratio is within about a tenth of the limit (under a model of independent noise of 5 %,
   one 3 % over it fails about half the time and one 10 % over about nine times in ten; ``test_timing_support.py``
   pins that model, not the runners), nor one whose cost is superlinear only under some cache or load states. Those
   need an operation count, not a clock.
-  A passing test costs what it did unless the first ratio is over the limit; a failing one costs two measurements,
-  each at most ``MAX_CALLS`` calls per run. A regression that comes and goes with load or cache state is not what a
-  ratio guards; an exact operation count is (see the held-line stream).
+  A passing test costs what it did unless the first ratio is at or over the limit; a failing one costs two
+  measurements, each at most ``MAX_CALLS`` calls per run. A regression that comes and goes with load or cache state
+  is not what a ratio guards; an exact operation count is (see the held-line stream).
 
 What a ratio can see: a cost ``L + Q`` at the small size (linear part ``L``, quadratic part ``Q``) becomes
 ``4L + 16Q`` at four times the size, which stays under the 6x limit while ``Q < L / 5``. At the large size, where the
@@ -92,7 +93,7 @@ MEASURED_BUDGET_SECONDS = REPEATS * 2 * MIN_MEASURED_SECONDS
 # A warm run of the small size may fall this far short of its share of the minimum (a fourth: it is called four times
 # as often in the run that is timed) before it is measured again.
 SHORTEST_KEPT_SECONDS = 0.9 * MIN_MEASURED_SECONDS / SIZE_FACTOR
-# How many measurements may be over the limit, in a row, before the test fails.
+# How many measurements may be at or over the limit, in a row, before the test fails.
 ATTEMPTS = 2
 # How many times the calls of a too-short small run are doubled before the measurement stands as it is.
 MAX_RECALIBRATIONS = 4
@@ -154,8 +155,8 @@ def assert_linear(small: Callable[[], object], large: Callable[[], object], what
     Build the inputs before calling: only the two callables are timed, and each runs many times, the small one
     ``SIZE_FACTOR`` times as often. Each callable must therefore be repeatable: the same work on every call, with no
     side effect that a later call reads (a consumed iterator, a growing sink, a cache it fills). This is not checked;
-    a callable that breaks it gives a ratio of its own history, not of its input. A ratio over the limit is measured
-    again, up to ``ATTEMPTS`` measurements in all, and the test passes if any one is under it.
+    a callable that breaks it gives a ratio of its own history, not of its input. A ratio at or over the limit is
+    measured again, up to ``ATTEMPTS`` measurements in all, and the test passes if any one is below it.
     """
     measured: list[tuple[float, float]] = []
     for _ in range(ATTEMPTS):
@@ -168,6 +169,6 @@ def assert_linear(small: Callable[[], object], large: Callable[[], object], what
     message = (
         f"{what + ': ' if what else ''}{SIZE_FACTOR} times the input took {large_seconds:.3f}s against "
         f"{small_seconds:.3f}s: {large_seconds / max(small_seconds, 1e-9):.1f}x, not about {SIZE_FACTOR}x "
-        f"(limit {LINEAR_RATIO_LIMIT:g}x; every one of {len(measured)} measurements was over it: {ratios})"
+        f"(limit {LINEAR_RATIO_LIMIT:g}x; every one of {len(measured)} measurements was at or over it: {ratios})"
     )
     raise AssertionError(message)

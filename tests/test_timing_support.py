@@ -190,13 +190,14 @@ def test_a_ratio_under_the_limit_after_one_over_it_ends_the_measurements(monkeyp
 
     monkeypatch.setattr(timing_support, "measure", measured)
     assert_linear(lambda: None, lambda: None)
-    assert calls == [1, 1]  # the first over the limit, the second under it: no third
+    assert calls == [1, 1]  # the first at or over the limit, the second below it: no third
 
 
 def test_the_message_lists_every_measurement_and_the_rule(monkeypatch: pytest.MonkeyPatch) -> None:
     results = iter([(0.01, 0.16), (0.01, 0.12)])
     monkeypatch.setattr(timing_support, "measure", lambda _small, _large: next(results))
-    with pytest.raises(AssertionError, match=r"limit 6x; every one of 2 measurements was over it: 16\.0x, 12\.0x"):
+    rule = r"limit 6x; every one of 2 measurements was at or over it: 16\.0x, 12\.0x"
+    with pytest.raises(AssertionError, match=rule):
         assert_linear(lambda: None, lambda: None)
 
 
