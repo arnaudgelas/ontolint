@@ -85,14 +85,18 @@ Each run gets one verdict:
   stack.
 - *cancelled, the supervisor ended the command*: its line naming signal N and exit 128 + N (without the status, a
   cancelled step).
-- *cut at the time limit, the supervisor ended the command*: the same on a job the 180 minute limit cut (the runner's
-  annotation, or a job that ran its whole 180 minutes). The runner's own cancel sends the SIGINT, so nobody cancelled
-  the run: it needed more time than the job has.
-- *hung before the supervisor*: the runner cut the job at its time limit (its annotation, or a job that ran its whole
-  180 minutes) and the log ends on `Progress N/N` with no supervisor line (the runs of #357); a job cancelled
-  earlier is *cancelled*.
+- *cut at the time limit, the supervisor ended the command*: the same on a job the time limit cut. The runner's own
+  cancel sends the SIGINT, so nobody cancelled the run: it needed more time than the job has.
+- *hung before the supervisor*: the runner cut the job at its time limit and the log ends on `Progress N/N` with no
+  supervisor line (the runs of #357); a job cancelled earlier is *cancelled*.
 - *uncertain*: the supervisor's line and the status disagree, or a 124 without its line.
 - *no evidence* (no artifact, or no mutation job in a scheduled or dispatched run) or *failed*.
+
+Whether the time limit cut a job is read from the runner's annotations ("has exceeded the maximum execution time"),
+which it wrote on each of the seven jobs its limit cut from 2026-11-23 to 2026-12-21. When they were read they decide
+both ways, so a job cancelled by hand a minute before the limit is a cancel. Only when they could not be read is the
+duration used (a job that ran its whole 180 minutes), and the table then says, under the run, that the verdict rests
+on the duration alone.
 
 It also checks, per run, what #365 item 1 asks: the artifact was uploaded and names this run, its attempt and its
 commit (the jobs are read for that attempt); the log ends with the exit status; the policy step named that same

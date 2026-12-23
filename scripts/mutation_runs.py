@@ -64,12 +64,13 @@ FINISHED = "finished"
 UNCERTAIN = "uncertain"
 SUPERVISED_CANCEL = "cancelled, the supervisor ended the command"
 SUPERVISED_LIMIT = "cut at the time limit, the supervisor ended the command"
+HUNG_BEFORE_THE_SUPERVISOR = "hung before the supervisor"
 VERDICTS = (
     FINISHED,
     "hang ended by the supervisor",
     SUPERVISED_CANCEL,
     SUPERVISED_LIMIT,
-    "hung before the supervisor",
+    HUNG_BEFORE_THE_SUPERVISOR,
     "cancelled",
     UNCERTAIN,
     "no evidence",
@@ -114,7 +115,8 @@ class Evidence:
     job_log: str | None = ""  # None: the log could not be fetched, which is not the same as a log without orphans
     mutation_log: str | None = None
     report: Mapping[str, Any] | None = None
-    annotations: str = ""  # the job's annotations, where the runner says it cut the job at its time limit
+    annotations: str | None = None  # the job's annotations (where the runner says it cut the job at its time limit);
+    # None: they could not be read, and only the job's duration is left to say whether the limit cut it
 
 
 @dataclass
@@ -133,6 +135,7 @@ class Reading:
     stacks: list[str] = field(default_factory=list)
     orphans: list[str] = field(default_factory=list)
     checks: dict[str, bool] = field(default_factory=dict)
+    limit_from_duration: bool = False  # the verdict says the limit cut the job, read from its duration alone
     phases: Phases | None = None
     timed_out_mutants: int | None = None
 
@@ -211,17 +214,26 @@ def _ends_on_completed_progress(log: str) -> bool:
     return last is not None and last[1] == last[2]
 
 
-def _ran_to_the_limit(job: Mapping[str, Any] | None, annotations: str = "") -> bool:
-    """The time limit cut the job, not someone cancelling it: the runner's annotation says so (whatever the limit was
-    then; run 46122669870 was cut at the former 120 minutes), or the job ran for the whole of the present one."""
-    if EXCEEDED in annotations:
-        return True
+def _ran_to_the_limit(job: Mapping[str, Any] | None, annotations: str | None = None) -> bool:
+    """The time limit cut the job, not someone cancelling it.  When the annotations were read they decide, both ways:
+    the runner wrote "has exceeded the maximum execution time" on each of the seven jobs its limit cut (2026-11-23 to
+    2026-12-21, whatever the limit was then; run 46122669870 was cut at the former 120 minutes), so a job cancelled by
+    hand a minute before the limit is not taken for one it cut.  Only when they could not be read is the job's
+    duration used: it ran for the whole of the present limit (:func:`_limit_from_duration` says so in the table)."""
+    if annotations is not None:
+        return EXCEEDED in annotations
     try:
         started = datetime.fromisoformat(str((job or {})["startedAt"]))
         completed = datetime.fromisoformat(str((job or {})["completedAt"]))
     except (KeyError, ValueError):
         return False
     return (completed - started).total_seconds() >= (JOB_TIMEOUT_MINUTES - 1) * 60
+
+
+def _limit_from_duration(evidence: Evidence) -> bool:
+    """The verdict says the time limit cut the job, and only the job's duration says so: its annotations could not be
+    read, so a cancel by hand in the last minute of the limit would read the same."""
+    return evidence.annotations is None and classify(evidence) in {SUPERVISED_LIMIT, HUNG_BEFORE_THE_SUPERVISOR}
 
 
 def complete_report(report: Mapping[str, Any] | None, log: str) -> bool:
@@ -300,7 +312,7 @@ def classify(evidence: Evidence) -> str:
     if run_step == "success" and status in {0, 1, None} and complete_report(evidence.report, log):
         return FINISHED
     if cut:
-        return "hung before the supervisor" if limit and _ends_on_completed_progress(log) else "cancelled"
+        return HUNG_BEFORE_THE_SUPERVISOR if limit and _ends_on_completed_progress(log) else "cancelled"
     return "failed"
 
 
@@ -352,6 +364,7 @@ def read(evidence: Evidence) -> Reading:
         stacks=stacks(evidence.mutation_log),
         orphans=[f"{pid} ({name})" for pid, name in ORPHAN.findall(evidence.job_log or "")],
         checks=checks(evidence),
+        limit_from_duration=_limit_from_duration(evidence),
         phases=phases(evidence.job_log),
         timed_out_mutants=_timed_out(evidence.report),
     )
@@ -437,6 +450,12 @@ def render(readings: Sequence[Reading], *, streak: bool = True) -> str:
             f"{r.phases.prescan / 60:.1f} min before the first mutant, "
             f"{r.phases.mutants / 60:.1f} min on the mutants{tail}{timeouts}.",
         ]
+    for r in sorted((r for r in readings if r.limit_from_duration), key=lambda r: r.created_at, reverse=True):
+        lines += [
+            "",
+            f"Run {r.run_id}: its annotations could not be read, so only the job's duration says the time limit cut "
+            "it; a cancel by hand in the last minute of the limit would read the same.",
+        ]
     hung = [r for r in readings if r.stacks or r.orphans]
     for r in hung:
         lines += ["", f"Run {r.run_id}:"]
@@ -483,7 +502,8 @@ def fetch(gh: Gh, run: Mapping[str, Any], scratch: Path) -> Evidence | None:
         evidence.job_log = None
     with contextlib.suppress(RuntimeError):  # without them, the job's duration still says whether the limit cut it
         check_run = f"repos/{{owner}}/{{repo}}/check-runs/{job['databaseId']}/annotations"
-        evidence.annotations = gh(["gh", "api", check_run, "--jq", ".[].message"])
+        # every page: the runner's line can follow the step's own annotations, and a page holds 30
+        evidence.annotations = gh(["gh", "api", "--paginate", check_run, "--jq", ".[].message"])
     target = scratch / run_id
     try:
         gh(["gh", "run", "download", run_id, "--name", ARTIFACT, "--dir", str(target)])

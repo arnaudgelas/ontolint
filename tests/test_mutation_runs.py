@@ -12,6 +12,7 @@ import importlib.util
 import json
 import sys
 from collections.abc import Sequence
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from types import ModuleType
 from typing import Any
@@ -74,11 +75,11 @@ def _job(conclusion: str = "success", **steps: str) -> dict[str, Any]:
 
 
 def _cut_at_the_limit() -> dict[str, Any]:
-    """A job the 180 minute limit cut (run 46433430634: 13:55:58 to 16:56:16)."""
-    return _job("cancelled", run="cancelled") | {
-        "startedAt": "2026-11-30T13:55:58Z",
-        "completedAt": "2026-11-30T16:56:16Z",
-    }
+    """A job the limit cut, read from its duration (the evidence of :func:`_evidence` has no annotations read): it
+    lasted the limit and 18 seconds, as run 46433430634 did (13:55:58 to 16:56:16 under the 180 minutes of then)."""
+    start = datetime(2026, 11, 30, 13, 55, 58, tzinfo=UTC)
+    end = start + timedelta(minutes=script.JOB_TIMEOUT_MINUTES, seconds=18)
+    return _job("cancelled", run="cancelled") | {"startedAt": start.isoformat(), "completedAt": end.isoformat()}
 
 
 def _evidence(
@@ -374,10 +375,7 @@ def test_a_run_the_limit_cut_while_the_supervisor_watched_is_not_read_as_cancell
     assert evidence is not None
     assert script.classify(evidence) == "cut at the time limit, the supervisor ended the command"
 
-    whole = _job("cancelled", run="cancelled", policy="skipped") | {
-        "startedAt": "2026-12-21T10:49:01Z",
-        "completedAt": "2026-12-21T13:49:04Z",
-    }
+    whole = _cut_at_the_limit() | {"steps": by_hand["steps"]}
     assert script.classify(_evidence(log, whole, report=False)) == script.SUPERVISED_LIMIT, "the duration alone says it"
     wrong_status = log.replace("status: 130", "status: 143")
     assert script.classify(_evidence(wrong_status, whole, report=False)) == "uncertain", "SIGINT is 130, not 143"
@@ -592,5 +590,41 @@ def test_the_runner_s_annotation_says_the_limit_cut_the_job_whatever_it_was(tmp_
     assert script.classify(script.fetch(gh, {"databaseId": 1}, tmp_path)) == "hung before the supervisor"
     unread = FakeGh(job, {"mutation.log": "Progress 3104/3104\n"}, failing=["api"])
     evidence = script.fetch(unread, {"databaseId": 1}, tmp_path / "unread")
-    assert evidence is not None and evidence.annotations == "", "no annotations: the duration alone is read"
+    assert evidence is not None and evidence.annotations is None, "no annotations: the duration alone is read"
     assert script.classify(evidence) == "cancelled"
+
+
+def test_a_cancel_by_hand_at_the_limit_is_not_read_as_the_limit_when_the_annotations_say_otherwise(
+    tmp_path: Path,
+) -> None:
+    """The review of #477: a job cancelled by hand in the last minute of the limit lasted as long as one the limit
+    cut.  The annotations decide when they were read; only when they could not be is the duration used, and the table
+    then says the verdict rests on the duration alone."""
+    log = "Progress 3183/3183::error::the supervisor got SIGINT and ended the command; this is not a hang\n"
+    log += TRAILER.format(130)
+    job = _cut_at_the_limit()
+    end = datetime.fromisoformat(job["startedAt"]) + timedelta(minutes=script.JOB_TIMEOUT_MINUTES - 0.5)
+    job["completedAt"] = end.isoformat()
+    gh = FakeGh(job, {"mutation.log": log})
+    gh.annotations = "The run was canceled by @maintainer.\nThe operation was canceled.\n"
+    by_hand = script.fetch(gh, {"databaseId": 1}, tmp_path)
+    assert by_hand is not None
+    assert script.classify(by_hand) == script.SUPERVISED_CANCEL
+    gh.annotations = ""  # read, and the runner wrote nothing: still not the limit
+    assert script.classify(script.fetch(gh, {"databaseId": 1}, tmp_path / "empty")) == script.SUPERVISED_CANCEL
+    assert all("--paginate" in call for call in gh.calls if call[:2] == ["gh", "api"]), "every page is read"
+
+    unread = script.fetch(FakeGh(job, {"mutation.log": log}, failing=["api"]), {"databaseId": 1}, tmp_path / "unread")
+    assert unread is not None
+    reading = script.read(unread)
+    assert reading.verdict == script.SUPERVISED_LIMIT
+    assert reading.limit_from_duration
+    assert "Run 1: its annotations could not be read, so only the job's duration says" in script.render(
+        [reading], streak=False
+    )
+    read_ok = FakeGh(job, {"mutation.log": log})
+    read_ok.annotations = "The job has exceeded the maximum execution time of 3h0m0s\n"
+    reading = script.read(script.fetch(read_ok, {"databaseId": 1}, tmp_path / "read"))
+    assert reading.verdict == script.SUPERVISED_LIMIT
+    assert not reading.limit_from_duration
+    assert "could not be read" not in script.render([reading], streak=False)
