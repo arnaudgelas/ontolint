@@ -134,7 +134,7 @@ class Reading:
     branch: str = ""
     stacks: list[str] = field(default_factory=list)
     orphans: list[str] = field(default_factory=list)
-    checks: dict[str, bool] = field(default_factory=dict)
+    checks: dict[str, bool | None] = field(default_factory=dict)  # None: a check the run gave nothing to hold to
     limit_from_duration: bool = False  # the verdict says the limit cut the job, read from its duration alone
     phases: Phases | None = None
     timed_out_mutants: int | None = None
@@ -316,15 +316,16 @@ def classify(evidence: Evidence) -> str:
     return "failed"
 
 
-def checks(evidence: Evidence) -> dict[str, bool]:
+def checks(evidence: Evidence) -> dict[str, bool | None]:
     """The checks of #365 item 1 that a run can answer: the artifact was uploaded and holds ``mutation.log``; the log
     ends with the step's exit status; the policy step printed that same status as the one it judged and, unless it was
     124 (which fails the policy in every mode), the gate read the report (its ``overall:`` line); and the runner found
     no orphan of the command to end.  A job log that could not be fetched confirms neither of the last two.
 
-    The policy check is left out of a run whose run step was cancelled and whose policy step said nothing: that step
-    has no ``if: always()``, so a cancelled or cut job skips it and it has nothing to be held to.  A cut run is never
-    *finished*, so leaving it out cannot make a run clean."""
+    The policy check is not run (``None``, neither passed nor failed) on a run whose run step was cancelled and whose
+    policy step said nothing: that step has no ``if: always()``, so a cancelled or cut job skips it and it has nothing
+    to be held to.  The table names it as not run, and :func:`clean` asks every check to have passed, so it cannot
+    make a run clean."""
     steps = _steps(evidence.job)
     status = exit_status(evidence.mutation_log)
     policy = steps.get(POLICY_STEP, "")
@@ -336,7 +337,7 @@ def checks(evidence: Evidence) -> dict[str, bool]:
         judged = policy == "failure"
     else:
         judged = policy in {"success", "failure"} and GATE_READ.search(output) is not None
-    found = {
+    found: dict[str, bool | None] = {
         "artifact uploaded": evidence.mutation_log is not None and steps.get(UPLOAD_STEP, "") == "success",
         "artifact of this attempt": same_attempt(evidence.run, evidence.mutation_log),
         "exit status in the log": status is not None,
@@ -344,7 +345,7 @@ def checks(evidence: Evidence) -> dict[str, bool]:
         "no orphan left": evidence.job_log is not None and not ORPHAN.search(evidence.job_log),
     }
     if steps.get(RUN_STEP, "") == "cancelled" and said is None and evidence.job_log is not None:
-        del found["policy judged that status"]
+        found["policy judged that status"] = None
     return found
 
 
@@ -382,8 +383,13 @@ DISPATCH = "workflow_dispatch"
 
 def clean(reading: Reading) -> bool:
     """The run finished a full run (not a narrowed one: the hang was only seen on full runs) and every check of #365
-    holds, so a finished run whose artifact, attempt or policy cannot be confirmed is not clean."""
-    return reading.verdict == FINISHED and reading.scope == FULL_SCOPE and all(reading.checks.values())
+    holds, so a finished run whose artifact, attempt or policy cannot be confirmed is not clean, nor one with a check
+    that was not run."""
+    return (
+        reading.verdict == FINISHED
+        and reading.scope == FULL_SCOPE
+        and all(ok is True for ok in reading.checks.values())
+    )
 
 
 def counts(reading: Reading) -> bool:
@@ -415,7 +421,9 @@ def render(readings: Sequence[Reading], *, streak: bool = True) -> str:
         "| --- | --- | --- | --- | --- | --- | --- | --- | --- |",
     ]
     for r in sorted(readings, key=lambda r: r.created_at, reverse=True):
-        failed = ", ".join(name for name, ok in r.checks.items() if not ok) or "none"
+        failed = ", ".join(name for name, ok in r.checks.items() if ok is False) or "none"
+        not_run = ", ".join(name for name, ok in r.checks.items() if ok is None)
+        failed += f"; not run: {not_run}" if not_run else ""
         status = "" if r.status is None else str(r.status)
         lines.append(
             f"| {r.run_id} | {r.created_at} | {r.event} | {r.sha} | {r.verdict} | {r.scope} | {status} | {r.progress} "

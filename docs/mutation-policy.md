@@ -102,9 +102,10 @@ It also checks, per run, what #365 item 1 asks: the artifact was uploaded and na
 commit (the jobs are read for that attempt); the log ends with the exit status; the policy step named that same
 status and, unless it was 124 (which fails it in every mode, as decided on #365: a hang is a run without a verdict,
 and a red advisory job is the signal that is read), the gate read the report; and the runner ended no orphan of the
-command. A job log that could not be fetched confirms neither of the last two. The policy check is left out of a run
+command. A job log that could not be fetched confirms neither of the last two. The policy check is not run on a run
 whose run step was cancelled and whose policy step printed nothing: that step has no `if: always()`, so a cancelled
-job skips it, and a cancelled run is never *finished* anyway.
+job skips it. The table names it after the failed checks (`none; not run: policy judged that status`), and a clean
+run needs every check passed, so a check that was not run never makes one.
 
 The last line counts, over the runs discovered on `--branch` (default `main`), the consecutive *finished* **full**
 dispatches with every check passing, from the newest, each run once. A clean scheduled run between them neither
@@ -159,7 +160,7 @@ Read on 2026-12-23, the two supervised full runs (both scheduled, so neither cou
 | Run | Commit | Verdict | Exit | Before the first mutant | Mutants | After the last mutant | Checks failed |
 | --- | --- | --- | ---: | ---: | ---: | ---: | --- |
 | 49374035799 (2026-12-14) | c3f1119 | hang ended by the supervisor | 124 | 20.0 min | 117.7 min | 25.3 min | no orphan left |
-| 50783913446 (2026-12-21) | 702aaa2 | cut at the time limit, the supervisor ended the command | 130 | 19.3 min | 116.0 min | at least 44.6 min | none |
+| 50783913446 (2026-12-21) | 702aaa2 | cut at the time limit, the supervisor ended the command | 130 | 19.3 min | 116.0 min | at least 44.6 min | none; not run: policy judged that status |
 
 The second run is the first on the supervisor that counts a new process as activity (#357, in 702aaa2): it was not
 ended for silence, and the 180 minute limit cut it 44.6 minutes into the confirmation of the timed-out mutants, with
