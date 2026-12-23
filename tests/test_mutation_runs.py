@@ -389,16 +389,21 @@ def test_the_policy_step_a_cancelled_run_never_reached_is_not_a_failed_check() -
     log = CANCELLED_LOG.replace("SIGTERM", "SIGINT") + TRAILER.format(130)
     cut = _job("cancelled", run="cancelled", policy="skipped")
     checks = script.checks(_evidence(log, cut, report=False, job_log=_job_log(None)))
-    assert "policy judged that status" not in checks
     assert checks == {
         "artifact uploaded": True,
         "artifact of this attempt": True,
         "exit status in the log": True,
+        "policy judged that status": None,
         "no orphan left": True,
     }
     reading = script.read(_evidence(log, cut, report=False, job_log=_job_log(None)))
-    assert "| none |" in script.render([reading], streak=False)
+    table = script.render([reading], streak=False)
+    assert "| none; not run: policy judged that status |" in table, "a check left out is named, not shown as passed"
     assert not script.clean(reading), "a cut run is never a clean one"
+    finished = script.read(_evidence(FINISHED_LOG))
+    assert script.clean(finished)
+    finished.checks["policy judged that status"] = None
+    assert not script.clean(finished), "a check that was not run is not a passed one"
 
     skipped_after_success = script.checks(_evidence(FINISHED_LOG, _job(policy="skipped"), job_log=_job_log(None)))
     assert skipped_after_success["policy judged that status"] is False, "a step that ran to its end must be judged"
