@@ -60,6 +60,15 @@ uv run pytest -q --timeout=60
 uv run python scripts/contention_check.py                 # two full suites, one hog per two cores
 uv run python scripts/contention_check.py --timing-only   # only the files that call assert_linear
 
+# Writing a linear-time test (tests/timing_support.py): build the input outside the two callables, and make each
+# call do the same work as the last; the small one is called four times as often. A callable that consumes an
+# iterator, grows a sink or fills a cache a later call reads gives a ratio of its own history; this is not checked,
+# so a reviewer reads it. A fresh stream, index or scan per call is what every current caller does (audited in #459).
+# What the helper guards is gross, repeatable regressions: a ratio over 6x in two measurements in a row. A ratio
+# within about a tenth of the limit, or one superlinear only under some cache or load states, needs an operation
+# count, not a clock (#463). After a change, the negative controls must still fail
+uv run python scripts/run_timing_controls.py
+
 # The package's layering (pytest-archon): rule modules never import the CLI, and so on
 uv run pytest -q --no-cov tests/test_architecture.py
 
