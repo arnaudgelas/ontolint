@@ -564,6 +564,34 @@ def test_the_time_limit_read_is_the_mutation_job_s() -> None:
     assert f"timeout-minutes: {script.JOB_TIMEOUT_MINUTES}\n" in job
 
 
+def _lasted(minutes: float) -> dict[str, Any]:
+    start = datetime(2026, 12, 21, 10, 49, tzinfo=UTC)
+    end = start + timedelta(minutes=minutes)
+    return _job("cancelled", run="cancelled") | {"startedAt": start.isoformat(), "completedAt": end.isoformat()}
+
+
+@pytest.mark.parametrize(
+    ("minutes", "cut"),
+    [
+        (300.3, True),  # the present limit, as the runner ends a job it cut (180.3 minutes under the former one)
+        (299.5, True),
+        (180.05, False),  # a run of the present job cancelled by hand where the former limit was
+        (120.2, False),
+        (298.0, False),
+    ],
+)
+def test_without_annotations_only_the_present_limit_is_read_from_the_duration(minutes: float, cut: bool) -> None:
+    """The review of #478: a duration at a former limit (120 or 180 minutes) cannot tell a run that limit cut from a
+    run of the 300 minute job cancelled by hand at the same minute, and nothing in a run says which limit it ran
+    under.  The runs those limits cut carry the runner's annotation, which decides when it is read (each of the seven
+    did, 2026-11-23 to 2026-12-21); the duration is read only against the present limit."""
+    assert script.JOB_TIMEOUT_MINUTES == 300
+    assert script._ran_to_the_limit(_lasted(minutes)) is cut
+    exceeded = "The job has exceeded the maximum execution time of 3h0m0s\nThe operation was canceled.\n"
+    assert script._ran_to_the_limit(_lasted(180.05), exceeded), "run 50783913446, cut at the former 180 minutes"
+    assert not script._ran_to_the_limit(_lasted(300.3), "The operation was canceled.\n"), "read, the annotations decide"
+
+
 def test_only_dispatches_count_and_a_scheduled_run_breaks_the_streak_unless_it_is_clean() -> None:
     """The review of 2026-12-11: a scheduled run passed for one of the ten dispatches #357 asks for."""
     assert script.clean_streak([_reading(d, event="schedule") for d in range(1, 11)]) == 0

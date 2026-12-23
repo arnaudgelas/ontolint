@@ -118,9 +118,11 @@ jobs:
     name: Mutation testing
     if: github.event_name != 'pull_request'
     runs-on: ubuntu-latest
-    # Run 46122669870 (3104 mutants) needed a 15 minute coverage pre-scan and 95 minutes of mutants, and was cut by
-    # the former 120 minute limit with the reports unwritten.  180 minutes is that run plus half again.
-    timeout-minutes: 180
+    # The supervised full runs of 2026-12-14 and 2026-12-21 spent 135 to 138 minutes before the last mutant, then
+    # confirmed the timed-out mutants (#299) for more than the 45 minutes the former 180 minute limit left, so no full
+    # run wrote a report.  300 minutes is about 200 (that run, with a confirmation of about an hour) plus half again;
+    # docs/mutation-policy.md, "Growth of the run" (#300).
+    timeout-minutes: 300
     env:
       # Scheduled runs use the repository variable MUTATION_GATE_MODE (default
       # advisory); manual runs choose explicitly. See docs/mutation-policy.md.
