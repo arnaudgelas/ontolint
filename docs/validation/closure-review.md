@@ -97,7 +97,7 @@ works and is not a defect. What is specific to this run is the header of each mo
 | `OWL006` | 13 | true positive | 13 datatype properties (`hasDimensionString`, `dataValue`, `uncertainty`, ...) with no range asserted on them or on a super-property, none with an `owl:inverseOf`, rechecked on the graph (D1 removed the other 93) |
 | `LEX020` | 41 | true positive | the definition is the same text on several terms |
 | `CLS004` | 26 | true positive | all 26 edges are implied by another asserted path, rechecked |
-| `GOV001` | 22 | true positive | all 22 referenced terms carry `owl:deprecated true` (17 uses of a deprecated property, 5 as the object of `rdfs:subPropertyOf`) |
+| `GOV001` | 22 | true positive | all 22 referenced terms carry `owl:deprecated true` (17 uses of a deprecated property, 5 as the object of `rdfs:subPropertyOf`). Every one of the 22 foci is itself deprecated, so whether GOV001 should report a reference from a deprecated term is a question about the rule; it is not put to EMMO's maintainers ([`maintainer-requests.md`](maintainer-requests.md)) |
 | `LEX016` | 18 | true positive | all 18 alternative labels are exactly another term's label |
 | `OWL011` | 14 | true positive, informative | 14 universal restrictions with no existential restriction on the same node, as the specification says |
 | `GOV008` | 13 | true positive | all 13 carry `owl:deprecated true` (12 annotation properties, 1 datatype property); their notes are `elucidation` and `note`, both below `rdfs:comment`: no replacement and no obsolescence reason |

@@ -11,11 +11,18 @@ decision, not an announcement.
 
 ## What is asked, and what is not
 
-* Only findings that are true for the ontology are asked about. The rule defects found by the review (the ownership of a
-  closure, IRI004, LEX015 on a hidden label, OWL005 and OWL006 on inherited signatures) are ontolint's to fix and were fixed
-  there; they are not put to anyone.
+* Only findings that are true for the ontology are asked about. What the review found in ontolint itself (the defect in the
+  ownership of a closure, and the decisions D1 to D3 on OWL005 and OWL006, IRI004 and LEX015) was ontolint's to settle and
+  was settled there; it is not put to anyone.
 * LEX002 on the CCO named individuals (301) is not asked: it is a decision of ontolint's about individuals, and CCO-style unit
   individuals can be baselined.
+* GOV001 on EMMO (22) is not asked. Every one of the 22 findings is a reference *from* a term that is itself deprecated (5
+  deprecated annotation properties under the deprecated `metrologicalReference`, and 17 uses of the deprecated `elucidation`
+  and `note` on deprecated annotation properties of `foundation/annotations-deprecated.ttl`). Whether GOV001 should report
+  that is a question about the rule, so it is ontolint's.
+* LEX002 (202) and LEX020 (41) on EMMO are left out of the EMMO request: lists that long are not read, and 19 of the 41
+  LEX020 findings are on the deprecated annotation properties above. The automatce request keeps both families because
+  there each is one group (56 concepts of one classification, 15 generated definitions).
 * The informative findings (thresholds, style conventions) are left out except where noted. A request that lists 40
   preferences is not read.
 * Each request says that the measurement is at a pinned commit, which is older than the default branch of the upstream, so
@@ -95,27 +102,23 @@ licence CC-BY-4.0.
 >
 > That run reports 379 findings. These are the ones I am asking about (the IRIs are `https://w3id.org/emmo#`).
 >
-> 1. **Deprecated terms still used (GOV001, 22).** `EMMO_0b1cbe60_d380_4787_b92e_be26bdacf2c2` is a
->    `rdfs:subPropertyOf` of the deprecated `EMMO_58e7c821_4af0_4394_89f7_a9649735f4d2` (`disciplines/metrology.ttl`);
->    `EMMO_1246b120_abbe_4840_b0f8_3e4348b24a17` uses the deprecated properties `EMMO_967080e5_2f42_4eb2_a3a9_c58143e835f9` and
->    `EMMO_c7b62dd7_063a_4c2a_8504_42f7264ba83f` (`foundation/annotations-deprecated.ttl`).
-> 2. **Deprecated with neither a replacement nor a reason (GOV008, 13).** For example `EMMO_1246b120_abbe_4840_b0f8_3e4348b24a17`,
+> 1. **Deprecated with neither a replacement nor a reason (GOV008, 13).** For example `EMMO_1246b120_abbe_4840_b0f8_3e4348b24a17`,
 >    `EMMO_157fdf31_6387_42be_8e72_10530519214a`, `EMMO_31252f35_c767_4b97_a877_1235076c3e13`. Their notes are `elucidation`
 >    and `note`, which ontolint does not read as a reason. Is there a convention I should read as one?
-> 3. **Subclass edges implied by another asserted path (CLS004, 26).** For example `EMMO_0b3295fa_f4bf_4f83_a603_9d98c03da5bb`
+> 2. **Subclass edges implied by another asserted path (CLS004, 26).** For example `EMMO_0b3295fa_f4bf_4f83_a603_9d98c03da5bb`
 >    to `EMMO_dae32a4a_d8da_4047_81b0_36a9713fdce1`, `EMMO_137c6f65_f393_43ca_9c6d_ac765de56a5a` to
 >    `EMMO_3b1b64d1_60c9_4689_a300_eb9cd56e368b` (all in `disciplines/isq.ttl`).
-> 4. **Alternative label equal to another term's label (LEX016, 18).** `EMMO_00b85655_f20c_4e83_b90e_094e8ea7e48f` has "Product", the
+> 3. **Alternative label equal to another term's label (LEX016, 18).** `EMMO_00b85655_f20c_4e83_b90e_094e8ea7e48f` has "Product", the
 >    label of `EMMO_82fc8506_1f84_4add_9683_abea077bd1e3`; `EMMO_06448f64_8db6_4304_8b2c_e785dba82044` has "MassConcentration"
 >    (label of `EMMO_16f2fe60_2db7_43ca_8fee_5b3e416bfe87`); `EMMO_21205421_5783_4d3e_81e5_10c5d894a88a` has "ChemicalEntity"
 >    (label of `EMMO_47338839_6cca_4a8e_b565_3c4d5517e2c0`).
-> 5. **Properties with no asserted domain or range (OWL005, 1; OWL006, 13).** Datatype properties with none on them or on a
+> 4. **Properties with no asserted domain or range (OWL005, 1; OWL006, 13).** Datatype properties with none on them or on a
 >    super-property: `EMMO_19d925d0_2cf1_40e5_a391_1a99d68409c9` (`hasDimensionString`, neither), `EMMO_23b579e1_8088_45b5_9975_064014026c42`
 >    (`symbolValue`), `EMMO_2594a687_b888_4878_b51b_63563ce7e6d3` (`coverageInterval`).
-> 6. **Two domains or two ranges, which mean an intersection (OWL004, 3).** `EMMO_2eb10b5b_900b_44d7_af85_4de9a3729474`,
+> 5. **Two domains or two ranges, which mean an intersection (OWL004, 3).** `EMMO_2eb10b5b_900b_44d7_af85_4de9a3729474`,
 >    `EMMO_b1daa610_64c6_4935_94b8_a19db586a2f6` (two domains), `EMMO_62a1601d_0d97_4103_b972_3bbc30839f91` (two ranges). Is the
 >    intersection what you mean?
-> 7. **Two small ones.** An `rdfs:comment "Implementation of equality based on mereology."^^rdfs:Literal` in `emmo.ttl`
+> 6. **Two small ones.** An `rdfs:comment "Implementation of equality based on mereology."^^rdfs:Literal` in `emmo.ttl`
 >    (`rdfs:Literal` has no lexical space in OWL 2); and `EMMO_9895a1b4_f0a5_4167_ac5e_97db40b8bfcc`, whose `emmo:note`
 >    ("In SI are the physical dimensions of the base quantities ...") has trailing whitespace
 >    (`disciplines/units/sidimensionalunits.ttl`).
