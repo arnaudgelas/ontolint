@@ -215,6 +215,21 @@ that would keep, and whether `uv run` passes a SIGINT on to pytest (the experime
 with the cache saved would tell. The first attempt of #298, which found nothing, started
 the run in the background of a non-interactive shell (which ignores SIGINT) and then signalled `uv`.
 
+What a hosted cancel sends today (#298, run 50783913446, cut by the time limit on 2026-12-21): the runner signals the
+step's shell, whose trap passes SIGINT to the supervisor alone, and the supervisor then sends SIGTERM to the command's
+process group and to the registered processes (`end_owned` in `mutation_watchdog.py`). So pytest gets SIGTERM, never
+the SIGINT that would let it close its session, and by the table above a cut run keeps no verdict even where a cache
+would be saved. `uv run` is not what stands in the way: uv 0.13.7 (the version the workflow pins) and 0.14.0, sent
+SIGINT or SIGTERM by pid on macOS, passed the same signal to the Python they ran, which got it and exited (checked on
+2026-12-23; Linux not checked). A teardown that begins with SIGINT is therefore a change to the supervisor only, and
+it is #457, with the cache steps and the measurement on a cut hosted run that decide whether it is worth keeping.
+
+One thing #457 has to settle first: pytest-gremlins 1.15.1's code says that a parallel run hands each final verdict
+(not a timeout, not a collection kill) to the cache as its worker returns and commits it every 5 seconds or 25 results
+(`_collect_pooled_results`, `cache/periodic_flush.py`), so a SIGTERM should lose at most the last few seconds. The
+measurement above found no verdict kept after SIGTERM, and a second SIGTERM run on 2026-12-23 (on a loaded machine) also
+left `results.db` with no row. Code and measurement disagree, and neither is explained here.
+
 The command excludes the tests marked `slow` (the Hypothesis property tests and the
 fuzz tests). They exercise every rule, so gremlins would select them for almost every
 mutant and a run would take hours instead of minutes. They still run in the normal
