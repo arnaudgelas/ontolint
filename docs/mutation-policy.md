@@ -190,11 +190,12 @@ advisory (`blocking` is refused) and still runs the whole coverage pre-scan, so 
 `--gremlin-max-pardons-pct` is a share of the narrowed total, so a narrowed run can exit 1 on it after
 `gremlins.json` is written.
 
-The incremental cache is not kept between runs: pytest-gremlins batches the verdicts and commits them
-when the session closes, so a run that is cut writes none of them. Whether a stop before the timeout lets
-the session close was measured (#298, `uv run python scripts/mutation_signal_experiment.py MODE`, pytest-gremlins 1.15.1,
-30 mutants, two workers, the cache on, the signal sent to the pytest process once 8 mutants had finished, the run started
-in a session of its own so that nothing ignores SIGINT):
+The incremental cache is not kept between runs: the workflow neither restores nor saves `.gremlins_cache`. #298 was
+opened when pytest-gremlins (1.13.2) committed the verdicts only when the session closed, so that a cut run would have
+written none of them. Whether a stop before the timeout lets the session close was measured (#298,
+`uv run python scripts/mutation_signal_experiment.py MODE`, pytest-gremlins 1.15.1, 30 mutants, two workers, the cache
+on, the signal sent to the pytest process once 8 mutants had finished, the run started in a session of its own so that
+nothing ignores SIGINT):
 
 | Signal | Exit of pytest | Verdicts kept in `results.db` | Second run |
 | --- | --- | ---: | --- |
@@ -203,29 +204,43 @@ in a session of its own so that nothing ignores SIGINT):
 | SIGTERM to the process | -15 | 0 | all 30 again |
 | SIGKILL to the process | -9 | 0 | all 30 again |
 
-So a stop that begins with SIGINT keeps what was done, and SIGTERM and SIGKILL keep nothing. The supervisor's teardown
-(a hang, or a cancelled job) sends SIGTERM to the group at once, so even with a cache saved on every outcome it would
-save an empty one. A cache would need the supervisor to send SIGINT first and wait for pytest to exit, and a restore and
-save step with `if: always()`; neither is made here, since a cached verdict is valid only while the mutant and its
-covering tests are unchanged and the weekly run changes both most weeks. What is not known is how much of a real cut run
-that would keep, and whether `uv run` passes a SIGINT on to pytest (the experiment signals pytest itself); one cut run
-with the cache saved would tell. The first attempt of #298, which found nothing, started
-the run in the background of a non-interactive shell (which ignores SIGINT) and then signalled `uv`.
+In that experiment a stop that began with SIGINT kept what was done, and SIGTERM and SIGKILL kept nothing. The SIGTERM
+row says less than it seems. pytest-gremlins 1.15.1 commits a parallel run's final verdicts (not a timeout, not a
+collection kill: those wait for their confirmation) once 25 are pending, when a mutant finishes 5 seconds or more after
+the last commit, and when the pool ends (`_collect_pooled_results`, `cache/periodic_flush.py`); the experiment's signal
+came before its first commit was due. Run again on 2026-12-23 on macOS, the script now printing when it signals: `term`
+sent SIGTERM 1.8 s after the pool started, 8 finished, and kept 0; `term-late`, whose tests sleep before they assert so
+that 8 mutants take 13 s, kept 6 of the 8 in both of two runs, and the second run took those 6 from the cache. A SIGTERM
+therefore loses what the last few seconds finished, not the run, and a SIGINT (which runs the same commit on its way
+out) loses nothing that had finished. No cache is saved for all that: it would take a restore and save step with
+`if: always()`, and a cached verdict is valid only while the mutant and its covering tests are unchanged, which the
+weekly run changes most weeks; whether it pays is #457's to measure. The first attempt of #298, which found nothing,
+started the run in the background of a non-interactive shell (which ignores SIGINT) and then signalled `uv`.
 
-What a hosted cancel sends today (#298, run 50783913446, cut by the time limit on 2026-12-21): the runner signals the
-step's shell, whose trap passes SIGINT to the supervisor alone, and the supervisor then sends SIGTERM to the command's
-process group and to the registered processes (`end_owned` in `mutation_watchdog.py`). So pytest gets SIGTERM, never
-the SIGINT that would let it close its session, and by the table above a cut run keeps no verdict even where a cache
-would be saved. `uv run` is not what stands in the way: uv 0.13.7 (the version the workflow pins) and 0.14.0, sent
-SIGINT or SIGTERM by pid on macOS, passed the same signal to the Python they ran, which got it and exited (checked on
-2026-12-23; Linux not checked). A teardown that begins with SIGINT is therefore a change to the supervisor only, and
-it is #457, with the cache steps and the measurement on a cut hosted run that decide whether it is worth keeping.
+What a hosted cancel did (#298, scheduled run 50783913446 on 702aaa2, cut by the 180 minute limit on 2026-12-21). Read
+in its log and artifact: the cancel came after `Progress 3183/3183`, that is after the pool had returned every result
+(what it did between then and the cut is #299's; how to tell that silence from a hang is open in #366, #357 being
+closed); the supervisor wrote that it got SIGINT and ended the
+command, `mutation.log` records exit status 130, and the runner's cleanup listed no orphan. Not in the log, but what the
+code of that commit does (neither file has changed since): the step's trap passes SIGINT to the supervisor alone, the
+command runs in a session of its own, so the runner's signal does not reach it, and the supervisor's teardown sends
+SIGTERM to the command's process group and to the registered processes (`end_owned` in `mutation_watchdog.py`). So
+pytest got SIGTERM, not SIGINT. Not observed at all: what `results.db` held when the run was cut. The workflow neither
+saves nor uploads `.gremlins_cache` (the artifact holds `mutation.log` alone), so no hosted run has measured what a cut
+keeps. From the code and the runs above, that run's cache would have held every final verdict of its pool, which had
+ended before the cut; that is an expectation for #457 to measure, with the cache steps, not a measurement.
 
-One thing #457 has to settle first: pytest-gremlins 1.15.1's code says that a parallel run hands each final verdict
-(not a timeout, not a collection kill) to the cache as its worker returns and commits it every 5 seconds or 25 results
-(`_collect_pooled_results`, `cache/periodic_flush.py`), so a SIGTERM should lose at most the last few seconds. The
-measurement above found no verdict kept after SIGTERM, and a second SIGTERM run on 2026-12-23 (on a loaded machine) also
-left `results.db` with no row. Code and measurement disagree, and neither is explained here.
+`uv run` and a teardown that begins with SIGINT, checked on macOS only on 2026-12-23 (the job runs on `ubuntu-latest`,
+where none of this was checked). uv 0.13.7 (the version the workflow pins) and 0.14.0 keep the Python they run in their
+own process group, and pass a SIGINT or SIGTERM sent to uv alone on to it. A SIGINT sent to the group, which is what the
+supervisor's teardown signals, therefore reaches that Python twice, once from the kernel and once from uv: a Python
+counting its SIGINTs counted 2, three times out of three with each version, and 1 when uv alone was signalled (a
+throwaway probe, not kept). With pytest started by uv 0.14.0 and SIGINT sent to the group (`int-group-uv`), the command
+exited 130 and kept the 8 finished verdicts in three runs out of three. An earlier probe of the same setup with uv
+0.13.7, not kept either and run alongside two other experiments, saw the run carry on to its end once in three (exit 0,
+30 rows): a lead, not a measurement. So uv does not stop a SIGINT from reaching pytest, but a teardown that begins with
+SIGINT is not shown to be a change to the supervisor alone: #457 has to choose between signalling the group and
+signalling pytest alone, and check its choice on the Linux runner.
 
 The command excludes the tests marked `slow` (the Hypothesis property tests and the
 fuzz tests). They exercise every rule, so gremlins would select them for almost every
