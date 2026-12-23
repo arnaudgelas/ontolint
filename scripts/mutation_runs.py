@@ -62,10 +62,13 @@ JOB_TIMEOUT_MINUTES = 180  # timeout-minutes of the mutation job: a job cut at i
 EXCEEDED = "has exceeded the maximum execution time"  # the runner's annotation on a job cut at its time limit
 FINISHED = "finished"
 UNCERTAIN = "uncertain"
+SUPERVISED_CANCEL = "cancelled, the supervisor ended the command"
+SUPERVISED_LIMIT = "cut at the time limit, the supervisor ended the command"
 VERDICTS = (
     FINISHED,
     "hang ended by the supervisor",
-    "cancelled, the supervisor ended the command",
+    SUPERVISED_CANCEL,
+    SUPERVISED_LIMIT,
     "hung before the supervisor",
     "cancelled",
     UNCERTAIN,
@@ -75,7 +78,9 @@ VERDICTS = (
 """*finished*: the step ran to its end, pytest-gremlins exited 0 or 1, wrote a complete ``gremlins.json`` and did not
 stop at a partial ``Progress``.  *hang ended by the supervisor*: its line after 25 silent minutes, and exit 124 (or,
 without the step's status, the policy step judging 124).  *cancelled, the supervisor ended the command*: its line
-naming signal N, and exit 128 + N (or, without the step's status, a cancelled step).  *hung before the supervisor*:
+naming signal N, and exit 128 + N (or, without the step's status, a cancelled step).  *cut at the time limit, the
+supervisor ended the command*: the same, on a job the time limit cut (the runner's cancel is a cancel too; nobody
+cancelled it, and the run needed more than the limit).  *hung before the supervisor*:
 the job was cut at its time limit with the log ending on ``Progress N/N`` and no supervisor line (the runs of #357).
 *cancelled*: cut another way.  *uncertain*: the supervisor's line and the status disagree, or a 124 without the line.
 *no evidence*: no artifact to read.  *failed*: anything else."""
@@ -90,7 +95,9 @@ class Phases:
     selection after another and silently (#299), and only then prints its report.  The runner stamps a line when it
     ends, and the newline after the last ``Progress`` is held back until that output, so the stamp of the last
     ``Progress`` line is the end of the wait and the one before it the last mutant: ``tail`` is the wait, with the
-    gap of one mutant.  A run that was ended in that wait has the supervisor's 25 minutes in it.
+    gap of one mutant.  Since #357 a new process that loads the hook is activity, so the confirmation is not ended for
+    its silence: a run ended in that wait was cut by the time limit (run 50783913446) or, before that change, by the
+    supervisor's 25 minutes (run 49374035799), and its wait is a lower bound.
     """
 
     prescan: float  # seconds from the start of the command to the first Progress
@@ -259,9 +266,10 @@ def stacks(log: str | None) -> list[str]:
     return found
 
 
-def _supervised(log: str, status: int | None, cut: bool, job_log: str | None) -> str | None:
+def _supervised(log: str, status: int | None, cut: bool, job_log: str | None, *, limit: bool = False) -> str | None:
     """The verdict when the supervisor ended the command, read from its line and set against the status; ``None``
-    when it did not.  Its line without a status that agrees is *uncertain*, and so is its 124 without its line."""
+    when it did not.  Its line without a status that agrees is *uncertain*, and so is its 124 without its line.  A
+    cancel on a job the time limit cut (``limit``) is told apart from one somebody made."""
     hang, cancel = HANG_LINE.search(log), CANCEL_LINE.search(log)
     if hang and cancel:  # the supervisor writes one or the other
         return UNCERTAIN
@@ -271,7 +279,9 @@ def _supervised(log: str, status: int | None, cut: bool, job_log: str | None) ->
     if cancel:
         signum = getattr(signal, cancel[1], None)
         agrees = cut if status is None else signum is not None and status == 128 + int(signum)
-        return "cancelled, the supervisor ended the command" if agrees else UNCERTAIN
+        if not agrees:
+            return UNCERTAIN
+        return SUPERVISED_LIMIT if limit else SUPERVISED_CANCEL
     return UNCERTAIN if status == TIMED_OUT else None
 
 
@@ -283,14 +293,14 @@ def classify(evidence: Evidence) -> str:
     status = exit_status(log)
     run_step = _steps(evidence.job).get(RUN_STEP, "")
     cut = (evidence.job or {}).get("conclusion") == "cancelled" or run_step == "cancelled"
-    supervised = _supervised(log, status, cut, evidence.job_log)
+    limit = cut and _ran_to_the_limit(evidence.job, evidence.annotations)
+    supervised = _supervised(log, status, cut, evidence.job_log, limit=limit)
     if supervised is not None:
         return supervised
     if run_step == "success" and status in {0, 1, None} and complete_report(evidence.report, log):
         return FINISHED
     if cut:
-        legacy = _ends_on_completed_progress(log) and _ran_to_the_limit(evidence.job, evidence.annotations)
-        return "hung before the supervisor" if legacy else "cancelled"
+        return "hung before the supervisor" if limit and _ends_on_completed_progress(log) else "cancelled"
     return "failed"
 
 
@@ -298,7 +308,11 @@ def checks(evidence: Evidence) -> dict[str, bool]:
     """The checks of #365 item 1 that a run can answer: the artifact was uploaded and holds ``mutation.log``; the log
     ends with the step's exit status; the policy step printed that same status as the one it judged and, unless it was
     124 (which fails the policy in every mode), the gate read the report (its ``overall:`` line); and the runner found
-    no orphan of the command to end.  A job log that could not be fetched confirms neither of the last two."""
+    no orphan of the command to end.  A job log that could not be fetched confirms neither of the last two.
+
+    The policy check is left out of a run whose run step was cancelled and whose policy step said nothing: that step
+    has no ``if: always()``, so a cancelled or cut job skips it and it has nothing to be held to.  A cut run is never
+    *finished*, so leaving it out cannot make a run clean."""
     steps = _steps(evidence.job)
     status = exit_status(evidence.mutation_log)
     policy = steps.get(POLICY_STEP, "")
@@ -310,13 +324,16 @@ def checks(evidence: Evidence) -> dict[str, bool]:
         judged = policy == "failure"
     else:
         judged = policy in {"success", "failure"} and GATE_READ.search(output) is not None
-    return {
+    found = {
         "artifact uploaded": evidence.mutation_log is not None and steps.get(UPLOAD_STEP, "") == "success",
         "artifact of this attempt": same_attempt(evidence.run, evidence.mutation_log),
         "exit status in the log": status is not None,
         "policy judged that status": judged,
         "no orphan left": evidence.job_log is not None and not ORPHAN.search(evidence.job_log),
     }
+    if steps.get(RUN_STEP, "") == "cancelled" and said is None and evidence.job_log is not None:
+        del found["policy judged that status"]
+    return found
 
 
 def read(evidence: Evidence) -> Reading:
