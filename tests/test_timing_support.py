@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import itertools
 import random
 import time
 from collections.abc import Callable
@@ -101,11 +100,15 @@ def test_the_large_size_is_called_n_times_and_the_small_one_four_times_as_many(
     assert calls == {"small": 7 + timing_support.REPEATS * 16, "large": timing_support.REPEATS * 4}
 
 
-def test_the_best_run_of_each_size_is_kept(monkeypatch: pytest.MonkeyPatch, clock: FakeClock) -> None:
+def test_the_best_of_all_eight_runs_of_each_size_is_kept_each_size_on_its_own(
+    monkeypatch: pytest.MonkeyPatch, clock: FakeClock, _all_rounds: None
+) -> None:
     monkeypatch.setattr(timing_support, "repeats_for", lambda *_args: 1)
-    # The time of the four calls of each run of the small size, and of the one call of each run of the large one.
-    small_runs = itertools.cycle([2.0, 0.4, 1.2, 0.6, 0.8])
-    large_runs = itertools.cycle([4.0, 3.0, 0.9, 5.0, 1.5])
+    # The time of the four calls of each run of the small size, and of the one call of each run of the large one. The
+    # best small run is the seventh and the best large one the last: past the fewest rounds, and not of the same
+    # round, since each size keeps its own best (the ratio is not of a pair measured side by side).
+    small_runs = iter([2.0, 0.6, 1.2, 0.8, 0.9, 1.0, 0.4, 0.5])
+    large_runs = iter([4.0, 3.0, 1.1, 5.0, 1.5, 1.2, 2.0, 0.9])
     count = {"small": 0, "large": 0}
 
     def small() -> None:
@@ -115,9 +118,11 @@ def test_the_best_run_of_each_size_is_kept(monkeypatch: pytest.MonkeyPatch, cloc
         clock.now += small.current  # type: ignore[attr-defined]
 
     def large() -> None:
+        count["large"] += 1
         clock.now += next(large_runs)
 
     best_small, best_large = timing_support.measure(small, large)
+    assert count == {"small": timing_support.REPEATS * SIZE_FACTOR, "large": timing_support.REPEATS}
     assert best_small == pytest.approx(0.4 / timing_support.SIZE_FACTOR)  # the best run of four calls, for one call
     assert best_large == pytest.approx(0.9)
 
