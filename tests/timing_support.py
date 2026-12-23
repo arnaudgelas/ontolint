@@ -27,15 +27,18 @@ How the comparison is made:
   high. On one real scan beside twice as many CPU-bound loops as cores (macOS, 80 measurements each), the median
   ratio was 4.24 where 4.00 is exact, and 3.99 to 4.02 with runs of equal length.
 - The small and large runs alternate, and the best of ``REPEATS`` of each is kept: a spike that hits one run is left
-  out, and load that changes during the test affects both sizes alike.  Eight runs of 20 ms cost about what three
+  out, and load that changes during the test affects both sizes alike. Eight runs of 20 ms cost about what three
   of 20 ms and 80 ms did, and the standard deviation of the ratio fell from 0.31 to 0.13, the largest ratio from
   4.78 to 4.46 (five runs of 20 ms: 0.25; five of 80 ms: 0.19, at two and a half times the cost). The median of
   paired ratios was tried and not kept: its spread was as large as the old rule's and its lowest ratio fell to 2.8,
-  so a regression could read as linear on a noisy sample. That cost holds only when the runs last about the
-  minimum: a callable that takes longer than its share in one call makes every run longer, so a measurement stops
-  after ``MIN_REPEATS`` rounds once its runs have measured what ``REPEATS`` rounds of the minimum would
-  (``MEASURED_BUDGET_SECONDS``).  ``scripts/contention_check.py`` runs the suite twice at
-  once beside CPU-bound loops to check that this holds (#362).
+  so a regression could read as linear on a noisy sample. A limit of this design: each size keeps its own best, so
+  the two can come from different rounds, and the ratio is not of a pair measured side by side. With runs of equal
+  length a quiet slot is as likely for either size, but that is an argument, not a measurement: that the two minima
+  neither hide nor invent a regression on the hosted runners is not shown (a comparison of estimators is #465).
+  The cost above holds only when the runs last about the minimum: a callable that takes longer than its share in
+  one call makes every run longer, so a measurement stops after ``MIN_REPEATS`` rounds once its runs have measured
+  what ``REPEATS`` rounds of the minimum would (``MEASURED_BUDGET_SECONDS``). ``scripts/contention_check.py`` runs
+  the suite twice at once beside CPU-bound loops to check that this holds (#362).
 - A run that turns out shorter than ``MIN_MEASURED_SECONDS`` once warm is measured again with twice the calls,
   at most ``MAX_RECALIBRATIONS`` times, and no run is asked for more than ``MAX_CALLS`` calls: a callable that
   keeps getting cheaper, or one that never moves the clock, ends the measurement (the last stands, or the test
