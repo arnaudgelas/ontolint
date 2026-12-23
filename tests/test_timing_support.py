@@ -43,6 +43,12 @@ def clock(monkeypatch: pytest.MonkeyPatch) -> FakeClock:
     return fake
 
 
+@pytest.fixture
+def _all_rounds(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Every measurement takes REPEATS rounds: these tests count calls of the calibration, not of the budget."""
+    monkeypatch.setattr(timing_support, "MEASURED_BUDGET_SECONDS", float("inf"))
+
+
 def test_a_linear_scan_passes() -> None:
     assert_linear(lambda: _linear(1_000_000), lambda: _linear(1_000_000 * SIZE_FACTOR))
 
@@ -81,7 +87,9 @@ def counting(clock: FakeClock, calls: dict[str, int], name: str, costs: Callable
     return run
 
 
-def test_the_large_size_is_called_n_times_and_the_small_one_four_times_as_many(clock: FakeClock) -> None:
+def test_the_large_size_is_called_n_times_and_the_small_one_four_times_as_many(
+    clock: FakeClock, _all_rounds: None
+) -> None:
     calls = {"small": 0, "large": 0}
     small, large = MIN_MEASURED_SECONDS / 10, MIN_MEASURED_SECONDS / 2  # the small size needs 4 calls for a fourth
     measured = timing_support.measure(
@@ -114,7 +122,9 @@ def test_the_best_run_of_each_size_is_kept(monkeypatch: pytest.MonkeyPatch, cloc
     assert best_large == pytest.approx(0.9)
 
 
-def test_a_warm_run_shorter_than_the_minimum_is_measured_again_with_more_calls(clock: FakeClock) -> None:
+def test_a_warm_run_shorter_than_the_minimum_is_measured_again_with_more_calls(
+    clock: FakeClock, _all_rounds: None
+) -> None:
     # The calibration call is slow (cold), the later ones sixteen times as fast: 1 call is too short, then 2, then 4.
     calls = {"small": 0, "large": 0}
     small = counting(clock, calls, "small", lambda n: MIN_MEASURED_SECONDS if n == 1 else MIN_MEASURED_SECONDS / 16)
@@ -125,7 +135,7 @@ def test_a_warm_run_shorter_than_the_minimum_is_measured_again_with_more_calls(c
     assert calls == {"small": 1 + timing_support.REPEATS * 4 * 7, "large": timing_support.REPEATS * 7}
 
 
-def test_the_recalibration_stops_for_a_callable_that_keeps_getting_cheaper(clock: FakeClock) -> None:
+def test_the_recalibration_stops_for_a_callable_that_keeps_getting_cheaper(clock: FakeClock, _all_rounds: None) -> None:
     calls = {"small": 0, "large": 0}
     small = counting(clock, calls, "small", lambda n: MIN_MEASURED_SECONDS if n == 1 else MIN_MEASURED_SECONDS / 10_000)
     large = counting(clock, calls, "large", lambda _n: MIN_MEASURED_SECONDS)
@@ -136,7 +146,9 @@ def test_the_recalibration_stops_for_a_callable_that_keeps_getting_cheaper(clock
     assert large_seconds == pytest.approx(MIN_MEASURED_SECONDS * 2**timing_support.MAX_RECALIBRATIONS)
 
 
-def test_no_run_asks_for_more_calls_than_the_maximum(monkeypatch: pytest.MonkeyPatch, clock: FakeClock) -> None:
+def test_no_run_asks_for_more_calls_than_the_maximum(
+    monkeypatch: pytest.MonkeyPatch, clock: FakeClock, _all_rounds: None
+) -> None:
     monkeypatch.setattr(timing_support, "MAX_CALLS", 32)
     calls = {"small": 0, "large": 0}
     small = counting(clock, calls, "small", lambda n: MIN_MEASURED_SECONDS if n == 1 else MIN_MEASURED_SECONDS / 10_000)
@@ -265,7 +277,7 @@ def test_the_clock_counts_this_thread_s_work() -> None:
     assert timing_support.CLOCK() > started
 
 
-def test_the_two_sizes_alternate(monkeypatch: pytest.MonkeyPatch, clock: FakeClock) -> None:
+def test_the_two_sizes_alternate(monkeypatch: pytest.MonkeyPatch, clock: FakeClock, _all_rounds: None) -> None:
     order: list[str] = []
     monkeypatch.setattr(timing_support, "repeats_for", lambda *_args: 1)
 
@@ -278,3 +290,25 @@ def test_the_two_sizes_alternate(monkeypatch: pytest.MonkeyPatch, clock: FakeClo
 
     timing_support.measure(timed("small"), timed("large"))
     assert order == (["small"] * SIZE_FACTOR + ["large"]) * timing_support.REPEATS
+
+
+@pytest.mark.parametrize(
+    ("small_call", "rounds"),
+    [
+        (MIN_MEASURED_SECONDS / 4, timing_support.REPEATS),  # runs of the minimum: every round
+        (0.375 * MIN_MEASURED_SECONDS, 6),  # rounds of 3 minimums: 15 after five, the budget of 16 after six
+        (10 * MIN_MEASURED_SECONDS, timing_support.MIN_REPEATS),  # one call over the budget: the fewest rounds
+    ],
+    ids=["cheap", "between", "slow"],
+)
+def test_a_measurement_stops_once_its_runs_have_measured_the_budget(
+    clock: FakeClock, small_call: float, rounds: int
+) -> None:
+    # A callable slower than its share is called 4 times per small run all the same: rounds cost more than the
+    # minimum, and eight of them cost up to four times what the old three did.
+    calls = {"small": 0, "large": 0}
+    small = counting(clock, calls, "small", lambda _n: small_call)
+    large = counting(clock, calls, "large", lambda _n: SIZE_FACTOR * small_call)
+    assert timing_support.measure(small, large) == pytest.approx((small_call, SIZE_FACTOR * small_call))
+    # One calibration call (it reaches a fourth of the minimum), then the rounds of 4 small calls and 1 large.
+    assert calls == {"small": 1 + rounds * SIZE_FACTOR, "large": rounds}

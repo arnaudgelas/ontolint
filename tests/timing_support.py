@@ -31,7 +31,10 @@ How the comparison is made:
   of 20 ms and 80 ms did, and the standard deviation of the ratio fell from 0.31 to 0.13, the largest ratio from
   4.78 to 4.46 (five runs of 20 ms: 0.25; five of 80 ms: 0.19, at two and a half times the cost). The median of
   paired ratios was tried and not kept: its spread was as large as the old rule's and its lowest ratio fell to 2.8,
-  so a regression could read as linear on a noisy sample.  ``scripts/contention_check.py`` runs the suite twice at
+  so a regression could read as linear on a noisy sample. That cost holds only when the runs last about the
+  minimum: a callable that takes longer than its share in one call makes every run longer, so a measurement stops
+  after ``MIN_REPEATS`` rounds once its runs have measured what ``REPEATS`` rounds of the minimum would
+  (``MEASURED_BUDGET_SECONDS``).  ``scripts/contention_check.py`` runs the suite twice at
   once beside CPU-bound loops to check that this holds (#362).
 - A run that turns out shorter than ``MIN_MEASURED_SECONDS`` once warm is measured again with twice the calls,
   at most ``MAX_RECALIBRATIONS`` times, and no run is asked for more than ``MAX_CALLS`` calls: a callable that
@@ -46,8 +49,9 @@ How the comparison is made:
   ``scripts/run_timing_controls.py`` fail at about 8.5x to 16.6x from run to run), while a term whose ratio straddles
   the limit is seen less often. Two measurements assume a disturbance does not last through both. The failure message
   lists every ratio.
-- What the helper is for, and what it no longer promises: it fails a scan whose ratio is over the limit in every
-  measurement, which is what the backtracking regressions it guards do (seconds against milliseconds). It does not
+- What the helper is for, and what it no longer promises: its safety envelope is gross, repeatable regressions. It
+  fails a scan whose ratio is over the limit in every measurement, which is what the backtracking regressions it
+  guards do (seconds against milliseconds). It does not
   promise to fail a scan whose ratio is within about a tenth of the limit (under a model of independent noise of 5 %,
   one 3 % over it fails about half the time and one 10 % over about nine times in ten; ``test_timing_support.py``
   pins that model, not the runners), nor one whose cost is superlinear only under some cache or load states. Those
@@ -79,6 +83,12 @@ CLOCK = time.thread_time
 # dominate.
 MIN_MEASURED_SECONDS = max(0.02, 10 * time.get_clock_info("thread_time").resolution)
 REPEATS = 8
+# The fewest rounds a measurement takes, and the measured work after which it takes no more: what REPEATS rounds of
+# two runs of the minimum cost. A callable that is slow once is called 4 times per small run however long that is, so
+# rounds are worth more than MIN_MEASURED_SECONDS each; without the budget eight of them cost up to four times what
+# three rounds of the old 1-and-4 calls did (the corpus of the five callers: 64 s on main, 94 s with eight rounds).
+MIN_REPEATS = 3
+MEASURED_BUDGET_SECONDS = REPEATS * 2 * MIN_MEASURED_SECONDS
 # A warm run of the small size may fall this far short of its share of the minimum (a fourth: it is called four times
 # as often in the run that is timed) before it is measured again.
 SHORTEST_KEPT_SECONDS = 0.9 * MIN_MEASURED_SECONDS / SIZE_FACTOR
@@ -109,18 +119,24 @@ def repeats_for(run: Callable[[], object], least: float = MIN_MEASURED_SECONDS) 
 
 
 def measure(small: Callable[[], object], large: Callable[[], object]) -> tuple[float, float]:
-    """The time of ``times`` calls of ``small`` and of ``large``, each the best of ``REPEATS`` runs, alternating.
+    """The time of ``times`` calls of ``small`` and of ``large``, each the best of up to ``REPEATS`` runs, alternating.
 
     The large run makes ``times`` calls and the small one ``SIZE_FACTOR * times``, so that a linear scan gives runs of
-    the same length; the small time is returned for ``times`` calls (divided by ``SIZE_FACTOR``).
+    the same length; the small time is returned for ``times`` calls (divided by ``SIZE_FACTOR``). After
+    ``MIN_REPEATS`` rounds, no round starts once the runs have measured ``MEASURED_BUDGET_SECONDS`` together.
     """
     times = repeats_for(small, MIN_MEASURED_SECONDS / SIZE_FACTOR)
     recalibrations = 0
     while True:
         small_seconds = large_seconds = float("inf")
-        for _ in range(REPEATS):
-            small_seconds = min(small_seconds, _seconds(small, SIZE_FACTOR * times) / SIZE_FACTOR)
-            large_seconds = min(large_seconds, _seconds(large, times))
+        spent = 0.0
+        for rounds in range(1, REPEATS + 1):
+            small_run, large_run = _seconds(small, SIZE_FACTOR * times), _seconds(large, times)
+            small_seconds = min(small_seconds, small_run / SIZE_FACTOR)
+            large_seconds = min(large_seconds, large_run)
+            spent += small_run + large_run
+            if rounds >= MIN_REPEATS and spent >= MEASURED_BUDGET_SECONDS:
+                break
         # The calibration timed cold calls; warm ones can be faster and leave the small run too short to compare.
         if (
             small_seconds >= SHORTEST_KEPT_SECONDS
