@@ -85,6 +85,9 @@ Each run gets one verdict:
   stack.
 - *cancelled, the supervisor ended the command*: its line naming signal N and exit 128 + N (without the status, a
   cancelled step).
+- *cut at the time limit, the supervisor ended the command*: the same on a job the 180 minute limit cut (the runner's
+  annotation, or a job that ran its whole 180 minutes). The runner's own cancel sends the SIGINT, so nobody cancelled
+  the run: it needed more time than the job has.
 - *hung before the supervisor*: the runner cut the job at its time limit (its annotation, or a job that ran its whole
   180 minutes) and the log ends on `Progress N/N` with no supervisor line (the runs of #357); a job cancelled
   earlier is *cancelled*.
@@ -95,7 +98,9 @@ It also checks, per run, what #365 item 1 asks: the artifact was uploaded and na
 commit (the jobs are read for that attempt); the log ends with the exit status; the policy step named that same
 status and, unless it was 124 (which fails it in every mode, as decided on #365: a hang is a run without a verdict,
 and a red advisory job is the signal that is read), the gate read the report; and the runner ended no orphan of the
-command. A job log that could not be fetched confirms neither of the last two.
+command. A job log that could not be fetched confirms neither of the last two. The policy check is left out of a run
+whose run step was cancelled and whose policy step printed nothing: that step has no `if: always()`, so a cancelled
+job skips it, and a cancelled run is never *finished* anyway.
 
 The last line counts, over the runs discovered on `--branch` (default `main`), the consecutive *finished* **full**
 dispatches with every check passing, from the newest, each run once. A clean scheduled run between them neither
@@ -144,6 +149,29 @@ after its last mutant until the 180 minute limit, and the runner ended processes
 worker `python` processes among them) as orphans. The two runs that finished were narrowed (46162515303: 101 mutants;
 46262810575: 338). So the hang has only been seen on a full run; a narrowed dispatch checks the supervisor, not the
 hang.
+
+Read on 2026-12-23, the two supervised full runs (both scheduled, so neither counts for the streak):
+
+| Run | Commit | Verdict | Exit | Before the first mutant | Mutants | After the last mutant | Checks failed |
+| --- | --- | --- | ---: | ---: | ---: | ---: | --- |
+| 49374035799 (2026-12-14) | c3f1119 | hang ended by the supervisor | 124 | 20.0 min | 117.7 min | 25.3 min | no orphan left |
+| 50783913446 (2026-12-21) | 702aaa2 | cut at the time limit, the supervisor ended the command | 130 | 19.3 min | 116.0 min | at least 44.6 min | none |
+
+The second run is the first on the supervisor that counts a new process as activity (#357, in 702aaa2): it was not
+ended for silence, and the 180 minute limit cut it 44.6 minutes into the confirmation of the timed-out mutants, with
+no `gremlins.json`. What it shows of item 2 below, on a runner: the runner's cancel reached the step's shell, the trap
+passed SIGINT to the supervisor, which ended the command and exited 130 (`mutation.log` says so), the artifact was
+uploaded, and the runner found no orphan to end. It was cancelled during the confirmation, when the command runs one
+unmutated selection at a time; a cancel while the worker pool runs the mutants is still what item 2 asks for. Item 3
+cannot be met while a full run does not fit in the job's time: no full dispatch can finish, so none can count. That is
+#300's to settle, not this reading's.
+
+The first run failed *no orphan left*: 1.4 seconds after the supervisor exited with 124, the runner ended `pid (10776)
+(python)`, a process that had not registered (its stack was not dumped). Which process it was is not known. One
+candidate, not checked: pytest-gremlins' deadman watchdog (`process_tree._Watchdog`), which runs as `python -I -S` (so
+it never loads the hook), in a session of its own, ignores SIGINT, SIGTERM and SIGHUP, and exits only when the last
+holder of its pipe is gone. The cancelled run left no orphan. Until a hang ended by the supervisor leaves none, or the
+process is named, the supervisor's teardown on the 124 path is not shown to end everything the command started.
 
 To measure a few modules, dispatch with `paths` (for example
 `src/ontolint/imports.py,src/ontolint/worker.py`). `.github/scripts/mutation_targets.py` checks it after the
