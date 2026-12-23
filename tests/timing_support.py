@@ -11,6 +11,10 @@ How the comparison is made:
   machine take wall time from the scan but no CPU time of its thread: under two full suites running side by side, a
   linear scan of 20 ms measured 2.0x to 2.4x on this clock and 2x to 8x on ``perf_counter``. The timed callable must
   therefore do its work in the calling thread; work in another thread or process is not counted.
+- The timed callables must give the same work on every call: build the input outside, and do not consume an
+  iterator, fill a sink or warm a cache that the next call reads. The small one is called ``SIZE_FACTOR`` times as
+  often as the large one, so a callable whose cost changes with the number of calls makes the ratio measure that
+  change, not the size of the input.
 
 - Each timed run repeats the callable enough times to last at least ``MIN_MEASURED_SECONDS``. A scan of
   microseconds is therefore compared on milliseconds of work, where the timer and start-up costs no longer decide the
@@ -32,7 +36,9 @@ How the comparison is made:
 - A run that turns out shorter than ``MIN_MEASURED_SECONDS`` once warm is measured again with twice the calls,
   at most ``MAX_RECALIBRATIONS`` times, and no run is asked for more than ``MAX_CALLS`` calls: a callable that
   keeps getting cheaper, or one that never moves the clock, ends the measurement (the last stands, or the test
-  fails with the count) instead of running on.
+  fails with the count) instead of running on. This bounds the number of calls, not the wall time: a callable that
+  waits (I/O, a lock, a sleep) spends no CPU time of its thread, so each call can last any time before the count is
+  reached; ``pytest-timeout`` is the only wall-clock bound.
 - A ratio over the limit is measured once more, and the test fails when both are over it (#460). The hosted runners
   gave single ratios of 6.8x and 7.5x for linear scans that passed on the next run; the cause was not reproduced, and
   nothing above reproduces it either, so this is a guard against what was not explained, not a fix for it. It costs
@@ -122,7 +128,8 @@ def measure(small: Callable[[], object], large: Callable[[], object]) -> tuple[f
 def assert_linear(small: Callable[[], object], large: Callable[[], object], what: str = "") -> None:
     """Fail when ``large`` (``SIZE_FACTOR`` times the work of ``small``) takes ``LINEAR_RATIO_LIMIT`` times as long.
 
-    Build the inputs before calling: only the two callables are timed, and each runs several times. A ratio over
+    Build the inputs before calling: only the two callables are timed, and each runs several times, the small one
+    ``SIZE_FACTOR`` times as often, so each call must do the same work as the last. A ratio over
     the limit is measured again, up to ``ATTEMPTS`` measurements in all, and the test passes if any one is under it.
     """
     measured: list[tuple[float, float]] = []

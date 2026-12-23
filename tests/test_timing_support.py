@@ -162,6 +162,25 @@ def test_one_disturbed_measurement_does_not_fail_a_linear_scan(monkeypatch: pyte
     assert_linear(lambda: None, lambda: None)
 
 
+def test_a_ratio_under_the_limit_is_measured_once(monkeypatch: pytest.MonkeyPatch) -> None:
+    results = iter([(0.012, 0.048)])  # a second call of measure would raise StopIteration
+    monkeypatch.setattr(timing_support, "measure", lambda _small, _large: next(results))
+    assert_linear(lambda: None, lambda: None)
+
+
+def test_a_ratio_under_the_limit_after_one_over_it_ends_the_measurements(monkeypatch: pytest.MonkeyPatch) -> None:
+    calls: list[int] = []
+    results = iter([(0.01, 0.07), (0.01, 0.05)])
+
+    def measured(_small: object, _large: object) -> tuple[float, float]:
+        calls.append(1)
+        return next(results)
+
+    monkeypatch.setattr(timing_support, "measure", measured)
+    assert_linear(lambda: None, lambda: None)
+    assert calls == [1, 1]  # the first over the limit, the second under it: no third
+
+
 def test_the_message_lists_every_measurement_and_the_rule(monkeypatch: pytest.MonkeyPatch) -> None:
     results = iter([(0.01, 0.16), (0.01, 0.12)])
     monkeypatch.setattr(timing_support, "measure", lambda _small, _large: next(results))
@@ -170,7 +189,11 @@ def test_the_message_lists_every_measurement_and_the_rule(monkeypatch: pytest.Mo
 
 
 def _fails_in(true_ratio: float, sd: float, trials: int = 2_000) -> float:
-    """The share of ``trials`` in which a scan of ratio ``true_ratio`` fails, each measurement being noisy by ``sd``."""
+    """The share of ``trials`` in which a scan of ratio ``true_ratio`` fails, each measurement being noisy by ``sd``.
+
+    A model, not a measurement: the noise of each measurement is independent and Gaussian. It pins what the rule does
+    with ``ATTEMPTS`` under that model, so a change of the rule shows; it says nothing of the noise of a real runner,
+    where a disturbance can last through both measurements (#460)."""
     rng = random.Random(338)  # noqa: S311 -- a seeded noise model, not a secret
     failed = 0
     for _ in range(trials):
