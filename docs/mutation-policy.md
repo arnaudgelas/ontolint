@@ -282,17 +282,19 @@ recorded before it:
   minutes (91%), and the number of timed-out mutants decides the rest.
 - Read again on 2026-12-23, with the second supervised run: the supervisor no longer ends the confirmation for its
   silence (#357), and the 180 minute limit cut it after at least 44.6 minutes, so a full run needs at least 180 minutes
-  and no full run has written a report since 2026-11-09. The trigger below (144 minutes twice) could never fire: a run
+  and no full run has written a report since 2026-11-11 (dispatch 42975786493, 2208 mutants, `overall: 96.7%`). The trigger below (144 minutes twice) could never fire: a run
   that does not finish has no step duration under the limit to compare.
 - What the timed-out mutants are. The only hosted reports of runs since the plugin confirms timeouts are narrowed. In
-  run 46262810575 (339 mutants, 2026-11-29) every error is a timeout the plugin did not count as a kill because *the
+  run 46262810575 (2026-11-29; 339 mutants in its report, one of them pardoned, so 338 in its `Progress`) every error is a timeout the plugin did not count as a kill because *the
   gremlin's tests are too slow even without the mutant*: three mutants of `cli.py` whose selections hold 1065 to 1072
   tests, and one whose selection is the whole suite (14396 tests). Their unmutated runs did not finish in 30 s. Each
-  costs about 90 s (30 in the pool, 30 alone, 30 unmutated) and counts against the score as an error. 19 of the 339
+  costs about 90 s: 30 in the pool, then, in the silent wait, 30 alone and 30 unmutated (the unmutated run is made
+  once per distinct selection, so mutants that share one share it). It counts against the score as an error, not as
+  a timeout: that run's `summary.timeout` is 0. 19 of the 339
   took more than 15 s, among them three survivors at 27 to 28 s, so near the limit that a slower runner turns them
   into timeouts. They are mutants on lines that a thousand tests cover, not mutants that hang. If the full scope has
-  them at the same rate, 1 to 2% of 3183 is about 30 to 60 mutants and as many minutes of confirmation, which fits
-  the at least 45 minutes measured.
+  them at the same rate, 1 to 2% of 3183 is about 30 to 60 mutants and, at about 60 s each in the wait, as many
+  minutes of confirmation, which fits the at least 44.6 minutes measured.
 
 The four options of #300, weighed with that:
 
@@ -323,18 +325,21 @@ Decision revised (2026-12-23): **4, with the limit raised to 300 minutes; then 5
 decision of 2026-12-20 kept 180 minutes on a run that needed at least 163; the next run needed more than 180, and a run
 that is cut gives no verdict, no score and no count of its timeouts, which is what every other option needs. A run
 needs about 135 to 138 minutes before the confirmation and, at the rate above, about an hour of it: about 200 minutes.
-300 is that plus half again, the rule that gave 180 from the 110 minutes of 2026-11-28; GitHub's hosted runners allow
+300 is that plus half again, the rule that gave 180 from the 120 minutes run 46122669870 lasted before the limit of
+then cut it (2026-11-28); GitHub's hosted runners allow
 360. It costs only time on a hosted runner, which a public repository does not pay for, and a run that hangs silently
 is still ended after 25 minutes by the supervisor. What would show this wrong: a full run that the 300 minute limit
-cuts, or one whose step passes 240 minutes (80%). The first finished run's `gremlins.json` gives the count of timeouts
-and errors and each mutant's duration, and then decides between 5 (a `mutant_timeout` that the slow selections fit,
+cuts, or one whose step passes 240 minutes (80%). The first finished run's `gremlins.json` gives each mutant's duration
+and a lower bound on the mutants that timed out in the pool: its timeouts and its errors "too slow even without the
+mutant" (a pooled timeout that then finished alone is reported zapped or survived, #299). Option 5 is sized on the
+durations, not on that count. It then decides between 5 (a `mutant_timeout` that the slow selections fit,
 or faster tests for them) and 1 (shards), against the 80% trigger now read on 300 minutes. The warning above 80%, the
 per-file timing and the narrowed run on changed files stay as issued.
 
 The 300 minutes are an estimate from two cut runs and the narrowed reports, not a measured budget, and pull requests
 skip the mutation job, so nothing before the merge runs the job under it. The acceptance is the first full run on
 `main` after the merge (a dispatch, or the Monday schedule): it passes when `mutation_runs.py RUN_ID` reads it as
-*finished*, with a complete `gremlins.json`, its phases and "the report counts N timeouts"; #300 stays open until it
+*finished*, with a complete `gremlins.json`, its phases and "at least N mutants timed out in the pool"; #300 stays open until it
 does. A run that the 300 minutes still cut fails it, and then the timed-out mutants are capped (5) or the run is
 sharded (1) without waiting for a report, since none will come.
 
