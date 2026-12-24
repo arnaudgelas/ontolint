@@ -35,7 +35,9 @@ inputs:
     required: false
     default: ontolint.sarif
   summary:
-    description: Append the Markdown summary to the job summary (`true` or `false`).
+    description: >-
+      Append the Markdown summary to the job summary (`true` or `false`). When the run writes no summary, a short
+      fixed note with the exit status is appended instead.
     required: false
     default: "true"
   sarif-fingerprints:

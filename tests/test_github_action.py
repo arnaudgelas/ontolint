@@ -416,6 +416,64 @@ def test_a_failing_run_still_writes_the_outputs(tmp_path: Path) -> None:
     assert outputs["exit-code"] == "2" and outputs["summary-file"] == ""
 
 
+NO_REPORT = "## ontolint\n\n**No report**: ontolint exited with status 2 before writing one; see the step log.\n"
+
+
+@pytest.mark.parametrize(
+    ("files", "args"),
+    [(CLEAN_NAME, "--no-such-option"), ("missing.ttl", "")],
+    ids=["usage error in args", "missing input"],
+)
+def test_a_run_that_writes_no_report_says_so_in_the_job_summary(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capfd: pytest.CaptureFixture[str], files: str, args: str
+) -> None:
+    """#383: ontolint stops with exit 2 before it writes a report.  The job summary gets a fixed block, not ontolint's
+    output (that is untrusted and in the step log, inside ``::stop-commands::``); ``summary-file`` stays empty, so a
+    consumer can tell that no report exists; the exit status is the run's own."""
+    (tmp_path / "step_summary").write_text("earlier step\n")
+    settings = entrypoint.read_settings(_env(tmp_path, files=files, args=args))
+    monkeypatch.chdir(tmp_path)
+    try:
+        alone = main([*settings.files, *settings.extra, "--format", "sarif", "--output", "alone.sarif"])
+    except SystemExit as exc:  # argparse exits on a usage error
+        alone = exc.code
+    capfd.readouterr()
+
+    code = entrypoint.run(settings)
+
+    assert code == alone == 2
+    log = capfd.readouterr().out.splitlines()
+    assert log[0].startswith("::stop-commands::") and len(log) > 2, "the reason is in the step log, wrapped"
+    assert (tmp_path / "step_summary").read_text() == "earlier step\n" + NO_REPORT
+    outputs = _outputs(tmp_path)
+    assert outputs["exit-code"] == "2" and outputs["summary-file"] == ""
+
+
+def test_the_block_says_the_exit_status_and_nothing_ontolint_printed(tmp_path: Path) -> None:
+    """A run that exits 1 without a report should not happen; if it does, the block gives that status, an integer the
+    Action holds, and none of the text the run printed."""
+    command = _stub(tmp_path, "print('<img src=x onerror=alert(1)> ## injected', flush=True)\nsys.exit(1)\n")
+    assert entrypoint.run(entrypoint.read_settings(_env(tmp_path)), command, {}) == 1
+    assert (tmp_path / "step_summary").read_text() == NO_REPORT.replace("status 2", "status 1")
+    assert _outputs(tmp_path)["summary-file"] == ""
+
+
+def test_an_empty_markdown_file_is_no_report(tmp_path: Path) -> None:
+    command = _stub(
+        tmp_path, "open(sys.argv[sys.argv.index('--also-write') + 1].split('=', 1)[1], 'w').close()\nsys.exit(2)\n"
+    )
+    assert entrypoint.run(entrypoint.read_settings(_env(tmp_path)), command, {}) == 2
+    assert (tmp_path / "step_summary").read_text() == NO_REPORT
+    assert _outputs(tmp_path)["summary-file"] == ""
+
+
+def test_with_the_summary_off_a_run_that_writes_no_report_appends_nothing(tmp_path: Path) -> None:
+    code = entrypoint.run(entrypoint.read_settings(_env(tmp_path, files="missing.ttl", summary="false")))
+    assert code == 2
+    assert not (tmp_path / "step_summary").exists()
+    assert _outputs(tmp_path)["summary-file"] == ""
+
+
 def test_ontolint_output_cannot_inject_workflow_commands(tmp_path: Path, capfd: pytest.CaptureFixture[str]) -> None:
     command = _stub(
         tmp_path,
@@ -489,7 +547,8 @@ def test_one_run_writes_the_reports_and_the_exit_status_the_two_runs_wrote(
     assert one == code
     written, appended = workspace / "ontolint.sarif", workspace / "step_summary"
     assert (written.read_bytes() if written.exists() else None) == sarif
-    assert (appended.read_bytes() if appended.exists() else None) == markdown
+    # Where the two runs wrote no summary, the one run says so in the job summary (#383).
+    assert appended.read_bytes() == (markdown if markdown is not None else NO_REPORT.encode())
 
 
 def test_the_summary_of_thousands_of_findings_is_what_it_was_and_fits_the_step_summary(

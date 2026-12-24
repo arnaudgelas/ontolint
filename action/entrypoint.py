@@ -58,6 +58,9 @@ OWNED_OPTIONS = (
     "--help",
 )
 CHILD_ENVIRONMENT = ("PATH", "HOME", "LANG", "LC_ALL", "TMPDIR", "TEMP", "TMP", "SYSTEMROOT")
+# What the job summary shows when the run wrote no Markdown report (#383): fixed text and the exit status, an integer
+# this script holds, never ontolint's own output, which is untrusted and already in the step log.
+NO_REPORT = "## ontolint\n\n**No report**: ontolint exited with status {code:d} before writing one; see the step log.\n"
 
 
 class InputError(Exception):
@@ -278,13 +281,15 @@ def run(settings: Settings, command: Sequence[str] | None = None, env: Mapping[s
         # A private directory (mode 0700) that the runner removes with its temporary directory at the job's end.
         markdown = Path(tempfile.mkdtemp(prefix="ontolint-action-", dir=settings.runner_temp)) / "summary.md"
     code = _run_wrapped(run_command(command, settings, markdown), env, settings.workspace)
+    # An empty file is no report either: ``summary-file`` stays empty so a consumer can tell that none exists.
+    report = markdown.read_bytes() if markdown is not None and markdown.is_file() else b""
     if markdown is not None:
         if settings.step_summary is None:
             print("GITHUB_STEP_SUMMARY is not set; the Markdown summary was not appended.")
-        elif markdown.exists():
-            _append(settings.step_summary, markdown.read_bytes())
+        else:
+            _append(settings.step_summary, report or NO_REPORT.format(code=code).encode())
     if settings.github_output is not None:
-        kept = markdown if markdown is not None and markdown.exists() else ""
+        kept = markdown if report else ""
         outputs = {"exit-code": code, "sarif-file": settings.sarif_file, "summary-file": kept}
         _append(settings.github_output, "".join(f"{name}={value}\n" for name, value in outputs.items()).encode())
     return code
