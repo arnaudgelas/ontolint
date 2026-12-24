@@ -20,6 +20,7 @@ import xmlschema
 from hypothesis import given
 from hypothesis import strategies as st
 from hypothesis_strategies import budget
+from rdflib import Literal
 from rdflib.namespace import XSD
 from rule_harness import graph
 
@@ -367,3 +368,35 @@ def test_the_validator_agrees_with_an_independent_xsd_1_1_validator(datatype: st
     noise = st.text("0123456789-+:.TZ \t\u00a0", max_size=30)
     lexical = data.draw(_lexical_forms(datatype) | noise, label="lexical")
     assert literals_module._xsd_accepts(XSD[datatype], lexical) is _oracle_accepts(datatype, lexical)
+
+
+# --- where RDFLib accepts what XSD 1.1 rejects ------------------------------------------------------------------------
+#
+# DATA003 adds no finding RDFLib does not make (the module notes), so these forms are not reported, though XSD 1.1
+# rejects them.  The list pins that documented gap: a change to report them changes the rule's specification too.
+
+RDFLIB_ACCEPTS = [
+    ("integer", "1_0"),
+    ("integer", "\u0661\u0662"),  # Arabic-Indic digits: Python's int() reads them
+    ("double", "inf"),
+    ("double", "Infinity"),
+    ("dateTime", "2020-01-01"),
+    ("dateTime", "2020-01-01T00:00"),
+    ("dateTime", "2020-01-01T00:00:00+14:30"),
+    ("time", "12:00"),
+    ("date", "2020-W01-1"),
+]
+XSD_INTEGER = re.compile(r"[\-+]?[0-9]+")
+"""XSD 1.1 Part 2, 3.4.13.1.  Not the oracle's: elementpath reads an integer with Python's int(), as RDFLib does."""
+
+
+@pytest.mark.parametrize(("datatype", "lexical"), RDFLIB_ACCEPTS)
+def test_a_form_rdflib_accepts_is_not_reported_though_xsd_1_1_rejects_it(datatype: str, lexical: str) -> None:
+    if datatype == "integer":
+        assert ORACLE[datatype].is_valid(lexical), "the oracle reads integers as XSD 1.1 does: use it, not the pattern"
+        xsd = XSD_INTEGER.fullmatch(lexical) is not None
+    else:
+        xsd = _oracle_accepts(datatype, lexical)
+    assert not xsd
+    assert Literal(lexical, datatype=XSD[datatype]).ill_typed is False  # RDFLib accepts it
+    assert _messages(datatype, lexical) == []
