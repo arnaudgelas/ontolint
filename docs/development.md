@@ -114,7 +114,8 @@ workflow, requires a green CodeQL scan of the tagged commit, checks that the
 tag matches the version in `pyproject.toml`, builds the distributions,
 publishes them to PyPI with Trusted Publishing from the `pypi` environment,
 installs the published version from PyPI and lints a file with it, and
-finally runs the [GitHub Action](github-action.md#github-action) at the new tag on a fixture.
+finally runs the [GitHub Action](github-action.md#github-action) at the new tag on a fixture, both as
+`uses: arnaudgelas/ontolint@vX.Y.Z` and from the checkout of the tag (`uses: ./`).
 
 `.github/workflows/validation.yml` runs weekly and on manual dispatch:
 
