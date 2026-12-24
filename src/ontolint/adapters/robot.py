@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import os
 import re
 import shutil
@@ -12,7 +13,7 @@ from collections import Counter
 from pathlib import Path
 from xml.sax.saxutils import quoteattr
 
-from ontolint.models import Finding
+from ontolint.models import UNKNOWN, Finding, ImageRecord
 from ontolint.redaction import clip, redact_userinfo
 from ontolint.rules.specs import FIXES, SEVERITY
 
@@ -46,6 +47,11 @@ IMPORT_DECLARATION = re.compile(
 )
 UNLOADABLE_IMPORT = re.compile(r"Could not load imported ontology: <([^<>\s]+)>")
 CONVERSION_ATTEMPTS = 4  # an import the declaration pattern missed (a prefixed name) is stubbed on a retry
+
+# The labels docker/robot/Dockerfile sets from its build arguments: the ROBOT version (the OCI key) and the SHA-256 of
+# robot.jar it checked, which also identifies the HermiT and ELK bundled inside the jar (an ontolint key).
+VERSION_LABEL = "org.opencontainers.image.version"
+JAR_SHA256_LABEL = "io.github.arnaudgelas.ontolint.robot-jar-sha256"
 
 
 class ConversionFailed(Exception):
@@ -169,6 +175,36 @@ def robot_profile_issues(ontology: Path, profile: str, image: str, timeout: int)
                 subject=(profile,),
             )
         ]
+
+
+def inspect_image(image: str, timeout: int) -> ImageRecord:
+    """Read the image ID and the ROBOT labels of ``image`` with ``docker image inspect``, never failing.
+
+    Anything the image does not say, or a failed inspection (Docker gone, a timeout, a missing image, output that is
+    not the expected JSON), is :data:`~ontolint.models.UNKNOWN`: provenance is a record, never a verdict, so it can
+    neither fail the rule nor change its findings. ``--`` ends the options, so no reference reads as one.
+    """
+    command = ["docker", "image", "inspect", "--", image]
+    try:
+        completed = subprocess.run(  # noqa: S603 -- fixed Docker executable and constructed argument list.
+            command, capture_output=True, text=True, timeout=timeout, check=False
+        )
+        described = json.loads(completed.stdout) if completed.returncode == 0 else None
+    except (OSError, subprocess.SubprocessError, ValueError):
+        described = None
+    entry = described[0] if isinstance(described, list) and len(described) == 1 else None
+    entry = entry if isinstance(entry, dict) else {}
+    config = entry.get("Config")
+    labels = config.get("Labels") if isinstance(config, dict) else None
+    labels = labels if isinstance(labels, dict) else {}
+    return ImageRecord(
+        image, _said(entry.get("Id")), _said(labels.get(VERSION_LABEL)), _said(labels.get(JAR_SHA256_LABEL))
+    )
+
+
+def _said(value: object) -> str:
+    """A non-empty string as Docker gave it; anything else (absent, empty, not a string) is unknown."""
+    return value if isinstance(value, str) and value else UNKNOWN
 
 
 def robot_convert(source: Path, data: bytes, syntax: str, image: str, timeout: int) -> bytes:

@@ -17,10 +17,10 @@ import os
 import sys
 import time
 import traceback
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from contextvars import ContextVar
 from dataclasses import dataclass, replace
-from functools import partial
+from functools import cache, partial
 from pathlib import Path
 from typing import NamedTuple, TextIO, cast
 
@@ -30,7 +30,7 @@ from rdflib.term import Node
 
 from . import baseline, dqv, engine, quality, timing
 from ._version import package_version
-from .adapters.robot import robot_convert
+from .adapters.robot import inspect_image, robot_convert
 from .catalogue import planned_rows
 from .datasets import finding_graphs, term_graphs
 from .declarations import Place, Shared, shared_identities
@@ -49,6 +49,7 @@ from .loader import InputRejected, LoadedGraph, Module, ParseFailure, load_graph
 from .models import (
     ExecutionStatus,
     Finding,
+    ImageRecord,
     Measurement,
     MeasurementPartition,
     PatternLibrary,
@@ -340,6 +341,8 @@ class RunPlan:
     shacl_background: Graph | None = None
     quality_baseline: quality.Snapshot | None = None  # what a delta budget of METRIC014 is judged against
     timer: timing.Recorder | None = None  # with --timing: where the loading and each unit of rules record their time
+    # How SEM001 reads the image it ran in; ``main`` caches it, so one ``docker image inspect`` serves every file.
+    inspect_robot_image: Callable[[str, int], ImageRecord] = inspect_image
 
 
 _SHAPE_TYPES = (SH.NodeShape, SH.PropertyShape)
@@ -429,7 +432,7 @@ def _lint_file(
             file=sys.stderr,
         )
     robot = (
-        engine.RobotRequest(item.path, args.owl_profile, args.robot_image, args.robot_timeout)
+        engine.RobotRequest(item.path, args.owl_profile, args.robot_image, args.robot_timeout, plan.inspect_robot_image)
         if args.owl_profile
         else None
     )
@@ -1310,7 +1313,11 @@ def _lint(args: argparse.Namespace, stage: list[str], clock: timing.Clock | None
         return refuse(ExitReason("input_rejected", _secondary_input_error(exc)))
     stage[0] = "lint execution"
     plan = replace(
-        _plan(args, config, shapes, registry), shacl_background=background, quality_baseline=accepted, timer=timer
+        _plan(args, config, shapes, registry),
+        shacl_background=background,
+        quality_baseline=accepted,
+        timer=timer,
+        inspect_robot_image=cache(inspect_image),
     )
     if library is not None:
         plan = replace(plan, policy=replace(plan.policy, library=library))

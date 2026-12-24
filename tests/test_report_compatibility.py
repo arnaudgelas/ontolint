@@ -13,6 +13,7 @@ import contextlib
 import io
 import json
 import re
+import subprocess
 from pathlib import Path
 from typing import Any
 
@@ -55,11 +56,13 @@ MAPS = frozenset(
 
 # Keys that only an option adds, which no sample command passes: (sample to compare with, extra arguments, exit status).
 # The ill-formed shapes make a SARIF run exit 2, which is the only way to see ``ontolintExit`` (#175).
+# ``--owl-profile`` runs SEM001 on a fake Docker (see :func:`current_document`): its execution names the image (#373).
 SHAPES_FAIL = ("--shapes", "reports/inputs/illformed_shapes.ttl")
 OPTION_RUNS: list[tuple[str, tuple[str, ...], int]] = [
     ("lint-clean.json", ("--timing",), 0),
     ("sarif-default.sarif", ("--timing",), 0),
     ("sarif-shapes.sarif", SHAPES_FAIL, 2),
+    ("lint-clean.json", ("--owl-profile", "DL"), 0),
 ]
 
 
@@ -92,8 +95,18 @@ def shape_of(document: Any) -> Shape:
 
 
 def current_document(entry: dict[str, Any], tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Any:
-    """What the current code writes for the command of a sample."""
+    """What the current code writes for the command of a sample.
+
+    With ``--owl-profile``, Docker is a fake whose ROBOT accepts the file and whose image says nothing of itself, so the
+    report does not depend on the machine running the test.
+    """
     monkeypatch.chdir(FIXTURES)
+    if "--owl-profile" in entry["args"]:
+        monkeypatch.setattr("ontolint.engine.shutil.which", lambda _name: "docker")
+        monkeypatch.setattr(
+            "ontolint.adapters.robot.subprocess.run",
+            lambda command, **_kwargs: subprocess.CompletedProcess(command, 0, "", ""),
+        )
     if entry["kind"] in {"quality-snapshot", "baseline"}:
         out = tmp_path / entry["file"]
         main([str(out) if arg == "{out}" else arg for arg in entry["args"]])

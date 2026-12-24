@@ -307,11 +307,12 @@ def _severity_summary(findings: Sequence[Finding]) -> dict[str, int]:
     return dict(Counter(x.severity for x in findings))
 
 
-def _execution_dicts(executions: Sequence[RuleExecution]) -> list[dict[str, str | list[str]]]:
-    """Each execution as JSON; ``results`` only when the execution has some, so no other record changes."""
+def _execution_dicts(executions: Sequence[RuleExecution]) -> list[dict[str, Any]]:
+    """Each execution as JSON; ``results`` and ``image`` only when it has them, so no other record changes."""
     return [
         {"rule": x.rule_id, "status": x.status.value, "detail": x.detail}
         | ({"results": list(x.results)} if x.results else {})
+        | ({"image": x.image.to_dict()} if x.image is not None else {})
         for x in executions
     ]
 

@@ -138,7 +138,11 @@ in ``--select`` or ``--ignore`` (by id, or as the ``INPUT`` or ``TOOL`` family) 
   message groups the violations by kind and subject (at most 10 kinds, 5 subjects each) and the full report
   goes in ``details``.  Any other exit without such a list (a missing image, a Docker, Java or permission
   error) is no verdict on the ontology: the rule is ``failed`` with ROBOT's output quoted up to 500 characters
-  (TOOL001, exit ``2``), as are a timeout and a failure to start ``docker``.
+  (TOOL001, exit ``2``), as are a timeout and a failure to start ``docker``.  An executed SEM001 records the image it
+  ran in, as ``image`` in its execution of the JSON report: the ``--robot-image`` reference, the image ID, and the
+  ROBOT version and ``robot.jar`` SHA-256 labels that ``docker/robot/Dockerfile`` sets, read with one ``docker image
+  inspect`` per run after the first ROBOT run.  Anything the image does not say or that cannot be read is
+  ``unknown``, never filled from elsewhere, and changes neither the verdict nor the exit code.
   Confidence ``certain``: the verdict is the OWL API's.  Why error: the user asked for this profile explicitly,
   and an ontology outside it cannot be relied on by the tools and reasoners built for that profile.
 """

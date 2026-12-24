@@ -176,6 +176,13 @@ LEX004 findings (``Duplicate-Two`` and ``Eq1``; the five kitchen entries, none r
 ``differential.json`` was regenerated: every changed line is a ``sha256``, a finding count, or one of the two added
 LEX004 findings in the five kitchen linter snapshots. ``identities.json`` only gained the new positive case. LEX016
 (a deprecated term no longer owns a label) moved no finding in any snapshot.
+
+Deliberate golden update (issue #373): an executed SEM001 records the image it ran in, ``image`` in its execution
+of the JSON report. The fake ROBOT of the ``json_robot_ok`` and ``json_robot_fail`` cases answers ``docker image
+inspect`` with no JSON, so the record is the reference and three ``unknown``. Before regenerating, each case's
+report was rendered by the ``v0.20.0`` source and by this change: the only difference is that object (195 characters
+once compacted), so only their four ``to_file`` and ``to_stdout`` hashes moved; no finding, exit code, text or SARIF
+output, legacy JSON view or ``legacy_rules.json`` entry did.
 """
 
 from __future__ import annotations
