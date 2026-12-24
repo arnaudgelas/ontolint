@@ -212,6 +212,13 @@ the SARIF `invocation.properties.ontolintExit`, a `toolExecutionNotifications` e
 `executionSuccessful` is `false` for both), an `Exit status 2:` block under the text report, and the `Rules that delivered no verdict` and `Measurements that failed` blocks of the Markdown summary. A run that exits 0 or 1 has none of these, so its
 output keeps its shape. The reasons are listed rules first (in report order), then measurements.
 
+The exit status is decided without the `kind`; the `kind` is the tool's best account of the cause, so a consumer may show it but should not
+branch on `rule_timeout` versus `rule_failed`. A rule that checks the quality budgets (`METRIC014`) gives `budget_unmeasured` whatever stopped
+it. A rule gives `rule_timeout` when its backend raised a timeout (a SHACL validation stopped at `max_validation_seconds`, ROBOT stopped at
+`--robot-timeout`), decided from the exception's class where it was raised, not from the message. A backend that reports running out of time
+as an ordinary error (a message that only says "timed out", such as a container runtime's own error in ROBOT's output) gives `rule_failed`
+(issue #268).
+
 The `kind` is an open enumeration (table above). A run that stops before it has a report (an input that does not parse, a policy rejected as
 `GOV020`, an unknown rule, a usage error, an internal error, an output that cannot be written) has nothing to put a reason in: it prints it on
 stderr, and the kinds it uses are `input_unparseable`, `input_rejected`, `config_invalid`, `policy_rejected`, `snapshot_unreadable`,
