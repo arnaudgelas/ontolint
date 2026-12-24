@@ -21,6 +21,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from jsonschema.exceptions import ValidationError
 from jsonschema.validators import validator_for
 from test_report_compatibility import CLOSED_PLACES, ENTRIES, FOLDER_OF, MAPS, current_document
 
@@ -295,3 +296,31 @@ def test_the_version_the_code_writes_has_a_schema_file_of_that_name(
     name = f"{base}.v{version}"
     assert f"{name}.schema.json" in _shipped(), f"the code writes {base} version {version}, and no {name} is shipped"
     assert _valid(document, schema(name))
+
+
+# --- the README recipe --------------------------------------------------------------------------------------------
+
+
+def _recipe() -> str:
+    readme = (ROOT / "README.md").read_text(encoding="utf-8")
+    section = readme.split("\n## Validate a JSON report\n", 1)[1].split("\n## ", 1)[0]
+    return section.split("\n```python\n", 1)[1].split("\n```", 1)[0]
+
+
+def test_the_readme_recipe_validates_a_report_and_finds_the_schema_by_its_version(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    recipe = _recipe()
+    assert "importlib.resources" in recipe
+    report = _run(["kitchen_sink.ttl"], monkeypatch)
+    monkeypatch.chdir(tmp_path)
+
+    def run_with(document: Any) -> None:
+        (tmp_path / "report.json").write_text(json.dumps(document), encoding="utf-8")
+        exec(compile(recipe, "README.md recipe", "exec"), {})  # noqa: S102 -- the README's own snippet
+
+    run_with(report)
+    with pytest.raises(ValidationError):
+        run_with({**report, "findings": {}})
+    with pytest.raises(FileNotFoundError):  # a later version has its own file name, so this release has no schema
+        run_with({**report, "schema_version": 2})

@@ -185,7 +185,8 @@ paths of the samples are pinned by `tests/test_report_compatibility.py` like any
 **A version bump is a new schema file.** A schema is named `<document>.v<N>.schema.json`, and `N` is the version its `const` pins. A
 release that bumps a document's version key ships the new version under the new name (`lint-report.v2.schema.json`): the tests fail when the
 code writes a version with no file of that name, and when a file pins a version its name does not say, so the `const` of
-`lint-report.v1.schema.json` cannot be edited to 2 instead.
+`lint-report.v1.schema.json` cannot be edited to 2 instead. A consumer finds the schema of a report from its version key, as the README
+recipe does.
 
 ## The two documents ontolint reads (issue #265)
 

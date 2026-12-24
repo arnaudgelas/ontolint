@@ -93,6 +93,25 @@ When ontolint stops before writing a report (exit `2`: a usage error in `args`, 
 
 The Action supports Linux and macOS runners. The CLI also runs on Windows. See the [Action guide](https://github.com/arnaudgelas/ontolint/blob/main/docs/github-action.md) for options, release verification and the separate code scanning upload step.
 
+## Validate a JSON report
+
+The JSON Schema of `--format json` ships in the package, one file per `schema_version`. To check a report in Python, install `jsonschema` beside ontolint (`pip install ontolint jsonschema`; ontolint does not depend on it):
+
+```python
+import json
+from importlib.resources import files
+from pathlib import Path
+
+from jsonschema import Draft202012Validator
+
+report = json.loads(Path("report.json").read_text(encoding="utf-8"))
+name = f"lint-report.v{report['schema_version']}.schema.json"  # a new version is a new file name
+schema = json.loads(files("ontolint").joinpath("schemas", name).read_text(encoding="utf-8"))
+Draft202012Validator(schema).validate(report)  # raises jsonschema.ValidationError
+```
+
+The schemas accept keys they do not know, so a report that gains a key in a later release, with the same `schema_version`, still validates. See the [report compatibility policy](https://github.com/arnaudgelas/ontolint/blob/main/docs/report-compatibility.md#what-the-schemas-leave-open-issue-264).
+
 ## Documentation
 
 - [Command-line guide](https://github.com/arnaudgelas/ontolint/blob/main/docs/cli.md) for installation, profiles, rule selection and exit codes. Run `ontolint --explain RULE_ID` to look up a finding.
