@@ -61,6 +61,18 @@ instance is. Since #376 the alerts of an upload are read from **that upload's ow
 earlier upload's at the same commit (every upload of a run is at one commit, so the instance's `commit_sha` cannot tell them
 apart); they stay in the snapshots as context (what is open on the ref, what was fixed, which commit an instance was seen on). The workflow does the reading in `scripts/observe_sarif_alerts.py`, which is tested on the shape of the API's answers.
 
+**Only the snapshot taken before the run reads the instances.** Reading them costs one request per open alert, and the ref
+gathers alerts as the run goes on. Run 51367090830 (2026-12-23) read them after every upload: the 25 snapshots it took had
+made 4,579 instance requests (276 to 411 each once the first uploads were in) when, half an hour in, the rate limit of its
+`GITHUB_TOKEN` refused every call ("API rate limit exceeded for installation"), with the second uploads, each after more
+alerts than the last, still to come. The adopt uploads, every second upload and every
+`cleanup` job failed, so that run is evidence of nothing and left 549 alerts open on its branch. The snapshot after an upload
+no longer reads them (`--with-instances` is given to `preflight`'s alone, which `check-clean` reads): it keeps each open
+alert's most recent instance, which the alert list returns at no cost, and the table, which reads a complete upload from its
+own analysis and the ref's open alerts by number only, reads the same cells. It costs four calls whatever the ref holds (the
+open and the fixed alerts, the analyses and the upload's SARIF, plus a request per hundred alerts for the lists). A reading
+that needs the instances of a snapshot taken without them fails instead of finding none.
+
 It lints `tests/fixtures/kitchen_sink.ttl` and the small files of `tests/fixtures/sarif_observation/` with the Action of the
 checkout (which installs the release its `pyproject.toml` names, so that release must carry the flag: 0.16.0 and every later
 release do), uploads the reports, queries the alerts API after each upload and writes a table to the job summary, with the
