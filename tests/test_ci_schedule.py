@@ -377,3 +377,17 @@ def test_the_reporter_opens_an_issue_for_a_red_timing_controls_run() -> None:
     name = _workflow("timing-controls.yml")["name"]
 
     assert name in reporter["on"]["workflow_run"]["workflows"]
+
+
+def test_the_triage_of_a_smoke_job_cancelled_without_a_runner_matches_the_workflow() -> None:
+    """A smoke job GitHub gave no runner is re-run; one a newer push superseded is not; the page says which (#399)."""
+    section = SCHEDULE[SCHEDULE.index("### A smoke job that never got a runner") :]
+    workflow = _workflow("smoke.yml")
+    (job,) = workflow["jobs"].values()
+
+    assert "`The job was not acquired by Runner of type hosted even after multiple attempts`" in section
+    assert "`gh run rerun RUN_ID --failed`" in section, "a starved job is re-run, not read as green"
+    assert f"for {workflow['name']}-<ref> exists`" in section, "the message a concurrency cancel carries"
+    assert workflow["concurrency"]["cancel-in-progress"] is True, "a newer push cancels the older smoke run"
+    assert "github.ref" in workflow["concurrency"]["group"], "only a run of the same branch or pull request"
+    assert f"`timeout-minutes: {job['timeout-minutes']}`" in section
