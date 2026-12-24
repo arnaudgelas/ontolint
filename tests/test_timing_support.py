@@ -105,10 +105,11 @@ def test_the_best_of_all_eight_runs_of_each_size_is_kept_each_size_on_its_own(
 ) -> None:
     monkeypatch.setattr(timing_support, "repeats_for", lambda *_args: 1)
     # The time of the four calls of each run of the small size, and of the one call of each run of the large one. The
-    # best small run is the seventh and the best large one the last: past the fewest rounds, and not of the same
-    # round, since each size keeps its own best (the ratio is not of a pair measured side by side).
+    # best small run is the seventh and the best large one the sixth: past the fewest rounds, neither first nor last
+    # (keeping the first or the last run would not pass), and not of the same round, since each size keeps its own
+    # best (the ratio is not of a pair measured side by side).
     small_runs = iter([2.0, 0.6, 1.2, 0.8, 0.9, 1.0, 0.4, 0.5])
-    large_runs = iter([4.0, 3.0, 1.1, 5.0, 1.5, 1.2, 2.0, 0.9])
+    large_runs = iter([4.0, 3.0, 1.1, 5.0, 1.5, 0.9, 2.0, 1.2])
     count = {"small": 0, "large": 0}
 
     def small() -> None:
