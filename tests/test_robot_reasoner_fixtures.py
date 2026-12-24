@@ -5,6 +5,9 @@ first tests read it and state, in code, each row of the ADR's tables that these 
 needed.  The last test runs the real image and compares, and runs only when ``ONTOLINT_ROBOT_IMAGE`` names one (the
 Validation workflow sets it), so a ROBOT release that rewords a message fails there first.
 
+The roots that declare an import are also run on the copy Option F of the ADR's section 6 would reason over (#371): the
+offline tests make that copy again from the committed original and check it is the one the image was given.
+
 Nothing here is an adapter or defines a verdict: ADR 0001 is Proposed (#176) and the parser contract is not written.
 """
 
@@ -12,6 +15,7 @@ Nothing here is an adapter or defines a verdict: ADR 0001 is Proposed (#176) and
 
 from __future__ import annotations
 
+import hashlib
 import importlib.util
 import json
 import os
@@ -31,7 +35,9 @@ fixtures = importlib.util.module_from_spec(spec)
 sys.modules["robot_fixtures"] = fixtures
 spec.loader.exec_module(fixtures)
 
-RECORDED: dict[str, Any] = json.loads(fixtures.EXPECTED.read_text(encoding="utf-8"))["cases"]
+EXPECTED: dict[str, Any] = json.loads(fixtures.EXPECTED.read_text(encoding="utf-8"))
+RECORDED: dict[str, Any] = EXPECTED["cases"]
+MATERIALISED: dict[str, Any] = EXPECTED["materialised"]
 LABELS = [label for label, _command in fixtures.COMMANDS]
 HERMIT, ELK = "reason-HermiT", "reason-ELK"
 ADVERSE = "ERROR org.obolibrary.robot.ReasonerHelper - "
@@ -45,9 +51,15 @@ def case(name: str) -> dict[str, Any]:
 def test_every_fixture_file_is_a_case_or_an_import_of_one() -> None:
     files = {path.name for path in fixtures.FIXTURES.iterdir() if path.name != "expected.json"}
     assert set(fixtures.CASES) <= files
-    assert files - set(fixtures.CASES) == {"catalog-v001.xml", "import-inconsistent-part.ttl"}
+    assert files - set(fixtures.CASES) == {
+        "catalog-v001.xml",
+        "import-inconsistent-part.ttl",
+        "import-el-outside-part.ttl",
+    }
     assert set(RECORDED) == set(fixtures.CASES)
     assert all(set(RECORDED[name]) == set(LABELS) for name in RECORDED)
+    assert set(MATERIALISED) == set(fixtures.MATERIALISED) <= set(fixtures.CASES)
+    assert all(set(MATERIALISED[name]["commands"]) == set(LABELS) for name in MATERIALISED)
 
 
 def test_a_consistent_file_inside_both_profiles_is_silent_and_writes_the_reasoned_ontology() -> None:
@@ -94,12 +106,15 @@ def test_input_outside_el_is_silent_for_elk_and_rejected_by_the_el_profile_run()
 def test_every_profile_report_names_the_profile_it_was_run_for() -> None:
     """ADR 0001 section 4, point 2 (#370): an accepting report is checked for the requested profile from its own header.
 
-    That is only possible because ROBOT names the profile in the report.  Here, for every case: a run that accepted
-    starts with its own profile's header, and every report header names the profile of the command, never the other.
+    That is only possible because ROBOT names the profile in the report.  Here, for every case and every materialised
+    copy (#371): a run that accepted starts with its own profile's header, and every report header names the profile of
+    the command, never the other.
     """
     headers = {"profile-DL": "OWL 2 DL Profile Report: ", "profile-EL": "OWL 2 EL Profile Report: "}
+    runs = list(RECORDED.items())
+    runs += [(f"{name} materialised", entry["commands"]) for name, entry in MATERIALISED.items()]
     accepted = 0
-    for name, commands in RECORDED.items():
+    for name, commands in runs:
         for label, header in headers.items():
             first = commands[label]["first_line"]
             other = next(text for key, text in headers.items() if key != label)
@@ -109,7 +124,9 @@ def test_every_profile_report_names_the_profile_it_was_run_for() -> None:
                 assert first == header + "[Ontology and imports closure in profile]", (name, label)
             elif "Profile Report" in first:
                 assert first.startswith(header + "Ontology and imports closure NOT in profile."), (name, label)
-    assert accepted == 11  # DL accepts 6 cases, EL the same but el-outside; the other 4 load-fail or are OWL Full
+    # DL accepts 7 cases, EL the same but el-outside and import-el-outside-root; the other 5 load-fail or are OWL Full.
+    # Both profiles accept each of the 4 materialised copies.
+    assert accepted == 7 + 5 + 4 * 2
 
 
 @pytest.mark.parametrize("name", ["malformed.ttl", "truncated.ttl"])
@@ -124,13 +141,24 @@ def test_input_ROBOT_cannot_read_ends_on_exit_1_with_no_verdict_and_no_output(na
         assert not any(line.startswith(ADVERSE) for line in case(name)[label]["log"])
 
 
-def test_a_declared_import_ROBOT_cannot_load_fails_every_command() -> None:
+@pytest.mark.parametrize(
+    ("name", "iri"),
+    [
+        ("import-unresolvable.ttl", "file:/w/absent.ttl"),
+        ("import-remote.ttl", "http://purl.obolibrary.org/obo/bfo.owl"),
+    ],
+)
+def test_a_declared_import_ROBOT_cannot_load_fails_every_command(name: str, iri: str) -> None:
+    # an absent file on the read-only mount, and a remote IRI the container cannot reach with --network none
     for label in LABELS:
-        record = case("import-unresolvable.ttl")[label]
+        record = case(name)[label]
         assert record["exit"] == 1
         first = record["first_line"] if label.startswith("profile") else record["log"][0]
-        assert first.startswith("org.semanticweb.owlapi.model.UnloadableImportException: Could not load imported")
-    assert case("import-unresolvable.ttl")[HERMIT]["wrote_output"] is False
+        assert first.startswith(
+            f"org.semanticweb.owlapi.model.UnloadableImportException: Could not load imported ontology: <{iri}>"
+        )
+    for label in (HERMIT, ELK):
+        assert case(name)[label]["wrote_output"] is False
 
 
 def test_a_loaded_import_decides_the_verdict_and_the_same_root_without_it_passes_for_the_file_alone() -> None:
@@ -142,6 +170,53 @@ def test_a_loaded_import_decides_the_verdict_and_the_same_root_without_it_passes
             "wrote_output": True,
         }
     assert case("import-inconsistent-root.ttl")["profile-DL"]["accepted"] is True  # profile and reasoner see one graph
+
+
+def test_the_profile_run_loads_the_import_the_reasoner_run_loads() -> None:
+    # the import is outside EL: the EL profile run on the root names it, ELK on the same root says nothing (#371)
+    result = case("import-el-outside-root.ttl")
+    assert result["profile-EL"]["accepted"] is False
+    assert result["profile-EL"]["violation_kinds"] == {"Class expressions not allowed in profile": 1}
+    assert result[ELK] == {"exit": 0, "log": [], "wrote_output": True}
+    assert MATERIALISED["import-el-outside-root.ttl"]["commands"]["profile-EL"]["accepted"] is True
+
+
+@pytest.mark.parametrize("name", fixtures.MATERIALISED)
+def test_the_materialised_copy_is_made_from_the_committed_original_without_its_imports(
+    name: str, tmp_path: Path
+) -> None:
+    from rdflib import Graph, URIRef  # noqa: PLC0415
+
+    imports = URIRef(fixtures.OWL_IMPORTS)
+    original = fixtures.FIXTURES / name
+    copy = tmp_path / "copy.nt"
+    made = fixtures.materialise(original, copy)
+    recorded = {key: value for key, value in MATERIALISED[name].items() if key != "commands"}
+    assert made == recorded  # the step recorded with the image is the one run here, on the committed file
+    assert made["input_sha256"] == hashlib.sha256(original.read_bytes()).hexdigest()
+    assert made["copy_sha256"] == hashlib.sha256(copy.read_bytes()).hexdigest()
+    given, written = Graph().parse(original, format="turtle"), Graph().parse(copy, format="nt")
+    assert sorted(str(iri) for iri in given.objects(None, imports)) == made["dropped_imports"] != []
+    assert not list(written.triples((None, imports, None)))
+    given.remove((None, imports, None))
+    assert set(given) == set(written)  # only the declarations are dropped
+
+
+@pytest.mark.parametrize("name", fixtures.MATERIALISED)
+def test_every_command_on_the_materialised_copy_passes_for_the_file_alone(name: str) -> None:
+    commands = MATERIALISED[name]["commands"]
+    for label in ("profile-DL", "profile-EL"):
+        assert commands[label]["accepted"] is True
+    for label in (HERMIT, ELK):
+        assert commands[label] == {"exit": 0, "log": [], "wrote_output": True}
+
+
+def test_the_same_original_file_is_inconsistent_with_its_import_and_passes_as_a_single_file() -> None:
+    name = "import-inconsistent-root.ttl"
+    for label in (HERMIT, ELK):
+        assert case(name)[label]["log"] == [INCONSISTENT]  # Option C: the closure the catalogue resolves
+        assert MATERIALISED[name]["commands"][label]["exit"] == 0  # Option F: the copy without the declaration
+    assert MATERIALISED[name]["dropped_imports"] == ["https://e.test/robot/part"]
 
 
 def test_a_profile_report_is_reduced_to_what_is_stable() -> None:
@@ -178,11 +253,24 @@ def test_a_difference_names_the_case_and_the_command() -> None:
     assert fixtures.differences({"cases": RECORDED}, {"cases": RECORDED}) == []
 
 
+def test_a_difference_in_a_materialised_run_names_the_step_or_the_command() -> None:
+    changed = json.loads(json.dumps(EXPECTED))
+    changed["materialised"]["import-remote.ttl"]["commands"][ELK]["exit"] = 1
+    changed["materialised"]["import-remote.ttl"]["copy_sha256"] = "0" * 64
+    changed["materialised"]["a-new-root.ttl"] = changed["materialised"]["import-remote.ttl"]
+    found = fixtures.differences(EXPECTED, changed)
+    assert len(found) == 3
+    assert found[0].startswith("import-remote.ttl materialised: expected ")
+    assert found[1].startswith("import-remote.ttl materialised reason-ELK: expected ")
+    assert found[2] == "a-new-root.ttl: observed but not recorded (materialised)"
+    assert fixtures.differences(EXPECTED, EXPECTED) == []
+
+
 IMAGE = os.environ.get("ONTOLINT_ROBOT_IMAGE")
 
 
 @pytest.mark.skipif(not IMAGE or shutil.which("docker") is None, reason="set ONTOLINT_ROBOT_IMAGE to a ROBOT image")
 def test_the_robot_image_says_what_the_fixtures_recorded() -> None:
     assert IMAGE is not None
-    found = fixtures.differences({"cases": RECORDED}, fixtures.observe_all(IMAGE))
+    found = fixtures.differences(EXPECTED, fixtures.observe_all(IMAGE))
     assert found == []
