@@ -44,6 +44,47 @@ need on the order of 10 GiB. That is an extrapolation, not a measurement, and th
 findings. The default is unchanged: lowering it would refuse closures that lint today, and a memory-aware refusal would
 make a result depend on the machine. Set `max_triples` in the policy file when a runner has less memory than that.
 
+## Blank-node identities in SHACL with a background (issue #28)
+
+When the shapes import an ontology, SHACL validates the linted file merged with it, and `engine._shacl_with_background`
+keeps only the results that are the file's. To compare, it names every node the file mentions, each blank one by its
+`stable_blank_id` in the merged graph. Measured with
+`uv run python tests/benchmarks/blank_identity_cost.py DATA BACKGROUND --repeat 7` (median of 7 calls of the whole
+step, and of the time spent in `stable_blank_id` within it; Python 3.13.7, rdflib 7.6.0, pySHACL 0.40.2, Apple M4 Pro,
+14 cores, macOS, on `2b10bc9`, measured 2026-12-24). The machine was shared with other jobs, so the script prints
+process CPU time next to wall time: the table gives wall time, the CPU shares were within 1.2 points of it, and
+earlier runs under heavier load gave shares within 2 points of these (PATO 5.9 to 6.7 %). The files are the ones
+pinned, by commit and SHA-256, in [`validation/metric-corpus.json`](validation/metric-corpus.json)
+(`uv run python scripts/metric_corpus.py fetch DIR`). The shapes are the script's `TBOX_SHAPES`, two shapes that
+visit every restriction and every class: few shapes make validation cheap, so the shares are an upper bound for
+real shapes.
+
+| Linted file (background) | Triples | Blank nodes | Step | Identities | Share | Results on a background blank's identity |
+| --- | --- | --- | --- | --- | --- | --- |
+| `cco-merged.ttl` (`bfo-2020-core.ttl`) | 13,875 | 689 | 0.30 s | 0.012 s | 3.9 % | 96 of 207 |
+| `pato-base.owl` (`ro-core.owl`) | 36,224 | 3,200 | 0.63 s | 0.042 s | 6.7 % | 6 of 409 |
+| `iao.owl` (`ro-core.owl`) | 5,210 | 371 | 0.09 s | 0.006 s | 6.5 % | 12 of 38 |
+| synthetic, 1,000 classes x 4 restrictions (`--synthetic 1000`) | 24,000 | 7,000 | 0.97 s | 0.118 s | 12.1 % | 0 of 1,000 |
+| synthetic, 4,000 classes (`--synthetic 4000`) | 96,000 | 28,000 | 2.86 s | 0.373 s | 13.0 % | 0 of 4,000 |
+
+The whole run of `ontolint pato-base.owl --shapes ... --timing` (the same shapes, importing `ro-core.owl` through a
+catalog) took 3.6 s (median of 3), 0.9 s of it in `adapter:SHACL001`: the identities are about 1 % of the run. They
+add one 14-character string per blank node (3,200 on PATO), little beside the step's peak of 76 MiB (tracemalloc).
+
+**Decision: no optimisation.** The issue proposed computing identities only for the blank foci of the results. A
+prototype of that filter (not merged; a property test held it to the current filter, with identical findings) removes
+the cost only when no result names a blank node of the background. A result about one of the file's blank nodes is
+the file's by the node itself, but a result about a background blank node is kept exactly when one of the file's
+blank nodes has the same identity, and that takes the identities of the file's blank nodes. The case is common, not a
+corner: CCO's merged file holds BFO's axioms and IAO holds RO's, so 166 of the 175 blank nodes of `bfo-2020-core.ttl`
+and 44 of the 50 of `ro-core.owl` have the identity of a blank node of the linted file (none for PATO). Every corpus
+run above has results on a background blank node's identity (last column: the background has restrictions of its
+own, and the shapes visit them), so the prototype computed all 689, 3,200 and 371 identities as before; only the
+synthetic run, whose background has no blank nodes, skipped them. A filter that also spared those runs would have to
+find the file's blank nodes that could share an owner and content with the background's without computing their
+identities: more code in the filter that decides which findings a user sees, to save at most 0.04 s, about 1 % of a
+run, on these files. Measure again if a report shows this step dominating a run.
+
 ## Findings and fixes
 
 1. **Recursion limit (fixed).** CLS005 raised `RecursionError` beyond roughly 500-1000 classes.
