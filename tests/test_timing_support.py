@@ -174,6 +174,29 @@ def test_a_callable_that_never_moves_the_clock_fails_with_the_count_instead_of_r
     assert calls["n"] < 2 * timing_support.MAX_CALLS
 
 
+def test_a_warm_run_a_little_short_of_its_share_is_measured_again(clock: FakeClock, _all_rounds: None) -> None:
+    # Warm calls cost 0.7 of their share: under the 0.9 that SHORTEST_KEPT_SECONDS allows, so the calls double once.
+    calls = {"small": 0, "large": 0}
+    share = MIN_MEASURED_SECONDS / SIZE_FACTOR
+    small = counting(clock, calls, "small", lambda n: share if n == 1 else 0.7 * share)
+    small_seconds, _ = timing_support.measure(small, counting(clock, calls, "large", lambda _n: MIN_MEASURED_SECONDS))
+    assert small_seconds == pytest.approx(2 * 0.7 * share)
+    assert calls["small"] == 1 + timing_support.REPEATS * (4 + 8)
+
+
+def test_the_budget_starts_again_after_a_recalibration(clock: FakeClock) -> None:
+    # Warm small calls cost half their share, so the first pass (eight rounds of 0.5 + 1.25 minimums, 14 in all) is
+    # measured again with twice the calls. That pass, of rounds of 1 + 2.5 minimums, keeps all eight (24.5 measured
+    # after seven, under the 32 of the budget) only if the 14 of the first pass are not counted: with them it would
+    # stop after six (31.5 after five).
+    calls = {"small": 0, "large": 0}
+    share = MIN_MEASURED_SECONDS / SIZE_FACTOR
+    small = counting(clock, calls, "small", lambda n: share if n == 1 else share / 2)
+    large = counting(clock, calls, "large", lambda _n: 1.25 * MIN_MEASURED_SECONDS)
+    assert timing_support.measure(small, large) == pytest.approx((share, 2.5 * MIN_MEASURED_SECONDS))
+    assert calls == {"small": 1 + timing_support.REPEATS * (4 + 8), "large": timing_support.REPEATS * (1 + 2)}
+
+
 @pytest.fixture
 def asked(monkeypatch: pytest.MonkeyPatch) -> list[int]:
     """The number of calls each timed run is asked for, with MAX_CALLS at 64: a fourth of it is 16."""
@@ -243,7 +266,8 @@ def test_a_ratio_under_the_limit_after_one_over_it_ends_the_measurements(monkeyp
 def test_the_message_lists_every_measurement_and_the_rule(monkeypatch: pytest.MonkeyPatch) -> None:
     results = iter([(0.01, 0.16), (0.01, 0.12)])
     monkeypatch.setattr(timing_support, "measure", lambda _small, _large: next(results))
-    rule = r"limit 6x; every one of 2 measurements was at or over it: 16\.0x, 12\.0x"
+    # The headline gives the last measurement, the one that decided; the list gives them all.
+    rule = r"took 0\.120s against 0\.010s: 12\.0x.*every one of 2 measurements was at or over it: 16\.0x, 12\.0x"
     with pytest.raises(AssertionError, match=rule):
         assert_linear(lambda: None, lambda: None)
 
