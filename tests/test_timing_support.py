@@ -174,6 +174,47 @@ def test_a_callable_that_never_moves_the_clock_fails_with_the_count_instead_of_r
     assert calls["n"] < 2 * timing_support.MAX_CALLS
 
 
+@pytest.fixture
+def asked(monkeypatch: pytest.MonkeyPatch) -> list[int]:
+    """The number of calls each timed run is asked for, with MAX_CALLS at 64: a fourth of it is 16."""
+    monkeypatch.setattr(timing_support, "MAX_CALLS", 64)
+    counts: list[int] = []
+    seconds = timing_support._seconds  # noqa: SLF001
+
+    def spied(run: Callable[[], object], times: int) -> float:
+        counts.append(times)
+        return seconds(run, times)
+
+    monkeypatch.setattr(timing_support, "_seconds", spied)
+    return counts
+
+
+def test_the_calibration_goes_up_to_a_fourth_of_the_maximum_calls(clock: FakeClock, asked: list[int]) -> None:
+    # 16 calls of a sixtieth reach a fourth of the minimum, 8 do not: 16 is MAX_CALLS // 4, the largest it may give.
+    assert timing_support.repeats_for(clock.costing(MIN_MEASURED_SECONDS / 60), MIN_MEASURED_SECONDS / 4) == (
+        timing_support.MAX_CALLS // SIZE_FACTOR
+    )
+    assert asked == [1, 2, 4, 8, 16]
+
+
+def test_the_calibration_fails_rather_than_go_past_a_fourth_of_the_maximum_calls(
+    clock: FakeClock, asked: list[int]
+) -> None:
+    # 16 calls of a seventieth fall short of a fourth of the minimum; 32 would reach it, but would ask a small run of
+    # 128 calls, twice MAX_CALLS.
+    with pytest.raises(AssertionError, match=r"not reached in 16 calls"):
+        timing_support.repeats_for(clock.costing(MIN_MEASURED_SECONDS / 70), MIN_MEASURED_SECONDS / 4)
+    assert asked == [1, 2, 4, 8, 16]
+
+
+def test_a_small_run_at_the_largest_calibration_asks_for_exactly_the_maximum(
+    clock: FakeClock, asked: list[int], _all_rounds: None
+) -> None:
+    timing_support.measure(clock.costing(MIN_MEASURED_SECONDS / 60), clock.costing(MIN_MEASURED_SECONDS))
+    assert max(asked) == timing_support.MAX_CALLS  # the small runs: 4 times the 16 calls of the calibration
+    assert asked[5:] == [64, 16] * timing_support.REPEATS
+
+
 def test_one_disturbed_measurement_does_not_fail_a_linear_scan(monkeypatch: pytest.MonkeyPatch) -> None:
     results = iter([(0.012, 0.084), (0.012, 0.048)])
     monkeypatch.setattr(timing_support, "measure", lambda _small, _large: next(results))
