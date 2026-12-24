@@ -53,7 +53,7 @@ How the comparison is made:
   gave single ratios of 6.8x and 7.5x for linear scans that passed on the next run; the cause was not reproduced, and
   nothing above reproduces it either, so this is a guard against what was not explained, not a fix for it. It costs
   detection only in a narrow band: a quadratic scan is over the limit every time and fails (the negative controls of
-  ``scripts/run_timing_controls.py`` fail at about 8.5x to 16.6x from run to run), while a term whose ratio straddles
+  ``scripts/run_timing_controls.py`` fail at 8.1x to 16.7x over the runs so far), while a term whose ratio straddles
   the limit is seen less often. Two measurements assume a disturbance does not last through both. The failure message
   lists every ratio.
 - What the helper is for, and what it no longer promises: its safety envelope is gross, repeatable regressions. It
