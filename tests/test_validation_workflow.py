@@ -39,6 +39,17 @@ def test_the_job_timeout_is_the_one_the_schedule_page_states() -> None:
     assert isinstance(PARSED["jobs"]["mutation"]["timeout-minutes"], int)
 
 
+def test_a_run_on_main_is_never_cancelled_by_the_next_one_but_a_pull_request_s_is() -> None:
+    """#478 raised the mutation job to 300 minutes.  With ``cancel-in-progress: true`` a dispatch on main while the
+    Monday run (or another dispatch) was running cancelled it, so that hours of mutants gave no report.  Only a pull
+    request's run is replaced; main has no push trigger, so a merge never starts, nor cancels, a run."""
+    triggers = PARSED.get("on", PARSED.get(True))  # YAML 1.1 reads the key `on` as True
+    assert "push" not in triggers, "a push to main would start a run in the group of the running mutation job"
+    concurrency = PARSED["concurrency"]
+    assert concurrency["group"] == "${{ github.workflow }}-${{ github.ref }}"
+    assert concurrency["cancel-in-progress"] == "${{ github.event_name == 'pull_request' }}"
+
+
 def _position(name: str) -> int:
     return [step.get("name") for step in STEPS].index(name)
 

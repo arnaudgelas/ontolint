@@ -33,9 +33,11 @@ on:
 permissions:
   contents: read
 
+# A new push to a pull request replaces its run. On main (schedule and dispatch; there is no push trigger) a new run
+# waits for the one in progress instead: a mutation job runs for hours, and a dispatch must not cancel it (#300).
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
   UV_VERSION: "0.13.7"
