@@ -6,10 +6,10 @@ ontology to belong to the lexical space of its datatype, and (Section 5.2) every
 ``rdfs:Literal`` itself has no lexical space, so no literal can be typed with it.
 
 DATA003 asks RDFLib whether a lexical form is valid (``Literal.ill_typed``), and RDFLib's answer differs from XSD 1.1 in
-both directions (it accepts ``"1_0"^^xsd:integer`` and ``"inf"^^xsd:double``), so its findings are ``heuristic`` and its
-category is too.  Where it rejects what XSD 1.1 accepts for ``xsd:date``, ``xsd:dateTime`` and ``xsd:time``
-(``24:00:00``, the year ``0000``, a negative or a five-digit year), the rule does not report it; it adds no finding
-RDFLib does not make.
+both directions (it accepts ``"1_0"^^xsd:integer``, ``"inf"^^xsd:double``, ``"2020-01-01"^^xsd:dateTime`` and
+``"12:00"^^xsd:time``, which are not reported), so its findings are ``heuristic`` and its category is too.  Where it
+rejects what XSD 1.1 accepts for ``xsd:date``, ``xsd:dateTime`` and ``xsd:time`` (``24:00:00``, the year ``0000``, a
+negative or a five-digit year), the rule does not report it; it adds no finding RDFLib does not make.
 """
 
 from __future__ import annotations
