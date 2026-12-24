@@ -43,7 +43,7 @@ All rows are the recommendations of this record, except the departures above and
 | OWL010, OWL032 | warning (the whole rule) | OWL pull request #199 (closes #178) |
 | OWL045 | error (the whole rule; a repeated member is inconsistent or empties a class, see the OWL specification) | OWL pull request #199 (closes #178) |
 | OWL038 | keep error | none |
-| OWL035 | keep error; 0 of 8,258 restrictions in OWL 1 era test data carry a minimum and a maximum together ([`validation/owl-restrictions.md`](validation/owl-restrictions.md), #196) | OWL pull request for #196 |
+| OWL035 | keep error; 0 of 8,258 restrictions in OWL 1 era test data and 0 of 2,793 in two published OWL 1 era ontologies carry a minimum and a maximum together ([`validation/owl-restrictions.md`](validation/owl-restrictions.md), #196, #280); confidence stays medium | OWL pull request for #196 |
 | OWL041, OWL023 | `certain` | OWL pull request #199 (#180, confidence) |
 | OWL004, OWL007 | no change (the TODO proposal is dropped) | none |
 | SHQ011 | `\/` and `[]a]` warning, `[[a]` and every other malformed pattern error | SHQ pull request #201 (closes #179) |
@@ -75,7 +75,7 @@ All rows are the recommendations of this record, except the departures above and
   those that rest on a convention (IRI006, IRI010, IRI012, IRI016, IRI017, IRI018, LEX001, LEX002, LEX005, LEX011, LEX019,
   LEX025: by D1 their findings would be `heuristic`, which a consumer filtering on confidence would see) and ONT001, ONT003,
   ALIGN002 and LEX013, which this step did not decide. `context-dependent` rules (FAIR, OBO, ALIGN009) are outside the check.
-* Counts on corpora outside the metric corpus: SKOS001's widening is counted on 13 public SKOS vocabularies and four EMMO ontologies in [`validation/skos-preflabel.md`](validation/skos-preflabel.md) (issues #195 and #282). OWL035 is counted on OWL 1 era test data in [`validation/owl-restrictions.md`](validation/owl-restrictions.md) (issue #196). SHQ001, SHQ002 and SHQ003 on production shapes are counted in [`validation/shq-scope.md`](validation/shq-scope.md) (issue #208).
+* Counts on corpora outside the metric corpus: SKOS001's widening is counted on 13 public SKOS vocabularies and four EMMO ontologies in [`validation/skos-preflabel.md`](validation/skos-preflabel.md) (issues #195 and #282). OWL035 is counted on OWL 1 era test data (issue #196) and on two published OWL 1 era ontologies (issue #280) in [`validation/owl-restrictions.md`](validation/owl-restrictions.md). SHQ001, SHQ002 and SHQ003 on production shapes are counted in [`validation/shq-scope.md`](validation/shq-scope.md) (issue #208).
 * METRIC001 and METRIC002 rest on two flagged files; the sweep of #163 found no further case (3 true positives, no false positive, on proposed labels).
 
 ### Where each decision ships
@@ -257,10 +257,14 @@ SHQ003 1,244 / 412.
   show it. Counted on OWL 1 era test data (issue #196, [`validation/owl-restrictions.md`](validation/owl-restrictions.md)): **0 of 8,258
   restrictions** (3 repositories, 3,448 files parsed) carry both; the same bounds appear as two restrictions of one `owl:intersectionOf`
   (19 cases), which the rule accepts. The ten findings the rule reports there are malformed restrictions, not the idiom. This is no
-  estimate of how often published ontologies use the idiom (tool test data, not a random sample).
+  estimate of how often published ontologies use the idiom (tool test data, not a random sample). Counted on two published OWL 1 era
+  ontologies (issue #280, same page): **0 of 2,793 restrictions** carry both (BioPAX Level 3, one file; the Erlangen CRM / OWL, one
+  ontology in 35 files, 26 of them saved by the Protege 3 OWL plugin), and the rule reports nothing there.
 * **Recommendation: keep error. Confidence: medium.** The MAP argument (every pattern consumes one constraint triple) supports error, and
-  the count finds no file the error would punish for the idiom. Lowering would only hide a restriction OWL 2 parsers cannot map. The
-  corpus is tool test data, not published ontologies (limits on the page), so the confidence is not high.
+  the count finds no file the error would punish for the idiom. Lowering would only hide a restriction OWL 2 parsers cannot map.
+* **The confidence does not move with #280.** The published ontologies hold no counterexample, so nothing lowers it. They do not raise
+  it to high either: two ontologies, one of them a single file and the other one ontology in 35 versions, are not a sample of what
+  was published in the OWL 1 era or with Protege 3 (limits on the page), and the rest of the corpus is tool test data.
 
 ### SHQ015: invalid `sh:flags`
 
@@ -533,7 +537,7 @@ the repository, edit the spec's severity (or confidence, or category) in the rul
 
 ## Limits of this record
 
-* The OWL035 count is on the test data of three OWL tools, not on published OWL 1 ontologies ([`validation/owl-restrictions.md`](validation/owl-restrictions.md), "Limits"). Production shapes graphs are counted in [`validation/shq-scope.md`](validation/shq-scope.md): five repositories, which is a sample, not the population.
+* The OWL035 count is on the test data of three OWL tools and on two published OWL 1 era ontologies (BioPAX Level 3 and the Erlangen CRM / OWL), not on a sample of published OWL 1 ontologies ([`validation/owl-restrictions.md`](validation/owl-restrictions.md), "Limits"). Production shapes graphs are counted in [`validation/shq-scope.md`](validation/shq-scope.md): five repositories, which is a sample, not the population.
 * The Jena measurements of SHQ008, SHQ011 and SHQ015 are committed in [`tests/fixtures/jena_shacl/`](../tests/fixtures/jena_shacl/README.md) (the shapes graphs, what Jena 4.10.0 did and what ontolint reports) and checked every week by `.github/workflows/jena.yml`, so a Jena upgrade that changes one fails visibly (issue #207). pySHACL's side is `tests/test_shacl_evidence.py`. The `ontolint` half of `cases.json` records today's severities, not the evidence: a change of the severity of SHQ008, SHQ011 or SHQ015 edits that record in the same commit and gives its rationale in this document (the Jena result itself has not changed).
 * One version of each engine (pySHACL 0.40.2, Jena 4.10.0 on Java 11). Jena 5 needs Java 17 and was not run; TopBraid and the OWL API were not run.
 * The per-row file list of an accepted change is the union measured in fact 5, not a per-row split.

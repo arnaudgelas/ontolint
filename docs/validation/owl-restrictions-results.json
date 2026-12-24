@@ -1,5 +1,5 @@
 {
- "ontolint": "0.17.0",
+ "ontolint": "0.20.0",
  "rdflib": "7.6.0",
  "repositories": [
   {
@@ -4598,6 +4598,312 @@
     "test/src/test/resources/test/data/concurrency/vicodi.ttl"
    ],
    "unparsed": 20
+  },
+  {
+   "commit": "70171990c3fb6d63a95358a0877a23445ddf49c2",
+   "files": {
+    "Level3/specification/biopax-level3.owl": {
+     "OWL035": 0,
+     "min_max": 0,
+     "owl2": 0,
+     "restrictions": 56,
+     "several": 0,
+     "split_pairs": 0
+    }
+   },
+   "id": "biopax-level3",
+   "parsed": 1,
+   "skipped": [],
+   "unparsed": 0
+  },
+  {
+   "commit": "8f44be0426f60a48fa4a4b39007c43f0ef1eb464",
+   "files": {
+    "ecrm_091125.owl": {
+     "OWL035": 0,
+     "min_max": 0,
+     "owl2": 0,
+     "restrictions": 87,
+     "several": 0,
+     "split_pairs": 0
+    },
+    "ecrm_091216.owl": {
+     "OWL035": 0,
+     "min_max": 0,
+     "owl2": 0,
+     "restrictions": 87,
+     "several": 0,
+     "split_pairs": 0
+    },
+    "ecrm_091217.owl": {
+     "OWL035": 0,
+     "min_max": 0,
+     "owl2": 0,
+     "restrictions": 88,
+     "several": 0,
+     "split_pairs": 0
+    },
+    "ecrm_100302.owl": {
+     "OWL035": 0,
+     "min_max": 0,
+     "owl2": 0,
+     "restrictions": 84,
+     "several": 0,
+     "split_pairs": 0
+    },
+    "ecrm_100408.owl": {
+     "OWL035": 0,
+     "min_max": 0,
+     "owl2": 0,
+     "restrictions": 84,
+     "several": 0,
+     "split_pairs": 0
+    },
+    "ecrm_100707.owl": {
+     "OWL035": 0,
+     "min_max": 0,
+     "owl2": 0,
+     "restrictions": 84,
+     "several": 0,
+     "split_pairs": 0
+    },
+    "ecrm_101001-fu.owl": {
+     "OWL035": 0,
+     "min_max": 0,
+     "owl2": 0,
+     "restrictions": 78,
+     "several": 0,
+     "split_pairs": 0
+    },
+    "ecrm_101001.owl": {
+     "OWL035": 0,
+     "min_max": 0,
+     "owl2": 0,
+     "restrictions": 78,
+     "several": 0,
+     "split_pairs": 0
+    },
+    "ecrm_110224.owl": {
+     "OWL035": 0,
+     "min_max": 0,
+     "owl2": 0,
+     "restrictions": 78,
+     "several": 0,
+     "split_pairs": 0
+    },
+    "ecrm_110317.owl": {
+     "OWL035": 0,
+     "min_max": 0,
+     "owl2": 0,
+     "restrictions": 78,
+     "several": 0,
+     "split_pairs": 0
+    },
+    "ecrm_110404.owl": {
+     "OWL035": 0,
+     "min_max": 0,
+     "owl2": 0,
+     "restrictions": 78,
+     "several": 0,
+     "split_pairs": 0
+    },
+    "ecrm_110505.owl": {
+     "OWL035": 0,
+     "min_max": 0,
+     "owl2": 0,
+     "restrictions": 78,
+     "several": 0,
+     "split_pairs": 0
+    },
+    "ecrm_111122.owl": {
+     "OWL035": 0,
+     "min_max": 0,
+     "owl2": 0,
+     "restrictions": 78,
+     "several": 0,
+     "split_pairs": 0
+    },
+    "ecrm_111201.owl": {
+     "OWL035": 0,
+     "min_max": 0,
+     "owl2": 0,
+     "restrictions": 78,
+     "several": 0,
+     "split_pairs": 0
+    },
+    "ecrm_120111.owl": {
+     "OWL035": 0,
+     "min_max": 0,
+     "owl2": 0,
+     "restrictions": 78,
+     "several": 0,
+     "split_pairs": 0
+    },
+    "ecrm_140205.owl": {
+     "OWL035": 0,
+     "min_max": 0,
+     "owl2": 0,
+     "restrictions": 78,
+     "several": 0,
+     "split_pairs": 0
+    },
+    "ecrm_140212.owl": {
+     "OWL035": 0,
+     "min_max": 0,
+     "owl2": 0,
+     "restrictions": 78,
+     "several": 0,
+     "split_pairs": 0
+    },
+    "ecrm_140218.owl": {
+     "OWL035": 0,
+     "min_max": 0,
+     "owl2": 0,
+     "restrictions": 76,
+     "several": 0,
+     "split_pairs": 0
+    },
+    "ecrm_140220.owl": {
+     "OWL035": 0,
+     "min_max": 0,
+     "owl2": 0,
+     "restrictions": 77,
+     "several": 0,
+     "split_pairs": 0
+    },
+    "ecrm_140617.owl": {
+     "OWL035": 0,
+     "min_max": 0,
+     "owl2": 0,
+     "restrictions": 77,
+     "several": 0,
+     "split_pairs": 0
+    },
+    "ecrm_141125.owl": {
+     "OWL035": 0,
+     "min_max": 0,
+     "owl2": 1,
+     "restrictions": 77,
+     "several": 0,
+     "split_pairs": 0
+    },
+    "ecrm_150218.owl": {
+     "OWL035": 0,
+     "min_max": 0,
+     "owl2": 0,
+     "restrictions": 77,
+     "several": 0,
+     "split_pairs": 0
+    },
+    "ecrm_150716.owl": {
+     "OWL035": 0,
+     "min_max": 0,
+     "owl2": 0,
+     "restrictions": 77,
+     "several": 0,
+     "split_pairs": 0
+    },
+    "ecrm_150929.owl": {
+     "OWL035": 0,
+     "min_max": 0,
+     "owl2": 0,
+     "restrictions": 77,
+     "several": 0,
+     "split_pairs": 0
+    },
+    "ecrm_160331.owl": {
+     "OWL035": 0,
+     "min_max": 0,
+     "owl2": 0,
+     "restrictions": 77,
+     "several": 0,
+     "split_pairs": 0
+    },
+    "ecrm_160714.owl": {
+     "OWL035": 0,
+     "min_max": 0,
+     "owl2": 0,
+     "restrictions": 77,
+     "several": 0,
+     "split_pairs": 0
+    },
+    "ecrm_170309.owl": {
+     "OWL035": 0,
+     "min_max": 0,
+     "owl2": 0,
+     "restrictions": 77,
+     "several": 0,
+     "split_pairs": 0
+    },
+    "ecrm_200717.owl": {
+     "OWL035": 0,
+     "min_max": 0,
+     "owl2": 0,
+     "restrictions": 74,
+     "several": 0,
+     "split_pairs": 0
+    },
+    "ecrm_211015.owl": {
+     "OWL035": 0,
+     "min_max": 0,
+     "owl2": 0,
+     "restrictions": 74,
+     "several": 0,
+     "split_pairs": 0
+    },
+    "ecrm_231027.owl": {
+     "OWL035": 0,
+     "min_max": 0,
+     "owl2": 0,
+     "restrictions": 74,
+     "several": 0,
+     "split_pairs": 0
+    },
+    "ecrm_240220.owl": {
+     "OWL035": 0,
+     "min_max": 0,
+     "owl2": 0,
+     "restrictions": 74,
+     "several": 0,
+     "split_pairs": 0
+    },
+    "ecrm_240307.owl": {
+     "OWL035": 0,
+     "min_max": 0,
+     "owl2": 0,
+     "restrictions": 74,
+     "several": 0,
+     "split_pairs": 0
+    },
+    "ecrm_240920.owl": {
+     "OWL035": 0,
+     "min_max": 0,
+     "owl2": 0,
+     "restrictions": 74,
+     "several": 0,
+     "split_pairs": 0
+    },
+    "ecrm_current.owl": {
+     "OWL035": 0,
+     "min_max": 0,
+     "owl2": 0,
+     "restrictions": 74,
+     "several": 0,
+     "split_pairs": 0
+    },
+    "ecrm_iso2014.owl": {
+     "OWL035": 0,
+     "min_max": 0,
+     "owl2": 0,
+     "restrictions": 78,
+     "several": 0,
+     "split_pairs": 0
+    }
+   },
+   "id": "ecrm",
+   "parsed": 47,
+   "skipped": [],
+   "unparsed": 0
   }
  ]
 }

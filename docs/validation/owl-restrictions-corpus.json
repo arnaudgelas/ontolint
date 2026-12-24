@@ -1,5 +1,5 @@
 {
-  "description": "OWL 1 era RDF files counted for OWL035 (issue #196). Nothing is vendored: each repository is checked out at its commit by `scripts/owl_restriction_count.py fetch`, which refuses any other commit. Only the listed directories are checked out. The files are the test data of three OWL tools; the page says what that does and does not show.",
+  "description": "OWL 1 era RDF files counted for OWL035 (issues #196 and #280). Nothing is vendored: each repository is checked out at its commit by `scripts/owl_restriction_count.py fetch`, which refuses any other commit. Only the listed directories are checked out (a repository without `paths` is checked out whole). The first three are the test data of three OWL tools, the last two are published OWL 1 era ontologies; the page says what each does and does not show.",
   "repositories": [
     {
       "id": "jena-core-testing",
@@ -24,6 +24,21 @@
       "licence": "AGPL-3.0-only (dual-licensed with a commercial licence)",
       "paths": ["test/src/test/resources"],
       "domain": "Pellet reasoner test data (OWL 1 test suites, SWRL, Liebig tests)"
+    },
+    {
+      "id": "biopax-level3",
+      "url": "https://github.com/BioPAX/specification.git",
+      "commit": "70171990c3fb6d63a95358a0877a23445ddf49c2",
+      "licence": "LGPL, version not given: stated in the ontology's own rdfs:comment (\"This ontology is freely available under the LGPL\"); the repository has no licence file",
+      "paths": ["Level3/specification"],
+      "domain": "BioPAX Level 3, the published OWL DL ontology of the Biological Pathway Exchange standard (biopax-level3.owl)"
+    },
+    {
+      "id": "ecrm",
+      "url": "https://github.com/erlangen-crm/ecrm.git",
+      "commit": "8f44be0426f60a48fa4a4b39007c43f0ef1eb464",
+      "licence": "CC-BY-SA-3.0: stated for \"the Erlangen CRM / OWL implementation\" in the rdfs:comment of each file from ecrm_101001.owl on (40 of 47 files), and by the badge in the footer of erlangen-crm.org; the repository has no licence file, and the six files dated before October 2010 and ecrm_101001-fu.owl state none",
+      "domain": "Erlangen CRM / OWL, the published OWL DL 1.0 implementation of the CIDOC CRM: one ontology in 32 dated versions (2009 to 2024), its current, ISO 2014 and 101001-fu files, and profiles without restrictions"
     }
   ]
 }

@@ -1,4 +1,4 @@
-"""The count of OWL035 findings on OWL 1 era RDF files (scripts/owl_restriction_count.py, issue #196).
+"""The count of OWL035 findings on OWL 1 era RDF files (scripts/owl_restriction_count.py, issues #196 and #280).
 
 Offline: tiny graphs for the counting, a local git repository for the pinned fetch, and the committed manifest,
 results, page and decision record for the record.
@@ -26,7 +26,8 @@ sys.modules["owl_restriction_count"] = count
 spec.loader.exec_module(count)
 pinned = count.pinned_repos
 
-MIN_REPOSITORIES = 3
+TOOL_DATA = ("jena-core-testing", "owlapi-contract", "pellet-tests")  # the test data of three OWL tools (#196)
+PUBLISHED = ("biopax-level3", "ecrm")  # published OWL 1 era ontologies (#280); ecrm's files are at its top, so no paths
 SEVERAL_RESTRICTIONS, FINDINGS = (
     1,
     10,
@@ -392,9 +393,13 @@ PAGE = (ROOT / "docs" / "validation" / "owl-restrictions.md").read_text(encoding
 RECORD = (ROOT / "docs" / "severity-decisions.md").read_text(encoding="utf-8")
 
 
-def _all(keep: int | None = None) -> dict[str, int]:
+def _all(keep: int | None = None, ids: tuple[str, ...] | None = None) -> dict[str, int]:
     files = {
-        p: f for repo in RESULTS["repositories"] for p, f in repo["files"].items() if keep is None or f["owl2"] == keep
+        f"{repo['id']}/{p}": f
+        for repo in RESULTS["repositories"]
+        if ids is None or repo["id"] in ids
+        for p, f in repo["files"].items()
+        if keep is None or f["owl2"] == keep
     }
     return count.totals(files)
 
@@ -403,8 +408,9 @@ def test_the_committed_manifest_is_valid_and_the_results_name_its_commits() -> N
     repositories = pinned.load_manifest(ROOT / "docs" / "validation" / "owl-restrictions-corpus.json")
 
     assert [(r["id"], r["commit"]) for r in repositories] == [(r["id"], r["commit"]) for r in RESULTS["repositories"]]
-    assert len(repositories) >= MIN_REPOSITORIES
-    assert all(r["paths"] for r in repositories), "each repository is a sparse checkout of its test data"
+    assert [r["id"] for r in repositories] == [*TOOL_DATA, *PUBLISHED]
+    assert all(r.get("paths") for r in repositories if r["id"] in TOOL_DATA), "tool test data is a sparse checkout"
+    assert all("stated" in r["licence"] for r in repositories if r["id"] in PUBLISHED), "where the licence is stated"
 
 
 def test_the_page_table_is_what_the_recorded_results_render() -> None:
@@ -425,23 +431,28 @@ def test_the_generated_part_is_rewritten_between_its_markers_only(tmp_path: Path
 
 
 def test_the_figures_the_page_and_the_record_quote_are_the_recorded_results() -> None:
-    everything, owl1 = _all(), _all(0)
+    everything, owl1, tools, published = _all(), _all(0), _all(ids=TOOL_DATA), _all(ids=PUBLISHED)
     parsed = sum(r["parsed"] for r in RESULTS["repositories"])
+    parsed_tools = sum(r["parsed"] for r in RESULTS["repositories"] if r["id"] in TOOL_DATA)
     unparsed = sum(r["unparsed"] for r in RESULTS["repositories"])
 
     assert everything["min_max"] == owl1["min_max"] == 0, "the page says the idiom does not occur"
     assert (everything["several"], everything["OWL035"]) == (SEVERAL_RESTRICTIONS, FINDINGS)
+    assert published["OWL035"] == 0, "the record says the rule reports nothing on the published ontologies"
     for figure in (
         f"0 of {everything['restrictions']:,} restrictions",
         f"0 of {owl1['restrictions']:,} in files",
+        f"0 of {tools['restrictions']:,} in the tool test data and 0 of {published['restrictions']:,} in the two",
         f"{everything['split_pairs']} `owl:intersectionOf`",
         f"{unparsed} of the {parsed + unparsed:,} RDF files within the size cap",
         f"({100 * unparsed / (parsed + unparsed):.1f}%)",
     ):
         assert figure in PAGE, figure
-    assert (
-        f"**0 of {everything['restrictions']:,}\n  restrictions** (3 repositories, {parsed:,} files parsed)" in RECORD
-    )
+    tool_figure = f"**0 of {tools['restrictions']:,}\n  restrictions** ({len(TOOL_DATA)} repositories, {parsed_tools:,}"
+    assert f"{tool_figure} files parsed)" in RECORD
+    assert f"**0 of {published['restrictions']:,} restrictions** carry both" in RECORD
+    row = f"0 of {tools['restrictions']:,} restrictions in OWL 1 era test data and 0 of {published['restrictions']:,}"
+    assert f"{row} in two published" in RECORD
     assert f"({everything['split_pairs']} cases)" in RECORD
 
 
@@ -461,5 +472,6 @@ def test_the_results_record_the_versions_that_counted_them() -> None:
 
 def test_the_record_keeps_owl035_an_error_and_names_the_page() -> None:
     assert "| OWL035 | keep error;" in RECORD
+    assert "confidence stays medium |" in RECORD and "The confidence does not move with #280." in RECORD
     assert "| 7 | OWL035 | keep error (medium) | keep error |" in RECORD
     assert "validation/owl-restrictions.md" in RECORD
