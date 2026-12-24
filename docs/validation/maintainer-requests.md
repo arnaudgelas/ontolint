@@ -2,8 +2,9 @@
 
 Issue #330, part of the epic #39. [`closure-review.md`](closure-review.md) is the review this repository can do and check
 itself. It found no false positive of a rule. Whether a finding is something the ontology's own maintainers would act on, or
-a convention they chose, only they can say. This page holds the three requests, ready to post, and the place where each
-answer is recorded.
+a convention they chose, only they can say. This page holds the three requests and the place where each answer is
+recorded. A request is ready to post only once step 3 below has been run on the day it is sent: the drafts are measured at
+pinned commits and go stale as the upstreams move.
 
 **Nothing on this page has been sent.** Each request posts on a repository that is not this one, in the name of the
 ontolint maintainer, so whether to send it and what to say is that person's decision. The texts below are drafts for that
@@ -73,7 +74,7 @@ proposed change for each item. Default branch `develop`, licence BSD-3-Clause.
 >
 > Hello, and thank you for CCO. I maintain an open-source ontology linter, [ontolint](https://github.com/arnaudgelas/ontolint),
 > and I use CCO as one of the pinned ontologies I check it against. Each finding below was checked against the merged
-> graph of the closure ([the review](https://github.com/arnaudgelas/ontolint/blob/3cf1407456af4f91ffabbdfa9ce2f8d6b14a067d/docs/validation/closure-review.md)),
+> graph of the closure ([the review, as recorded at the measured ontolint commit](https://github.com/arnaudgelas/ontolint/blob/3cf1407456af4f91ffabbdfa9ce2f8d6b14a067d/docs/validation/closure-review.md)),
 > and I am not asking you to fix anything. I would like to know which of the findings below you would call correct, so that
 > I know what the linter should and should not say about an ontology like yours.
 >
@@ -117,7 +118,7 @@ Discussions are also on. Default branch `master`, licence CC-BY-4.0.
 >
 > Hello, and thank you for EMMO. I maintain an open-source ontology linter, [ontolint](https://github.com/arnaudgelas/ontolint),
 > and EMMO is one of the pinned ontologies I check it against (the closure of `emmo.ttl`, 43 files). Each finding below was
-> checked against the merged graph of the closure ([the review](https://github.com/arnaudgelas/ontolint/blob/3cf1407456af4f91ffabbdfa9ce2f8d6b14a067d/docs/validation/closure-review.md)),
+> checked against the merged graph of the closure ([the review, as recorded at the measured ontolint commit](https://github.com/arnaudgelas/ontolint/blob/3cf1407456af4f91ffabbdfa9ce2f8d6b14a067d/docs/validation/closure-review.md)),
 > and I am not asking for any change. I would like to know which of the ones below you would call correct, so that the
 > linter says only what is useful about an ontology built the way EMMO is.
 >
@@ -175,7 +176,7 @@ about with the same counts.
 >
 > Hello, and thank you for AUTOMATCE. I maintain an open-source ontology linter, [ontolint](https://github.com/arnaudgelas/ontolint),
 > and the AUTOMATCE edit file is one of the pinned ontologies I check it against. Each finding below was checked against the
-> merged graph of the closure ([the review](https://github.com/arnaudgelas/ontolint/blob/3cf1407456af4f91ffabbdfa9ce2f8d6b14a067d/docs/validation/closure-review.md)),
+> merged graph of the closure ([the review, as recorded at the measured ontolint commit](https://github.com/arnaudgelas/ontolint/blob/3cf1407456af4f91ffabbdfa9ce2f8d6b14a067d/docs/validation/closure-review.md)),
 > and I am not asking for any change. I would like to know which of the findings below you would call correct.
 >
 > Measured at commit `7b9e9880ff22ed86e076c505ee22c02a19873508`, which is older than `main`: please ignore what is fixed.
