@@ -9,8 +9,10 @@ today. The metric corpus could not say: of its 68 labelled resources 17 are not 
 
 ## Method
 
-13 public SKOS vocabularies (the data and test data of vocabulary tools, published thesauri and one set of OWL ontologies), pinned by
-commit and licence in [`skos-preflabel-corpus.json`](skos-preflabel-corpus.json). Nothing is vendored:
+17 public vocabularies: 13 SKOS vocabularies (the data and test data of vocabulary tools, published thesauri and one set of OWL
+ontologies) and, for the OWL-style case (issue #282), four repositories of the EMMO family (its core and three domain ontologies) that
+each label about 300 classes or more with `skos:prefLabel`, all pinned by commit and licence in
+[`skos-preflabel-corpus.json`](skos-preflabel-corpus.json). Nothing is vendored:
 
 ```sh
 uv run python scripts/skos_preflabel_count.py fetch DIR    # checks each repository out at its commit, refuses another
@@ -26,7 +28,7 @@ languages compared as SKOS001 compares them. The count reads every concept, the 
 fails. [`tests/fixtures/skos_nonconcept_preflabels.ttl`](../../tests/fixtures/skos_nonconcept_preflabels.ttl) holds one pair of each
 kind, which no real vocabulary does, and `tests/test_skos_preflabel_count.py` pins what the rule reports on it today and what a
 widened rule would add (six pairs), so the decision flips a test on purpose. `check` itself runs offline on the checkouts, but reproducing it means first fetching the
-13 external pinned repositories (`fetch`), so it is not part of the mandatory CI.
+17 external pinned repositories (`fetch`), so it is not part of the mandatory CI.
 
 ## Results
 
@@ -49,7 +51,11 @@ widened rule would add (six pairs), so the decision flips a test on purpose. `ch
 | skosprovider | 3 (0, 0) | 3 | 46 | 9 | 0 | 0 | 0 | 0 |
 | vocview | 4 (3, 0) | 2 | 5 | 2 | 0 | 0 | 0 | 0 |
 | sweet | 234 (3, 0) | 1 | 0 | 1 | 0 | 0 | 0 | 0 |
-| **all** | 944 (34, 0) | 694 | 25761 | 180 | 2 | 2 | 0 | 0 |
+| emmo | 71 (6, 0) | 49 | 0 | 3850 | 0 | 0 | 0 | 0 |
+| emmo-electrochemistry | 8 (4, 0) | 6 | 0 | 1065 | 0 | 0 | 0 | 0 |
+| emmo-chemical-substance | 2 (1, 0) | 1 | 0 | 701 | 0 | 0 | 0 | 0 |
+| emmo-battery | 9 (4, 0) | 5 | 0 | 304 | 0 | 0 | 0 | 0 |
+| **all** | 1034 (49, 0) | 755 | 25761 | 6100 | 2 | 2 | 0 | 0 |
 
 ### By kind of resource, all repositories
 
@@ -58,31 +64,46 @@ widened rule would add (six pairs), so the decision flips a test on purpose. `ch
 | concept | 25761 | 2 |
 | scheme | 68 | 0 |
 | collection | 108 | 0 |
-| class | 1 | 0 |
-| other | 2 | 0 |
-| untyped | 1 | 0 |
+| class | 3896 | 0 |
+| other | 2026 | 0 |
+| untyped | 2 | 0 |
 
 <!-- skos_preflabel_count.py: end -->
 
 ## Reading
 
-* **A widened rule would add no finding here.** Of 25,941 resources with a preferred label, 180 are not typed `skos:Concept` (68
-  schemes, 108 collections, 1 class, 2 of another type, 1 untyped) and none has two labels in one language: no file of the 694 with a
-  preferred label would newly fail. The two pairs that exist belong to concepts (in SKOS Play's examples), which SKOS001 already reports.
-* **The widened population is small.** Non-concepts are 0.7% of the labelled resources, and a single `owl:Class` carries a
-  preferred label (in SWEET). The cost of widening, measured here, is zero findings and zero newly failing files; its benefit, a
-  report on a defect the specification names, is not measured by this count, which finds no instance of it.
+* **A widened rule would add no finding here.** Of 31,861 resources with a preferred label, 6,100 are not typed `skos:Concept` (68
+  schemes, 108 collections, 3,896 classes, 2,026 of another type, 2 untyped) and none has two labels in one language: no file of the
+  755 with a preferred label would newly fail. The two pairs that exist belong to concepts (in SKOS Play's examples), which SKOS001
+  already reports.
+* **The classes are one family, and its zero is enforced.** 3,895 of the 3,896 classes are in the four EMMO ontologies (the other in
+  SWEET), and so are 5,920 of the 6,100 non-concepts (besides the classes, 1,634 named individuals, 385 properties, 5 resources of
+  another type and one untyped resource). Each of the four runs EMMO's `emmocheck` in its CI, and none of their configurations skips
+  its `test_number_of_labels`, which fails a class it checks that does not have exactly one `skos:prefLabel` in any language: stricter
+  than S14. Their zero is what their CI keeps out, not an observation of how often a class written by hand carries two labels: the
+  cost of widening measured here is zero findings and zero newly failing files, and its benefit, a report on a defect the
+  specification names, is not measured by this count, which finds no instance of it.
 * **No rate is derived.** The vocabularies are the ones whose repositories could be found with a stated licence, not a random sample
   of published SKOS. The count says that this corpus holds no counterexample.
 
 ## Limits
 
-* The OWL-style case (`owl:Class` or `rdfs:Class` resources labelled with `skos:prefLabel`, as in OBO-flavoured files) is covered by
-  one resource. A vocabulary written by hand in an ontology editor is where a second label is most likely, and it is the least
-  represented here.
-* 34 of the 978 RDF files within the size cap were not parsed (the formats rdflib does not read), and no file was over the cap. A
-  vocabulary in such a format that held a pair is not counted. 978 is not the number of RDF documents in the repositories.
+* The OWL-style case (`owl:Class` or `rdfs:Class` resources labelled with `skos:prefLabel`) is covered by 3,896 classes, but by one
+  community: the EMMO family, whose CI requires one preferred label per class, and one class in SWEET. No other public vocabulary with
+  a stated licence that labels a few hundred classes with `skos:prefLabel` was found (issue #282). Checked and not added, at the
+  commit given: Gist (`semanticarts/gist` `5ec06a1`, CC-BY-4.0) labels 96 classes, the Common Core Ontologies (`be687ae`,
+  BSD-3-Clause) 108, BFO 2020 (`d8144f4`, CC-BY-4.0 in its README) 72, the Industrial Ontologies Foundry ontologies (`6031d1c`,
+  CC-BY-4.0) 38, QUDT (`ee5d4dd`, CC-BY-4.0) 2, EMMO's microstructure (`2f5db1b`, CC-BY-4.0) 144 and atomistic (`a9b77c5`) 25 domains:
+  too few. FIBO (`c1a1fc1`, MIT), Brick (`104c81a`, BSD-3-Clause) and the Platform MaterialDigital core ontology (`9749f9c`,
+  CC-BY-4.0, in the files rdflib reads) label no class with `skos:prefLabel`; ENVO's edit file, PROV-O, SOSA and SSN use `rdfs:label`
+  only. The Data Privacy Vocabulary (`w3c-cg/dpv` `8c34220`) types its classes `skos:Concept` too, so they are counted as concepts,
+  and is generated from tables. EMMO's characterisation methodology domain (`01520fd`) has no licence file (its files state CC-BY-4.0)
+  and holds one ontology in eight copies. OBO-style files label classes with `rdfs:label`, so a hand-written OWL file with two
+  preferred labels in one language is still not observed.
+* 49 of the 1,083 RDF files within the size cap were not parsed (the formats rdflib does not read, and XML catalogues), and no file
+  was over the cap. A vocabulary in such a format that held a pair is not counted. 1,083 is not the number of RDF documents in the
+  repositories.
 * SKOS-XL (`skosxl:prefLabel`) and sub-properties of `skos:prefLabel` are not counted; neither does SKOS001 read them.
-* Five repositories hold 93% of the labelled resources (SKOS Play's examples alone 38%, then the two Universal Evidence thesauri,
-  tate-skos and the Geoscience Australia vocabularies), so the zero is mostly the zero of those five.
+* Five repositories hold 81% of the labelled resources (SKOS Play's examples alone 31%, then the Universal Evidence conditions and
+  outcomes thesaurus, EMMO, the interventions thesaurus and tate-skos), so the zero is mostly the zero of those five.
 * The results are not checked weekly: run `check` by hand when the rule, the manifest or rdflib changes.

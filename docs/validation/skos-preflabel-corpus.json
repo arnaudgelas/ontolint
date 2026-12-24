@@ -91,6 +91,40 @@
       "commit": "db60c8ddb1b781fbadae176f69286a2cdd5099a0",
       "licence": "CC0-1.0",
       "domain": "SWEET earth-science ontologies (owl:Class with skos:prefLabel)"
+    },
+    {
+      "id": "emmo",
+      "url": "https://github.com/emmo-repo/EMMO.git",
+      "commit": "0ed082bbd8bd84a4088e29ae1cbccda70fa20250",
+      "licence": "CC-BY-4.0",
+      "domain": "EMMO top- and middle-level ontologies (owl:Class with skos:prefLabel)",
+      "paths": [
+        "disciplines",
+        "foundation",
+        "perspectives",
+        "reference"
+      ]
+    },
+    {
+      "id": "emmo-electrochemistry",
+      "url": "https://github.com/emmo-repo/domain-electrochemistry.git",
+      "commit": "a3a2082f6f9e57707f5c1daf2bce32f32eba3240",
+      "licence": "CC-BY-4.0",
+      "domain": "EMMO electrochemistry domain ontology (owl:Class with skos:prefLabel)"
+    },
+    {
+      "id": "emmo-chemical-substance",
+      "url": "https://github.com/emmo-repo/domain-chemical-substance.git",
+      "commit": "f21d0fdcf7f8810435a1e1b0e4f06efff781f3fc",
+      "licence": "CC-BY-4.0",
+      "domain": "EMMO chemical substance domain ontology (owl:Class with skos:prefLabel)"
+    },
+    {
+      "id": "emmo-battery",
+      "url": "https://github.com/emmo-repo/domain-battery.git",
+      "commit": "c111316df55d123b34aae0f662a74258dec38e5a",
+      "licence": "CC-BY-4.0",
+      "domain": "EMMO battery domain ontology (owl:Class with skos:prefLabel)"
     }
   ]
 }
