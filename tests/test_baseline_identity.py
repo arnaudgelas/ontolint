@@ -58,6 +58,17 @@ def _messages(document: dict[str, Any]) -> list[str]:
     return [f["message"] for f in document["findings"]]
 
 
+def reword_every_message(patch: pytest.MonkeyPatch) -> None:
+    """Prefix ``Reworded: `` to every message, as a release that rewords them all would (#429), in ``RuleContext.add``:
+    every rule reports by it (``docs/adding-rules.md``); a finding reported otherwise would fail the prefix check."""
+    add = runtime.RuleContext.add
+
+    def reworded(self: runtime.RuleContext, code: str, focus: object, message: str, *args: Any, **kwargs: Any) -> None:
+        add(self, code, focus, "Reworded: " + message, *args, **kwargs)
+
+    patch.setattr(runtime.RuleContext, "add", reworded)
+
+
 # --- identity ------------------------------------------------------------------------------------------
 
 
@@ -99,8 +110,7 @@ def test_rewording_every_message_keeps_every_baselined_finding(run: Run, monkeyp
     code, before = run("a.ttl", "--write-baseline", "base.json", "--fail-on", "never")
     assert code == 0
     assert before["findings"]
-    original = runtime.RuleContext._message_text  # noqa: SLF001
-    monkeypatch.setattr(runtime.RuleContext, "_message_text", lambda self, m: "Reworded: " + original(self, m))
+    reword_every_message(monkeypatch)
 
     code, after = run("a.ttl", "--baseline", "base.json", "--fail-on", "info", "--fail-on-stale-baseline")
 
@@ -151,8 +161,7 @@ def test_a_one_file_baseline_follows_a_renamed_file_through_a_rewording(
     """Without the message, only the identity can match, and the paths differ: a one-file run is path-free."""
     run("a.ttl", "--write-baseline", "base.json", "--fail-on", "never")
     Path("renamed.ttl").write_text(CLASS_A, encoding="utf-8")
-    original = runtime.RuleContext._message_text  # noqa: SLF001
-    monkeypatch.setattr(runtime.RuleContext, "_message_text", lambda self, m: "Reworded: " + original(self, m))
+    reword_every_message(monkeypatch)
     code, document = run("renamed.ttl", "--baseline", "base.json", "--fail-on", "info", "--fail-on-stale-baseline")
     assert code == 0
     assert document["findings"] == []
@@ -215,8 +224,7 @@ def test_rewording_every_message_of_every_rule_keeps_every_baseline_matching(
             accepted.append((label, baseline.loads(baseline.dumps(baseline.build([report]))), (data, shapes, options)))
     rules = set()
     with monkeypatch.context() as patch:
-        original = runtime.RuleContext._message_text  # noqa: SLF001
-        patch.setattr(runtime.RuleContext, "_message_text", lambda self, m: "Reworded: " + original(self, m))
+        reword_every_message(patch)
         issues = engine.shacl_issues
         patch.setattr(
             engine,
