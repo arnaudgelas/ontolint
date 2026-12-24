@@ -89,6 +89,8 @@ jobs:
           fail-on: error
 ```
 
+When ontolint stops before writing a report (exit `2`: a usage error in `args`, a missing input, an unreadable baseline), the job summary shows a short fixed note, "No report", with the exit status, and the step log says why.
+
 The Action supports Linux and macOS runners. The CLI also runs on Windows. See the [Action guide](https://github.com/arnaudgelas/ontolint/blob/main/docs/github-action.md) for options, release verification and the separate code scanning upload step.
 
 ## Documentation
