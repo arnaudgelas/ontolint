@@ -599,29 +599,45 @@ def test_the_release_runs_the_action_with_its_summary_so_the_tag_proves_the_one_
     (docs/releasing.md).  With the summary on, the one run passes ``--also-write``, the option an older wheel lacks
     (#342), and the job checks both files; ``summary: false`` would leave that option untried.
 
-    Read as YAML, not as text: the job runs after the attestation check and unconditionally, the step that runs the
-    Action asks for the summary, and the step after it, also unconditional, reads that step's two files and its
-    exit code.  A later step cannot read the step's own job summary, so ``summary-file``, the bytes the Action
-    appended, is what it checks."""
+    It runs the Action twice (#363): resolved from the tag, as a user gets it, then from the checkout of the tag
+    (``uses: ./``), as this repository's own workflows use it; that path reads the checkout's ``pyproject.toml``.
+    Both runs lint the same fixture with the same inputs, apart from the SARIF file, which differs so that a check
+    cannot pass on the other run's report.
+
+    Read as YAML, not as text: the job runs after the attestation check and unconditionally, each step that runs the
+    Action asks for the summary, and the step right after it, also unconditional, reads that step's two files and
+    its exit code with the same script as the other check.  A later step cannot read the step's own job summary, so
+    ``summary-file``, the bytes the Action appended, is what it checks."""
     job = yaml.safe_load((WORKFLOWS / "release.yml").read_text())["jobs"]["action"]
     assert job["needs"] == "verify" and "if" not in job and "continue-on-error" not in job
     steps = job["steps"]
-    [index] = [i for i, step in enumerate(steps) if str(step.get("uses", "")).startswith("arnaudgelas/ontolint@v")]
-    action = steps[index]
-    assert action["with"]["summary"] == "true"
-    assert "if" not in action and "continue-on-error" not in action
-    [check] = steps[index + 1 :]
-    assert "if" not in check and "continue-on-error" not in check
-    outputs = f"steps.{action['id']}.outputs."
-    assert {name: value.strip("${} ") for name, value in check["env"].items()} == {
-        "SARIF": outputs + "sarif-file",
-        "SUMMARY": outputs + "summary-file",
-        "EXIT_CODE": outputs + "exit-code",
-    }
-    script = check["run"]
-    for name in ("SARIF", "SUMMARY", "EXIT_CODE"):
-        assert f'assert os.environ["{name}"]' in script or f'open(os.environ["{name}"])' in script, name
-    assert 'summary.startswith("## ontolint ")' in script and "assert results" in script
+    assert all("if" not in step and "continue-on-error" not in step for step in steps)
+    # ``uses: ./`` runs whatever the first step checked out: the tag itself, so no ``ref`` and no ``repository``.
+    assert str(steps[0]["uses"]).startswith("actions/checkout@")
+    assert steps[0]["with"] == {"persist-credentials": False}
+    [tag] = [i for i, step in enumerate(steps) if str(step.get("uses", "")).startswith("arnaudgelas/ontolint@v")]
+    [local] = [i for i, step in enumerate(steps) if step.get("uses") == "./"]
+    assert local == tag + 2 == len(steps) - 2, "each run of the Action is followed by its own check, the last two last"
+    runs = [steps[tag], steps[local]]
+    checks = [steps[tag + 1], steps[local + 1]]
+    for action, check in zip(runs, checks, strict=True):
+        assert action["with"]["summary"] == "true"
+        outputs = f"steps.{action['id']}.outputs."
+        assert {name: value.strip("${} ") for name, value in check["env"].items()} == {
+            "SARIF": outputs + "sarif-file",
+            "SUMMARY": outputs + "summary-file",
+            "EXIT_CODE": outputs + "exit-code",
+        }
+        script = check["run"]
+        for name in ("SARIF", "SUMMARY", "EXIT_CODE"):
+            assert f'assert os.environ["{name}"]' in script or f'open(os.environ["{name}"])' in script, name
+        assert 'summary.startswith("## ontolint ")' in script and "assert results" in script
+    assert checks[0]["run"] == checks[1]["run"], "the two runs are held to the same assertions"
+    inputs = [dict(action["with"]) for action in runs]
+    default = yaml.safe_load(ACTION)["inputs"]["sarif-file"]["default"]
+    sarif_files = [given.pop("sarif-file", default) for given in inputs]
+    assert inputs[0] == inputs[1] and sarif_files[0] != sarif_files[1]
+    assert runs[0]["id"] != runs[1]["id"]
 
 
 def test_the_child_gets_no_secret_of_the_caller(tmp_path: Path) -> None:
