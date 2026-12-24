@@ -136,8 +136,24 @@ def test_the_first_job_refuses_a_ref_that_already_holds_alerts_of_the_experiment
     [taken] = [i for i, run in enumerate(runs) if "observe_sarif_alerts.py snapshot --name before" in run]
     [checked] = [i for i, run in enumerate(runs) if "observe_sarif_alerts.py check-clean" in run]
     assert taken < checked
+
     assert not any(_is_upload(step) for step in preflight["steps"])
     assert "preflight" in _needs("prepare")
+
+
+def test_only_the_snapshot_that_check_clean_reads_asks_for_the_instances() -> None:
+    """Run 51367090830: every snapshot read each open alert's instances, one request each, and the token's rate limit
+    refused every call half an hour in.  ``check-clean`` alone reads them, from the snapshot taken before anything
+    runs."""
+    commands = [
+        _lines(str(step["run"]))
+        for job in JOBS.values()
+        for step in job["steps"]
+        if "observe_sarif_alerts.py snapshot" in str(step.get("run", ""))
+    ]
+    asking = [line for lines in commands for line in lines if "--with-instances" in line]
+    assert len(commands) > 2
+    assert [shlex.split(line)[3:5] for line in asking] == [["--name", "before"]]
 
 
 def test_no_expression_is_interpolated_into_a_shell_script_of_the_observation() -> None:

@@ -138,7 +138,26 @@ class FakeGh:
                 [{"number": a["number"], "most_recent_instance": {"category": a["category"]}} for a in self.fixed]
             )
         pages = [self.open_alerts[i : i + 2] for i in range(0, len(self.open_alerts), 2)] or [[]]
-        return "".join(json.dumps([{"number": a["number"], "rule": {"id": a["rule"]}} for a in page]) for page in pages)
+        return "".join(json.dumps([self._listed(a) for a in page]) for page in pages)
+
+    @staticmethod
+    def _listed(alert: dict[str, Any]) -> dict[str, Any]:
+        """An open alert as the alert list returns it: with its most recent instance, the first one here."""
+        latest = alert["instances"][0] if alert["instances"] else None
+        return {
+            "number": alert["number"],
+            "rule": {"id": alert["rule"]},
+            "most_recent_instance": {}
+            if latest is None
+            else {
+                "ref": REF,
+                "commit_sha": "c0",
+                "category": latest["category"],
+                "state": "open",
+                "location": {"path": latest["path"], "start_line": latest["start_line"]},
+                "message": {"text": latest["message"]},
+            },
+        }
 
 
 # --- reading the API ---------------------------------------------------------------------------------------------
@@ -164,7 +183,7 @@ def test_a_snapshot_holds_the_instances_of_every_open_alert_and_the_category_of_
     alerts = [_alert(n, "LEX001", "ontolint-observe-a") for n in range(1, 6)]
     gh = FakeGh(alerts, fixed=[{"number": 9, "category": "ontolint-observe-b"}])
 
-    taken = script.snapshot(gh, REPO, REF)
+    taken = script.snapshot(gh, REPO, REF, with_instances=True)
 
     assert [a["number"] for a in taken["open"]] == [1, 2, 3, 4, 5], "all pages are read"
     assert all(
@@ -372,7 +391,7 @@ def test_a_snapshot_keeps_the_latest_analysis_of_each_category_of_the_experiment
         _analysis("codeql", "2026-12-01T12:00:00Z", "c", 5),
     ]
 
-    taken = script.snapshot(FakeGh([], analyses=analyses), REPO, REF)
+    taken = script.snapshot(FakeGh([], analyses=analyses), REPO, REF, with_instances=False)
 
     assert taken["analyses"] == [analyses[1]]
     assert "upload" not in taken, "a snapshot that follows no upload names none"
@@ -394,12 +413,12 @@ def test_an_upload_is_read_from_its_own_analysis_and_never_from_another_upload_o
     own = _analysis("ontolint-observe-fp", "2026-12-01T10:00:00Z", "own", 3)
     upload = {"category": "ontolint-observe-fp", "sarif_id": "own", "outcome": "success"}
 
-    taken = script.snapshot(FakeGh([], analyses=[other, own]), REPO, REF, upload)
+    taken = script.snapshot(FakeGh([], analyses=[other, own]), REPO, REF, upload, with_instances=False)
 
     assert taken["upload"]["analyses"] == [own]
     assert script.accepted(taken) == own
     assert script.upload_state(taken, 3) == "complete"
-    alone = script.snapshot(FakeGh([], analyses=[other]), REPO, REF, upload)
+    alone = script.snapshot(FakeGh([], analyses=[other]), REPO, REF, upload, with_instances=False)
     assert script.accepted(alone) is None, "another upload's analysis is never attributed to this one"
     assert script.upload_state(alone, 3) == "no analysis found"
 
@@ -430,7 +449,7 @@ def test_each_upload_gets_one_state(changes: dict[str, Any], state: str) -> None
         "outcome": changes.get("outcome", "success"),
     }
 
-    taken = script.snapshot(FakeGh([], analyses=[analysis]), REPO, REF, upload)
+    taken = script.snapshot(FakeGh([], analyses=[analysis]), REPO, REF, upload, with_instances=False)
 
     assert script.upload_state(taken, 3) == state
     assert state in script.STATES
@@ -810,7 +829,8 @@ def test_the_alerts_of_an_upload_are_read_from_its_own_analysis_not_from_the_ref
     stale = _alert(1, "SHACL001", cat, message="TODO m")  # what the ref-wide instance still says
     upload = {"category": cat, "sarif_id": "own", "outcome": "success"}
 
-    taken = script.snapshot(FakeGh([stale], analyses=[own], sarif={own["id"]: results}), REPO, REF, upload)
+    gh = FakeGh([stale], analyses=[own], sarif={own["id"]: results})
+    taken = script.snapshot(gh, REPO, REF, upload, with_instances=True)
 
     assert script.findings_in_category(taken, "handoff-fp") == {1: ("SHACL001", "TODO b"), 2: ("SHACL001", "TODO m")}
     assert script.in_category(taken, "handoff-fp") == {1, 2}, "a result without an alert number names no alert"
@@ -879,7 +899,9 @@ def test_snapshot_writes_the_file_the_table_reads(tmp_path: Path, capsys: pytest
     gh = FakeGh([_alert(1, "LEX001", "ontolint-observe-line-fp")])
     env = {"GITHUB_REPOSITORY": REPO, "GITHUB_REF": REF}
 
-    assert script.main(["snapshot", "--name", "line-fp", "--stage", "1", "--out", str(tmp_path / "out")], env, gh) == 0
+    argv = ["snapshot", "--name", "line-fp", "--stage", "1", "--out", str(tmp_path / "out"), "--with-instances"]
+
+    assert script.main(argv, env, gh) == 0
 
     written = tmp_path / "out" / "line-fp-1.json"
     assert capsys.readouterr().out.strip() == str(written)
@@ -891,6 +913,7 @@ def test_a_snapshot_without_a_stage_is_the_one_taken_before_the_run(tmp_path: Pa
 
     assert script.main(["snapshot", "--name", "before", "--out", str(tmp_path)], env, FakeGh([])) == 0
     assert json.loads((tmp_path / "before.json").read_text(encoding="utf-8")) == {
+        "instances_read": False,
         "open": [],
         "fixed": [],
         "analyses": [],
@@ -1064,3 +1087,107 @@ def test_an_instance_that_is_fixed_in_a_category_does_not_put_its_alert_there() 
     assert script.in_category(taken, "b") == {1}
     assert script.findings_in_category(taken, "a") == {}
     assert script._instance({"category": "c", "state": "fixed"})["state"] == "fixed"
+
+
+# --- the token's budget (run 51367090830) ----------------------------------------------------------------------------
+
+
+def _requests(gh: FakeGh) -> Counter[str]:
+    """The ``gh api`` calls by kind."""
+    return Counter(
+        "instances"
+        if "/instances" in c[-1]
+        else "sarif"
+        if "/analyses/" in c[-1]
+        else c[-1].split("?")[0].rsplit("/")[-1]
+        for c in gh.calls
+    )
+
+
+@pytest.mark.parametrize("held", [0, 3, 549])
+def test_a_snapshot_after_an_upload_makes_the_same_calls_however_many_alerts_the_ref_holds(held: int) -> None:
+    """Run 51367090830 read every open alert's instances after each upload, one request each, while the ref gathered
+    alerts: 4,579 requests for the instances alone, and the token's rate limit refused every call half an hour in.
+    After an upload nothing reads them, so none is asked for."""
+    cat = "ontolint-observe-fp"
+    own = _analysis(cat, "2026-12-01T10:00:00Z", "own", 1)
+    gh = FakeGh([_alert(n, "R", cat) for n in range(1, held + 1)], analyses=[own], sarif={own["id"]: []})
+
+    taken = script.snapshot(
+        gh, REPO, REF, {"category": cat, "sarif_id": "own", "outcome": "success"}, with_instances=False
+    )
+
+    assert _requests(gh) == Counter({"alerts": 2, "analyses": 1, "sarif": 1}), "open, fixed, analyses, its SARIF"
+    assert taken["instances_read"] is False
+    assert [a["number"] for a in taken["open"]] == list(range(1, held + 1))
+    assert all("instances" not in a for a in taken["open"])
+
+
+def test_a_snapshot_without_the_instances_keeps_each_alert_s_most_recent_one_at_no_cost() -> None:
+    gh = FakeGh([_alert(4, "LEX001", "ontolint-observe-plain", "ontolint-observe-fp", message="TODO a")])
+
+    taken = script.snapshot(gh, REPO, REF, with_instances=False)
+
+    assert taken["open"] == [
+        {
+            "number": 4,
+            "rule": "LEX001",
+            "latest": {
+                "category": "ontolint-observe-plain",
+                "state": "open",
+                "commit_sha": "c0",
+                "path": "obs/x.ttl",
+                "start_line": 6,
+                "message": "TODO a",
+            },
+        }
+    ]
+    assert "instances" not in _requests(gh)
+
+
+def test_the_instances_of_a_snapshot_taken_without_them_are_never_read_as_none() -> None:
+    """An empty list would read as alerts in no category: a dirty ref as a clean start, a category as empty."""
+    taken = script.snapshot(FakeGh([_alert(4, "R", "ontolint-observe-fp")]), REPO, REF, with_instances=False)
+
+    assert script.check_clean(taken) == [
+        "The snapshot was taken without the instances of its alerts: take it with --with-instances."
+    ]
+    for read in (script.of_the_experiment, lambda snap: script.in_category(snap, "fp")):
+        with pytest.raises(script.InstancesNotReadError, match="--with-instances"):
+            read(taken)
+
+
+def test_the_table_reads_snapshots_taken_after_an_upload_without_the_instances(tmp_path: Path) -> None:
+    """The table reads a complete upload from its own analysis and the open alerts by number only: dropping the
+    instances changes no cell."""
+
+    def without(snap: dict[str, Any]) -> dict[str, Any]:
+        return snap | {
+            "instances_read": False,
+            "open": [{"number": a["number"], "rule": a["rule"]} for a in snap["open"]],
+        }
+
+    one = _bound(_snap([_alert(1, "R", "ontolint-observe-fp", message="a"), _alert(9, "R", "x")]), "fp", 1)
+    two = _bound(_snap([_alert(2, "R", "ontolint-observe-fp", message="b")]), "fp", 1)
+    for name, value in (("fp-first.sarif", _sarif(True)), ("fp-second.sarif", _sarif(True))):
+        _write(tmp_path, name, value)
+    tables = []
+    for snaps in ((one, two), (without(one), without(two))):
+        _write(tmp_path, "fp-1.json", snaps[0])
+        _write(tmp_path, "fp-2.json", snaps[1])
+        tables.append(script.summarize(tmp_path, ["fp"]))
+
+    assert tables[0] == tables[1]
+    assert _rows(tables[1])["`fp`"][:2] == ["complete / complete", "1 / 1"]
+
+
+def test_only_the_snapshot_asked_for_them_reads_the_instances(tmp_path: Path) -> None:
+    env = {"GITHUB_REPOSITORY": REPO, "GITHUB_REF": REF}
+    for extra, read in (([], False), (["--with-instances"], True)):
+        gh = FakeGh([_alert(1, "R", "ontolint-observe-fp")])
+
+        assert script.main(["snapshot", "--name", "before", "--out", str(tmp_path), *extra], env, gh) == 0
+
+        taken = json.loads((tmp_path / "before.json").read_text(encoding="utf-8"))
+        assert taken["instances_read"] is read
+        assert ("instances" in _requests(gh)) is read

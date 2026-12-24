@@ -4,9 +4,10 @@ The workflow uploads SARIF reports to code scanning and asks what GitHub did wit
 not in shell, so that it is tested on the shape of the API's answers.
 
     check-clean SNAPSHOT            exit 1, and say how to start over, when the ref already holds an alert of the run
-    snapshot --name N [--stage S]   write the alerts of the ref, the instances of each open one and the analyses of
-             [--sarif-id ID]        the experiment's categories, to ``N-S.json``; with the upload step's ``sarif-id``
-             [--upload-outcome O]   and outcome, also the analysis of that upload and nothing else (#376)
+    snapshot --name N [--stage S]   write the alerts of the ref and the analyses of the experiment's categories, to
+             [--sarif-id ID]        ``N-S.json``; with the upload step's ``sarif-id`` and outcome, also the analysis of
+             [--upload-outcome O]   that upload and nothing else (#376); with ``--with-instances``, also the instances
+             [--with-instances]     of each open alert, which only ``check-clean`` reads
     summarize DIR --names N ...     print the Markdown table of what each experiment did to its alerts
 
 An alert belongs to a ref, a rule and a location; the same result uploaded to two categories is one alert with two
@@ -27,6 +28,13 @@ The alerts of an upload are read from that analysis too: its SARIF, as code scan
 result (``github/alertNumber``).  The alert and instance lists are the ref's, read by separate calls that carry no
 upload id, so an instance there can be an older upload's at the same commit; they stay in the snapshot as context (what
 is open on the ref, what was fixed), never as the finding behind a number of the upload (#376).
+
+The instances cost one request per open alert, and the ref gathers alerts as the run goes on: run 51367090830 had made
+4,579 such requests when its token's rate limit refused every call, half an hour in, with its second uploads still to
+come and more alerts open before each.  Only the snapshot ``check-clean`` reads is therefore taken with them; every
+other snapshot keeps each open alert's most recent instance, which the alert list returns at no cost, and says it did
+not read the rest.  A reading that needs the instances of such a snapshot fails rather than finding none
+(:func:`instances`).
 """
 
 from __future__ import annotations
@@ -156,6 +164,31 @@ def _instance(i: Mapping[str, Any]) -> dict[str, Any]:
     }
 
 
+def _open_alert(gh: Gh, repo: str, ref: str, alert: Mapping[str, Any], with_instances: bool) -> dict[str, Any]:
+    """An open alert as a snapshot keeps it: its number, its rule and its most recent instance, and, when asked for, all
+    its instances (one request each)."""
+    kept = {
+        "number": alert["number"],
+        "rule": alert.get("rule", {}).get("id", ""),
+        "latest": _instance(alert.get("most_recent_instance", {})),
+    }
+    if with_instances:
+        kept["instances"] = [_instance(i) for i in list_instances(gh, repo, ref, alert["number"])]
+    return kept
+
+
+class InstancesNotReadError(ValueError):
+    """A reading asked for the instances of a snapshot that was taken without them."""
+
+
+def instances(snap: Mapping[str, Any], alert: Mapping[str, Any]) -> list[dict[str, Any]]:
+    """The instances of ``alert``, an open alert of ``snap``.  Raises when ``snap`` was taken without them: an empty
+    list there would read as an alert in no category, and a clean start or a count would be read from nothing."""
+    if not snap.get("instances_read", True):
+        raise InstancesNotReadError("this snapshot was taken without the instances of its alerts (--with-instances)")
+    return list(alert["instances"])
+
+
 def _analysis(analysis: Mapping[str, Any]) -> dict[str, Any]:
     """What the table reads of one analysis: when, of which upload, how many results code scanning kept, and why not."""
     return {
@@ -170,9 +203,11 @@ def _analysis(analysis: Mapping[str, Any]) -> dict[str, Any]:
     }
 
 
-def snapshot(gh: Gh, repo: str, ref: str, upload: Mapping[str, str] | None = None) -> dict[str, Any]:
-    """What the ref holds now: the open alerts with their instances, the fixed ones, and the latest analysis of each
-    category of the experiment.
+def snapshot(
+    gh: Gh, repo: str, ref: str, upload: Mapping[str, str] | None = None, *, with_instances: bool
+) -> dict[str, Any]:
+    """What the ref holds now: the open alerts (with their instances when ``with_instances``), the fixed ones, and the
+    latest analysis of each category of the experiment.
 
     ``upload`` is the upload this snapshot follows (``category``, ``sarif_id`` and the step's ``outcome``).  Its
     analyses are those of that category whose ``sarif_id`` is the upload's: the latest of the category may be another
@@ -202,14 +237,8 @@ def snapshot(gh: Gh, repo: str, ref: str, upload: Mapping[str, str] | None = Non
         if latest_own is not None and isinstance(latest_own.get("id"), int):
             bound["upload"]["alerts"] = analysis_alerts(gh, repo, latest_own["id"])
     return bound | {
-        "open": [
-            {
-                "number": a["number"],
-                "rule": a.get("rule", {}).get("id", ""),
-                "instances": [_instance(i) for i in list_instances(gh, repo, ref, a["number"])],
-            }
-            for a in open_alerts
-        ],
+        "instances_read": with_instances,
+        "open": [_open_alert(gh, repo, ref, a, with_instances) for a in open_alerts],
         "fixed": [
             {"number": a["number"], "category": a.get("most_recent_instance", {}).get("category", "")}
             for a in list_alerts(gh, repo, ref, "fixed")
@@ -240,7 +269,7 @@ def in_category(snap: Mapping[str, Any], name: str) -> set[int]:
     if bound is not None:
         return {r["number"] for r in bound if r["number"] is not None}
     wanted = category(name)
-    return {a["number"] for a in snap["open"] if any(_open_in(i, wanted) for i in a["instances"])}
+    return {a["number"] for a in snap["open"] if any(_open_in(i, wanted) for i in instances(snap, a))}
 
 
 def findings_in_category(snap: Mapping[str, Any], name: str) -> dict[int, tuple[str, str]]:
@@ -253,7 +282,7 @@ def findings_in_category(snap: Mapping[str, Any], name: str) -> dict[int, tuple[
     return {
         a["number"]: (a.get("rule", ""), i.get("message", ""))
         for a in snap["open"]
-        for i in a["instances"]
+        for i in instances(snap, a)
         if _open_in(i, wanted)
     }
 
@@ -320,7 +349,7 @@ def of_the_experiment(snap: Mapping[str, Any]) -> dict[int, list[str]]:
     table could tell it from a new alert by, so it refuses the start too (#376)."""
     found: dict[int, list[str]] = {}
     for alert in snap["open"]:
-        names = sorted({i["category"] for i in alert["instances"] if i["category"].startswith(PREFIX)})
+        names = sorted({i["category"] for i in instances(snap, alert) if i["category"].startswith(PREFIX)})
         if names:
             found[alert["number"]] = names
     return found
@@ -330,6 +359,8 @@ def check_clean(snap: Mapping[str, Any]) -> list[str]:
     """The reasons the ref is not a clean start (no line when it is).  Fixed alerts are reported, not refused."""
     if snap.get("lookup_error"):
         return [f"The alerts of the ref could not be read: {snap['lookup_error']}"]
+    if not snap.get("instances_read", True):
+        return ["The snapshot was taken without the instances of its alerts: take it with --with-instances."]
     held = of_the_experiment(snap)
     if not held:
         return []
@@ -399,7 +430,11 @@ def _snapshot(path: Path) -> dict[str, Any] | None:
         not isinstance(snap, dict)
         or not _all_dicts(snap.get("open"))
         or not _all_dicts(snap.get("fixed"))
-        or not all(isinstance(a.get("number"), int) and _all_dicts(a.get("instances")) for a in snap["open"])
+        or not all(
+            isinstance(a.get("number"), int)
+            and (not snap.get("instances_read", True) or _all_dicts(a.get("instances")))
+            for a in snap["open"]
+        )
         or (upload is not None and (not isinstance(upload, dict) or not _all_dicts(upload.get("analyses", []))))
         or (upload is not None and "alerts" in upload and not _all_dicts(upload["alerts"]))
     ):
@@ -504,7 +539,7 @@ def _per_alert(snap: Mapping[str, Any], name: str) -> dict[int, list[Key]]:
     return {
         a["number"]: held
         for a in snap["open"]
-        if (held := [(a.get("rule", ""), i.get("message", "")) for i in a["instances"] if _open_in(i, wanted)])
+        if (held := [(a.get("rule", ""), i.get("message", "")) for i in instances(snap, a) if _open_in(i, wanted)])
     }
 
 
@@ -756,7 +791,14 @@ def _repo_and_ref(env: Mapping[str, str]) -> tuple[str, str]:
 
 def _write_failed_lookup(target: Path, upload: Mapping[str, str], error: str) -> None:
     """A snapshot that holds the upload and why its evidence is missing (:data:`LOOKUP_FAILED`)."""
-    held = {"upload": dict(upload) | {"analyses": []}, "lookup_error": error, "open": [], "fixed": [], "analyses": []}
+    held = {
+        "upload": dict(upload) | {"analyses": []},
+        "lookup_error": error,
+        "instances_read": False,
+        "open": [],
+        "fixed": [],
+        "analyses": [],
+    }
     target.write_text(json.dumps(held, indent=1), encoding="utf-8")
 
 
@@ -773,6 +815,11 @@ def main(argv: Sequence[str] | None = None, env: Mapping[str, str] | None = None
     take.add_argument("--out", type=Path, default=Path("."))
     take.add_argument("--sarif-id", help="the sarif-id output of the upload step this snapshot follows")
     take.add_argument("--upload-outcome", default="", help="that step's outcome: success, failure, skipped, cancelled")
+    take.add_argument(
+        "--with-instances",
+        action="store_true",
+        help="also read the instances of each open alert, one request each: only for the snapshot check-clean reads",
+    )
     table = commands.add_parser("summarize")
     table.add_argument("directory", type=Path)
     table.add_argument("--names", nargs="+", required=True)
@@ -797,7 +844,7 @@ def main(argv: Sequence[str] | None = None, env: Mapping[str, str] | None = None
             # did, and that its evidence could not be read (#376).
             _write_failed_lookup(target, upload, "the lookup did not finish")
         try:
-            taken = snapshot(run_gh if gh is None else gh, repo, ref, upload)
+            taken = snapshot(run_gh if gh is None else gh, repo, ref, upload, with_instances=args.with_instances)
         except Exception as error:
             if upload is None:
                 raise

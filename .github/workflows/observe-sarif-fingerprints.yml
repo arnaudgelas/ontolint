@@ -48,7 +48,9 @@ jobs:
       - name: Record the alerts of the ref before anything runs
         run: |
           set -euo pipefail
-          python3 scripts/observe_sarif_alerts.py snapshot --name before --out snapshots
+          # The only snapshot that reads every open alert's instances, one request each: check-clean needs them, and
+          # on a new throwaway branch there are none.  The others would spend the token's hourly budget (51367090830).
+          python3 scripts/observe_sarif_alerts.py snapshot --name before --out snapshots --with-instances
       - name: Refuse a ref that holds alerts of the experiment
         run: |
           python3 scripts/observe_sarif_alerts.py check-clean snapshots/before.json
