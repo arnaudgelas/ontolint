@@ -54,7 +54,7 @@ Every rule reads asserted triples only (no entailment).  The conditions come fro
 - **Module:** [`skos`](#module-skos)
 - **Fix:** Keep only one skos:prefLabel per language tag for a given resource.
 
-**Specification.** Scope: the owned resources explicitly typed ``skos:Concept`` (``ctx.concepts``; no subclass typing).  Condition: two or more distinct literal values of ``skos:prefLabel`` share a language tag.  Tags compare case-insensitively (``@en`` and ``@EN`` are one tag, as in RDF 1.1), and untagged labels (plain or ``xsd:string``) form one group reported as ``und``; an explicit ``@und`` tag joins that group.  Literals are compared as RDF 1.1 terms: ``"a"`` equals ``"a"^^xsd:string``, and ``"a"@en`` equals ``"a"@EN``, so a repeated label is not counted twice.  Other datatypes count as untagged labels (SKOS013 reports them).  Exclusions: non-literal values; resources that are not owned concepts (a scheme or an ``owl:Class`` with two prefLabels is not checked, although S14 binds any resource: widening the scope is an open decision, the corpus has no such resource); a sub-property of ``skos:prefLabel`` (not entailed).  A deprecated concept is checked.  One finding per concept and language.  LEX003 reports the same concepts as a warning.  Severity error, confidence certain, category deterministic: the triples violate integrity condition S14 ("A resource has no more than one value of skos:prefLabel per language tag").  Fixtures: tests/test_skos_specification.py and tests/test_spec_skos_errors.py.
+**Specification.** Scope: every resource with a ``skos:prefLabel`` that is an owned IRI or a blank node (the subjects SKOS002 reads), the owned concepts (``ctx.concepts``) among them.  Condition: two or more distinct literal values of ``skos:prefLabel`` share a language tag.  Tags compare case-insensitively (``@en`` and ``@EN`` are one tag, as in RDF 1.1), and untagged labels (plain or ``xsd:string``) form one group reported as ``und``; an explicit ``@und`` tag joins that group.  Literals are compared as RDF 1.1 terms: ``"a"`` equals ``"a"^^xsd:string``, and ``"a"@en`` equals ``"a"@EN``, so a repeated label is not counted twice.  Other datatypes count as untagged labels (SKOS013 reports them).  Exclusions: non-literal values; IRIs that are not owned (a concept or a scheme of another vocabulary); a sub-property of ``skos:prefLabel`` (not entailed).  A deprecated resource is checked.  One finding per resource and language.  LEX003 reports the owned declared terms among them (a concept, a scheme, an unordered collection, a class) as a warning.  Severity: error for a concept; warning for any other resource (a scheme, a collection, a class, a resource of another type, an untyped resource, a blank node, a resource typed with a subclass of ``skos:Concept``), through the per-finding severity (D2), decided by the maintainer on 2026-12-24 (#281): S14 binds them all, but reporting them at error would fail ``--fail-on error`` on files it passed, for a benefit the count of #195 did not measure (13 vocabularies, 180 labelled non-concepts, none with a pair). Confidence certain, category deterministic: the triples violate integrity condition S14 ("A resource has no more than one value of skos:prefLabel per language tag").  Fixtures: tests/test_skos_specification.py, tests/test_spec_skos_errors.py and tests/fixtures/skos_nonconcept_preflabels.ttl.
 
 *Flagged:* `two prefLabels in a language`
 
@@ -79,6 +79,30 @@ ex:c a skos:Concept ; skos:prefLabel "a", "b"^^xsd:string .
 ```
 
 Reported: `2 prefLabels in language und.`
+
+*Flagged:* `a class, at warning`
+
+```turtle
+ex:c a owl:Class ; skos:prefLabel "a"@en, "b"@en .
+```
+
+Reported: `2 prefLabels in language en.`
+
+*Flagged:* `a scheme, at warning`
+
+```turtle
+ex:s a skos:ConceptScheme ; skos:prefLabel "a"@en, "b"@en .
+```
+
+Reported: `2 prefLabels in language en.`
+
+*Flagged:* `a blank node, at warning`
+
+```turtle
+[] skos:prefLabel "a"@en, "b"@en .
+```
+
+Reported: `2 prefLabels in language en.`
 
 *Clean:* `one prefLabel per language`
 
@@ -110,17 +134,20 @@ ex:c a skos:Concept ; skos:prefLabel "a", "b"@en .
 ex:c a skos:Concept ; skos:prefLabel ex:x, "a"@en .
 ```
 
-*Clean:* `not a concept`
-
-```turtle
-ex:c a owl:Class ; skos:prefLabel "a"@en, "b"@en .
-```
-
 *Clean:* `concept not owned`
 
 ```turtle
 @prefix o: <http://other.test/> .
 o:c a skos:Concept ; skos:prefLabel "a"@en, "b"@en .
+```
+
+Linter options: `base='https://example.test/onto#'`.
+
+*Clean:* `scheme not owned`
+
+```turtle
+@prefix o: <http://other.test/> .
+o:s a skos:ConceptScheme ; skos:prefLabel "a"@en, "b"@en .
 ```
 
 Linter options: `base='https://example.test/onto#'`.

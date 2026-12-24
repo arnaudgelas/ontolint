@@ -1,4 +1,4 @@
-"""What a widened SKOS001 would report (scripts/skos_preflabel_count.py, issue #195).
+"""What the widening of SKOS001 adds (scripts/skos_preflabel_count.py, issues #195 and #281).
 
 Offline: a fixture of non-concept resources with two preferred labels for the counting, and the committed manifest,
 results, page and decision record for the record.  The corpus count itself is ``skos_preflabel_count.py check``.
@@ -8,8 +8,10 @@ from __future__ import annotations
 
 import importlib.util
 import json
+import re
 import sys
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 
 import pytest
@@ -41,10 +43,10 @@ def _count(turtle: str) -> dict[str, int]:
     return counted
 
 
-# --- the fixture: what SKOS001 reports today and what a widened rule would add ---------------------------------------
+# --- the fixture: what SKOS001 reports since #281 --------------------------------------------------------------------
 
 
-def test_the_fixture_has_one_pair_of_each_kind_of_non_concept_and_skos001_reports_only_the_concept() -> None:
+def test_the_fixture_has_one_pair_of_each_kind_and_skos001_reports_each_once_a_concept_at_error() -> None:
     graph = Graph().parse(FIXTURE)
 
     counted = count.count_graph(graph)
@@ -66,14 +68,23 @@ def test_the_fixture_has_one_pair_of_each_kind_of_non_concept_and_skos001_report
         "SKOS001": 1,
         "newly_failing": 0,
     }
-    assert [f.focus for f in findings] == ["https://example.test/skos#conceptTwo"], "today only a concept is read"
+    assert sorted((f.focus.rpartition("#")[2], f.severity) for f in findings) == [
+        ("Cls", "warning"),
+        ("collection", "warning"),
+        ("conceptTwo", "error"),
+        ("ordered", "warning"),
+        ("other", "warning"),
+        ("scheme", "warning"),
+        ("untyped", "warning"),
+    ], "one finding per pair, and none for the look-alikes"
 
 
-def test_the_widening_adds_six_pairs_on_the_fixture_and_none_of_the_look_alikes() -> None:
+def test_the_widening_adds_one_warning_per_non_concept_pair_on_the_fixture() -> None:
     counted = count.count_graph(Graph().parse(FIXTURE))
     assert counted is not None
+    warnings = [f for f in Linter(Graph().parse(FIXTURE)).execute(["SKOS001"]).findings if f.severity == "warning"]
 
-    assert sum(counted[f"multi_{kind}"] for kind in count.NON_CONCEPTS) == 6  # noqa: PLR2004
+    assert len(warnings) == sum(counted[f"multi_{kind}"] for kind in count.NON_CONCEPTS) == 6  # noqa: PLR2004
 
 
 # --- the counting ------------------------------------------------------------------------------------------------
@@ -137,6 +148,13 @@ def test_a_file_the_rule_already_fails_does_not_newly_fail_and_one_it_passes_doe
     assert (only["SKOS001"], only["newly_failing"]) == (0, 1)
 
 
+def test_a_blank_node_typed_concept_is_a_warning_and_is_within_the_pairs_counted() -> None:
+    """The count gives it the kind concept; the rule, whose concepts are IRIs, a warning.  Neither is an error."""
+    counted = _count("[] a skos:Concept ; skos:prefLabel 'a'@en, 'b'@en .")
+
+    assert (counted["multi_concept"], counted["SKOS001"], counted["newly_failing"]) == (1, 0, 1)
+
+
 def test_a_concept_in_a_minority_namespace_is_counted_but_not_reported_by_the_rule() -> None:
     """The count reads every concept, the rule only the owned ones, so the rule's findings are at most the pairs."""
     graph = Graph().parse(
@@ -157,16 +175,26 @@ def test_a_concept_in_a_minority_namespace_is_counted_but_not_reported_by_the_ru
     assert (counted["multi_concept"], counted["SKOS001"]) == (1, 0)
 
 
-def test_a_rule_that_reports_more_than_was_counted_is_an_error_not_a_number(monkeypatch: pytest.MonkeyPatch) -> None:
+@pytest.mark.parametrize(
+    ("severity", "message"),
+    [
+        ("error", "SKOS001 reports 1 findings; counted 0 concept pairs"),
+        ("warning", "SKOS001 reports 1 warnings and 0 findings of another severity; counted 0 pairs"),
+        ("info", "SKOS001 reports 0 warnings and 1 findings of another severity"),
+    ],
+)
+def test_a_rule_that_reports_more_than_was_counted_is_an_error_not_a_number(
+    severity: str, message: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
     class Noisy:
         def __init__(self, _graph: Any) -> None: ...
 
         def execute(self, _rules: list[str]) -> Any:
-            return type("Result", (), {"findings": [object()]})()
+            return SimpleNamespace(findings=[SimpleNamespace(severity=severity)])
 
     monkeypatch.setattr("ontolint.Linter", Noisy)
 
-    with pytest.raises(ValueError, match="SKOS001 reports 1 findings"):
+    with pytest.raises(ValueError, match=re.escape(message)):
         count.count_graph(
             Graph().parse(data=PREFIXES + "ex:s a skos:ConceptScheme ; skos:prefLabel 'a'@en .", format="turtle")
         )
@@ -283,10 +311,15 @@ def test_the_page_states_the_concentration_of_the_resources_the_results_have() -
     assert f"alone {100 * sizes[0] / sum(sizes):.0f}%" in _flat(PAGE)
 
 
-def test_the_page_names_its_gaps_and_derives_no_rate_and_the_record_leaves_the_widening_undecided() -> None:
+def test_the_page_names_its_gaps_and_derives_no_rate_and_the_record_states_the_decision_of_281() -> None:
     assert "`test_number_of_labels`" in _flat(PAGE), "the page says the EMMO classes' zero is enforced by their CI"
     assert "No other public vocabulary with a stated licence" in _flat(PAGE)
     assert "no rate is derived" in PAGE.lower()
     row = next(line for line in RECORD.splitlines() if line.startswith("| SKOS001 scope (S14) |"))
-    assert "undecided" in row
+    question = next(line for line in RECORD.splitlines() if line.startswith("| 17 | SKOS001 scope |"))
+    for decided in (row, question):
+        assert "undecided" not in decided
+        assert "decided by the maintainer on 2026-12-24 (#281)" in decided
+    assert "Decided by the maintainer on 2026-12-24 (#281)" in _flat(RECORD)
+    assert "Decision (#281, the maintainer, 2026-12-24)" in _flat(PAGE)
     assert "validation/skos-preflabel.md" in RECORD

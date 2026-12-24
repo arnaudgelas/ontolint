@@ -1,11 +1,11 @@
 {
  "single_graph.jsonld json": {
   "exit": 0,
-  "stdout": "sha256:3e8b1578dd64f4ec14d74078da919e006963c0bc5cec30bc92c80e77fdd74ba6 (146024 chars)"
+  "stdout": "sha256:1078f9338f79071e642ba13faa8a7c743c7115f93229e8fe820b27a77020ec91 (146024 chars)"
  },
  "single_graph.jsonld sarif": {
   "exit": 0,
-  "stdout": "sha256:7c00f3d0ae2d807eba18d456732d3fd7c349fcd130e493e199f8fbaad12b17b5 (249011 chars)"
+  "stdout": "sha256:db874bd9a844d82affe5e9353d049d14ac4b25153078aede1f2454bb3f034318 (249011 chars)"
  },
  "single_graph.jsonld text": {
   "exit": 0,
@@ -13,11 +13,11 @@
  },
  "single_graph.nq json": {
   "exit": 0,
-  "stdout": "sha256:2529d7ebc9dfffce4d42171719a07636c13256beeed124b47263a794f3eff67b (145976 chars)"
+  "stdout": "sha256:41a6a0f102dbe9af7a903529f96ed9246ae04c93e6e82e8e5a4b6861007b0a44 (145976 chars)"
  },
  "single_graph.nq sarif": {
   "exit": 0,
-  "stdout": "sha256:925fae7309274189015bbd1fa4060b665e9a55253a4c0e20a7908bc22fa8ce20 (248808 chars)"
+  "stdout": "sha256:87aade512b919c91d253170bee088a2220e99e9629311a3b8770927251e6a68c (248808 chars)"
  },
  "single_graph.nq text": {
   "exit": 0,
@@ -25,11 +25,11 @@
  },
  "single_graph.nt json": {
   "exit": 0,
-  "stdout": "sha256:8ec01cf186670174a19747122c1cad3f7c6c5306f570f6b0a183089974c1e877 (145976 chars)"
+  "stdout": "sha256:eb6e64edaec6c2298611d54d94f39f5145c9d7514b9401781c927b18cab85bff (145976 chars)"
  },
  "single_graph.nt sarif": {
   "exit": 0,
-  "stdout": "sha256:543310c89bc2834d8989691b759f2757ee765bdd35934795c93e994e365ab198 (248808 chars)"
+  "stdout": "sha256:a89b843c637084463e8b7d31586dbac40012c45ead1d2044be3c092bad896a06 (248808 chars)"
  },
  "single_graph.nt text": {
   "exit": 0,
@@ -37,11 +37,11 @@
  },
  "single_graph.rdf json": {
   "exit": 0,
-  "stdout": "sha256:b08e5a53329c43768f4c70dfa752781671be87127c192cfe2d579c7d1af50000 (145988 chars)"
+  "stdout": "sha256:5c79714756aabdaa05d5fd2b23cfa2be35fbf722320aadb8cfe0f773ea6a74cb (145988 chars)"
  },
  "single_graph.rdf sarif": {
   "exit": 0,
-  "stdout": "sha256:5767f2f226b1e96b8dcca8e2cf56360b1939e9b67df4a71da5c507f7bf15c1a4 (248865 chars)"
+  "stdout": "sha256:67ffd9bf45c42bf951e61ca7528c1969640aaf18ba098353f4576fe58881dce8 (248865 chars)"
  },
  "single_graph.rdf text": {
   "exit": 0,
@@ -49,11 +49,11 @@
  },
  "single_graph.trig json": {
   "exit": 0,
-  "stdout": "sha256:5b18bad47b336ae551196795eaae0a74fae40c1ce50d1c937b5e1d8a22306e99 (146000 chars)"
+  "stdout": "sha256:6ef4c6de2b7e7285b6d2bdc4c43c37e24d318800afa4d46f97d3b70ad4de1736 (146000 chars)"
  },
  "single_graph.trig sarif": {
   "exit": 0,
-  "stdout": "sha256:7863f77d65c9b6b2698df8f323c779201f92678fceaa4732a77744f0556dc488 (248905 chars)"
+  "stdout": "sha256:f23add819780ada4e0a704d138343ca9e72d36edb5a217363ddd8ac88f7ac14b (248905 chars)"
  },
  "single_graph.trig text": {
   "exit": 0,
@@ -61,11 +61,11 @@
  },
  "single_graph.ttl json": {
   "exit": 0,
-  "stdout": "sha256:38a4ea32109d6ae3f0b1ae7a744147c3f8f3c8c4a55d9f79e435765b3691e264 (145988 chars)"
+  "stdout": "sha256:1094b3fcb18b4d7c021ff9f6cd12b0fec53e7c2599cfc0d7a3f8bda44f854299 (145988 chars)"
  },
  "single_graph.ttl sarif": {
   "exit": 0,
-  "stdout": "sha256:204cf0aba8b4d010c07dc44393cbaa8be42500d988075c9b67b5768fd1cdcb39 (248859 chars)"
+  "stdout": "sha256:1f2aaa51873e6ad0ea80c0cd41906f5328cab84358187c18badd617bf38c7a1b (248859 chars)"
  },
  "single_graph.ttl text": {
   "exit": 0,

@@ -183,6 +183,12 @@ inspect`` with no JSON, so the record is the reference and three ``unknown``. Be
 report was rendered by the ``v0.20.0`` source and by this change: the only difference is that object (195 characters
 once compacted), so only their four ``to_file`` and ``to_stdout`` hashes moved; no finding, exit code, text or SARIF
 output, legacy JSON view or ``legacy_rules.json`` entry did.
+
+Deliberate golden update (issue #281, SKOS001 scope): SKOS001 reads every owned resource with a ``skos:prefLabel``, a
+concept at error and any other resource at warning, and its catalogue row names the new fixtures, so the catalogue hash
+moved.  Only ``sha256:`` lines of ``differential.json`` and ``single_graph_reports.json`` changed: with the new rule
+and the previous catalogue row, both previous goldens pass unchanged, so no finding, message, focus, severity, exit code
+or ``legacy_rules.json`` entry moved (no fixture holds a non-concept with two preferred labels in one language).
 """
 
 from __future__ import annotations

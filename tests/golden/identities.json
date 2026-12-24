@@ -8386,6 +8386,36 @@
     "12b14f9c60953f794762528ed693046ce58647181920e158ffda0e944c53b05f"
    ]
   ],
+  "SKOS001:a blank node, at warning": [
+   [
+    "SKOS001",
+    "_:f08def2a3ea8",
+    [
+     "en"
+    ],
+    "d3bdb2c6979eda9d0e4eb8c3f76979061d284a1a74a37aa41d75691f088c2bf0"
+   ]
+  ],
+  "SKOS001:a class, at warning": [
+   [
+    "SKOS001",
+    "https://example.test/onto#c",
+    [
+     "en"
+    ],
+    "f8ad5f3ea25d8b121814447baa0be624f78bedfe958cb71b73d94644fb0f751f"
+   ]
+  ],
+  "SKOS001:a scheme, at warning": [
+   [
+    "SKOS001",
+    "https://example.test/onto#s",
+    [
+     "en"
+    ],
+    "81f5c5f2a93ea0e672ae876b88798f2c8c79ac91465835d5f4cbeedb823d5766"
+   ]
+  ],
   "SKOS001:tags differ only in case": [
    [
     "SKOS001",

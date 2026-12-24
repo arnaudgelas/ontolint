@@ -1,15 +1,15 @@
-"""Count what a widened SKOS001 would report on pinned SKOS vocabularies (issue #195).
+"""Count what the widening of SKOS001 adds on pinned SKOS vocabularies (issues #195 and #281).
 
     uv run python scripts/skos_preflabel_count.py fetch DIR   # check every repository out at its commit (network)
     uv run python scripts/skos_preflabel_count.py count DIR   # parse every RDF file, rewrite the results and the page
     uv run python scripts/skos_preflabel_count.py check DIR   # fail if the counts differ from the recorded results
     uv run python scripts/skos_preflabel_count.py render      # rewrite the generated part of the page
 
-The page is docs/validation/skos-preflabel.md.  SKOS001 reports, for an owned resource typed ``skos:Concept``, two or
-more preferred labels in one language.  Integrity condition S14 binds *any* resource, so the open question of issue #181
-(question 3) is what the rule would report if it read every resource with a ``skos:prefLabel``, and how many files would
-start to fail ``--fail-on error``.  Per file with a labelled resource (a subject of at least one literal
-``skos:prefLabel``):
+The page is docs/validation/skos-preflabel.md.  Until issue #281 SKOS001 reported, for an owned resource typed
+``skos:Concept``, two or more preferred labels in one language.  Integrity condition S14 binds *any* resource, so issue
+#195 counted what the rule would report if it read every resource with a ``skos:prefLabel`` (question 3 of issue #181),
+and how many files would start to fail.  Since #281 it does: a concept's pair is an error, as before, and any other
+resource's a warning.  Per file with a labelled resource (a subject of at least one literal ``skos:prefLabel``):
 
 * ``labelled_<kind>``: the labelled resources of each kind, by their asserted ``rdf:type``, in this order: ``concept``
   (``skos:Concept``), ``scheme`` (``skos:ConceptScheme``), ``collection`` (``skos:Collection`` or
@@ -18,9 +18,16 @@ start to fail ``--fail-on error``.  Per file with a labelled resource (a subject
 * ``multi_<kind>``: the (resource, language) pairs of that kind with more than one preferred label, languages compared
   as SKOS001 does (case-insensitively, an untagged label and ``@und`` one language, ``"a"`` equal to
   ``"a"^^xsd:string``);
-* ``SKOS001``: the findings the rule reports today, checked to be at most ``multi_concept`` (the rule reads owned
-  concepts only, and a concept in a minority namespace is not owned);
-* ``newly_failing``: 1 when the rule reports nothing for the file but a widened rule would.
+* ``SKOS001``: the rule's findings at error, the ones it reported before #281, checked to be at most ``multi_concept``
+  (the rule reads owned concepts only, and a concept in a minority namespace is not owned);
+* ``newly_failing``: 1 when SKOS001 reports a warning and no error for the file, a file it newly fails at
+  ``--fail-on warning`` (the widening fails no file at ``--fail-on error``).
+
+The rule's warnings are the findings the widening adds.  They are not a field: each file checks that they are at most
+the pairs not reported at error (``multi_<kind>`` of the non-concepts, plus the concept pairs that are not errors: a
+concept of another namespace, which is not reported, or a blank node typed ``skos:Concept``, which is a warning), so
+where the results record no such pair, as in every file of the committed results, ``check`` passing means the
+widening added no finding.
 
 No file is committed: ``docs/validation/skos-preflabel-corpus.json`` names each repository, its commit and its licence,
 and ``fetch`` refuses a checkout whose commit differs.  The reading of RDF files (formats, the 5 MiB cap, the unparsed
@@ -103,12 +110,20 @@ def count_graph(graph: Any) -> dict[str, int] | None:
         counts[f"multi_{kind}"] += sum(1 for labels in by_language.values() if len(labels) > 1)
     if not any(counts[f"labelled_{kind}"] for kind in KINDS):
         return None
-    counts["SKOS001"] = len(Linter(graph).execute(["SKOS001"]).findings)
+    severities = [f.severity for f in Linter(graph).execute(["SKOS001"]).findings]
+    counts["SKOS001"] = severities.count("error")
+    added = severities.count("warning")
     if counts["SKOS001"] > counts["multi_concept"]:
         raise ValueError(
             f"SKOS001 reports {counts['SKOS001']} findings; counted {counts['multi_concept']} concept pairs"
         )
-    counts["newly_failing"] = int(counts["SKOS001"] == 0 and any(counts[f"multi_{k}"] for k in NON_CONCEPTS))
+    unreported = sum(counts[f"multi_{kind}"] for kind in KINDS) - counts["SKOS001"]
+    if added > unreported or len(severities) != counts["SKOS001"] + added:
+        raise ValueError(
+            f"SKOS001 reports {added} warnings and {len(severities) - counts['SKOS001'] - added} findings of another "
+            f"severity; counted {unreported} pairs it does not report at error"
+        )
+    counts["newly_failing"] = int(counts["SKOS001"] == 0 and added > 0)
     return counts
 
 
@@ -153,8 +168,8 @@ def render(results: dict[str, Any]) -> str:
         "### Per repository",
         "",
         "| Repository | RDF files parsed (not parsed, skipped) | Files with a preferred label | Labelled concepts "
-        "| Labelled non-concepts | Concept pairs with several labels in one language | SKOS001 findings today "
-        "| Non-concept pairs a widened rule adds | Files that would newly fail |",
+        "| Labelled non-concepts | Concept pairs with several labels in one language | SKOS001 errors "
+        "| Non-concept pairs (owned ones are SKOS001 warnings since #281) | Files that newly fail a warning gate |",
         "| --- " * 9 + "|",
     ]
     for name, t, (ok, bad, skipped) in rows:
@@ -200,7 +215,7 @@ def _comparable(document: dict[str, Any]) -> dict[str, Any]:
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description="Count a widened SKOS001 on pinned SKOS vocabularies.")
+    parser = argparse.ArgumentParser(description="Count what the widened SKOS001 adds on pinned SKOS vocabularies.")
     parser.add_argument("command", choices=("fetch", "count", "check", "render"))
     parser.add_argument("directory", nargs="?", type=Path, help="where the repositories are checked out")
     args = parser.parse_args(argv)
