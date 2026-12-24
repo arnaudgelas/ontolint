@@ -375,7 +375,11 @@ def read(evidence: Evidence) -> Reading:
 
 
 def _timed_out(report: Mapping[str, Any] | None) -> int | None:
-    """The mutants the report counts as timeouts: some of the ones the silent wait confirmed, not all (#299)."""
+    """The mutants the report counts as timeouts (#299).
+
+    With a cold cache, some of the ones the silent wait confirmed, not all; with a warm one, cached timeouts too, which
+    the wait does not confirm again.
+    """
     summary = (report or {}).get("summary")
     value = summary.get("timeout") if isinstance(summary, Mapping) else None
     return value if isinstance(value, int) and not isinstance(value, bool) else None
