@@ -83,9 +83,11 @@ Pushing the tag starts `.github/workflows/release.yml`:
    file list still differs, or an attestation still does not verify, after the last one.
 6. **Action** runs the GitHub Action at the new tag, as a user resolves it
    (`uses: arnaudgelas/ontolint@vX.Y.Z`), on `tests/fixtures/kitchen_sink.ttl`, and checks that the step exited
-   `0` and wrote a SARIF 2.1.0 report with results and a Markdown summary. The pin is in
+   `0` and wrote a SARIF 2.1.0 report with results and a Markdown summary. It then runs the Action again from the
+   checkout of the tag (`uses: ./`, how this repository's own workflows use it: it reads the checkout's
+   `pyproject.toml`), with the same inputs apart from the SARIF file, and the same checks (#363). The pin is in
    `.github/workflows/release.yml`; `scripts/bump_version.py` moves it with the version, and a test fails when
-   it differs from `pyproject.toml`. The Action installs `ontolint==X.Y.Z` from PyPI, so it runs after
+   it differs from `pyproject.toml`. Both runs install `ontolint==X.Y.Z` from PyPI, so the job runs after
    **Verify**. The Action has no release of its own (no Marketplace listing): the tag is the release.
 
 PyPI refuses to overwrite a version, so a failed publish needs a new version. A failure in
@@ -121,10 +123,12 @@ release is on PyPI (#342). Do not merge it on its own. Land it in the release fl
    the release commit.
 2. Step 5 does not remove the window, it only keeps it as short as a release is. Every release has it: the pin
    in `pyproject.toml` is on `main` before the wheel is on PyPI, so `uses: ./` fails from the push until **Verify**
-   has passed (tests, CodeQL, build, publish, then PyPI catching up). The only checkout-based consumer today is
-   `observe-sarif-fingerprints.yml`, a manual experiment started from a throwaway branch; the Action at a tag
+   has passed (tests, CodeQL, build, publish, then PyPI catching up). The only checkout-based consumer that can
+   run in the window is `observe-sarif-fingerprints.yml`, a manual experiment started from a throwaway branch (the
+   `uses: ./` run of **Action** comes after **Verify**, so after the window); the Action at a tag
    (`uses: arnaudgelas/ontolint@vX.Y.Z`, what users run) is not affected. Do not start a checkout-based run in the
    window. If the release fails and needs a new version, the window lasts until that version is published.
-3. **Action** runs the Action at the tag, which now contains the change, so a green **Action** is the hosted run of
-   the new Action against the released wheel. Close the issue with that run as the evidence, not with the version
-   bump.
+3. **Action** runs the Action at the tag, which now contains the change, both as a user resolves it
+   (`uses: arnaudgelas/ontolint@vX.Y.Z`) and from the checkout of the tag (`uses: ./`), so a green **Action** is the
+   hosted run of the new Action against the released wheel on both paths. Close the issue with that run as the
+   evidence, not with the version bump.
