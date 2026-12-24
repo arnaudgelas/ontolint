@@ -14,7 +14,7 @@ package and its test tools:
 
 ```bash
 python -m pip install -e .
-python -m pip install pytest hypothesis pytest-gremlins pytest-xdist pytest-randomly pytest-archon pytest-timeout
+python -m pip install pytest hypothesis pytest-gremlins pytest-xdist pytest-randomly pytest-archon pytest-timeout xmlschema
 ```
 
 ## Local checks
