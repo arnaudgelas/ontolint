@@ -32,7 +32,9 @@ uv run python scripts/gate.py
 # The small cross-platform suite (tests marked `smoke`: parsing, the spawn worker, the command line, the built
 # wheel); pull requests run it on Linux, macOS and Windows (.github/workflows/smoke.yml). A test that only means
 # something on one system carries a `skipif` marker with a reason, and tests/test_platform_skips.py refuses a
-# platform skip without one
+# platform skip without one. pytest imports every test module there, so tests/test_windows_imports.py fails, on any
+# system, on a module that would not import on Windows: one that imports fcntl or another POSIX-only module at module
+# scope, directly or through a script or helper it loads (a skipif marker is no guard)
 uv run python scripts/gate.py --smoke
 
 # Unit and property-based tests (coverage must stay at or above 95%)
