@@ -47,11 +47,12 @@ The stacks of the first hang the supervisor ended (scheduled run 49374035799, 20
 `pytest_gremlins/verdicts.py` `_confirm_timeout_kill`, then `control_run.run_unmutated` and `process_tree.run_bounded`,
 waiting for a subprocess; that subprocess was a pytest run of an unmutated selection, in the middle of a test
 (`tests/test_report_schema.py`, in `copy.deepcopy`). pytest-gremlins prints its last `Progress N/N` when the mutants
-have run, then confirms each mutant that timed out, one distinct selection after another, by running that selection
-unmutated in a new process (a timeout is a kill only if the unmutated selection finishes within half the mutant
-timeout), and prints nothing while it does. Measured on a project of four modules, each with a mutant that loops
-and a test of 8 s, with a mutant timeout of 5 s: the silence after `Progress N/N` was 10, 20 and 40 s for 1, 2 and
-4 selections, so about twice the timeout per selection. The repository sets no `mutant_timeout`, so the plugin's
+have run, then confirms each mutant that timed out, one after another: it runs the mutant again alone, and if it times
+out again, runs its selection unmutated in a new process, once per distinct selection (a timeout is a kill only if the
+unmutated selection finishes within half the mutant timeout); it prints nothing while it does. Measured on a project
+of four modules, each with a mutant that loops and a test of 8 s, with a mutant timeout of 5 s: the silence after
+`Progress N/N` was 10, 20 and 40 s for 1, 2 and 4 such mutants, each with a selection of its own, so about twice the
+timeout per mutant: once alone, once for its selection unmutated. The repository sets no `mutant_timeout`, so the plugin's
 default of 30 s applies (`DEFAULT_MUTANT_TIMEOUT_SECONDS` in pytest-gremlins 1.15.1; it is scaled only for
 pytest-rerunfailures, which is not installed). A stack is one sample, so this does not show that those runs would have
 finished; it shows that silence after the last `Progress` does not tell a stuck run from a slow one.
@@ -211,11 +212,11 @@ Read on 2026-12-23, the two supervised full runs (both scheduled, so neither cou
 | 50783913446 (2026-12-21) | 702aaa2 | cut at the time limit, the supervisor ended the command | 130 | 19.3 min | 116.0 min | at least 44.6 min | none; not run: policy judged that status |
 
 The second run is the first on the supervisor that counts a new process as activity (#357, in 702aaa2): it was not
-ended for silence, and the 180 minute limit cut it 44.6 minutes into the confirmation of the timed-out mutants, with
-no `gremlins.json`. What it shows of item 2 below, on a runner: the runner's cancel reached the step's shell, the trap
+ended for silence, and the 180 minute limit cut it 44.6 minutes into the silent wait after the last mutant (the
+confirmation of the timed-out mutants, unless it was a hang that keeps starting processes), with no `gremlins.json`. What it shows of item 2 below, on a runner: the runner's cancel reached the step's shell, the trap
 passed SIGINT to the supervisor, which ended the command and exited 130 (`mutation.log` says so), the artifact was
-uploaded, and the runner found no orphan to end. It was cancelled during the confirmation, when the command runs one
-unmutated selection at a time; a cancel while the worker pool runs the mutants is still what item 2 asks for. Item 3
+uploaded, and the runner found no orphan to end. It was cancelled in that wait, when the command runs, one at a time, the
+timed-out mutants alone and their distinct selections unmutated; a cancel while the worker pool runs the mutants is still what item 2 asks for. Item 3
 cannot be met while a full run does not fit in the job's time: no full dispatch can finish, so none can count. That is
 #300's to settle, not this reading's.
 
@@ -395,8 +396,8 @@ The four options of #300, weighed with that:
 Decision (2026-12-20): **4 now, 2 next, 1 only when a trigger is met, 3 not at all without the plugin.** The 180 minute
 limit stays. The trigger for sharding is a full run whose step lasted more than 144 minutes (80% of the limit) twice
 in a row, the alarm being the figure `mutation_runs.py` prints. The work this decides is in issues, not in this
-change: a step that warns above 144 minutes; a per-file timing of the mutants phase and the count of timed-out
-selections (which set the confirmation); and a scheduled narrowed run on the files a change touched.
+change: a step that warns above 144 minutes; a per-file timing of the mutants phase and the count of mutants that
+timed out in the pool (which, with their distinct selections, set the confirmation); and a scheduled narrowed run on the files a change touched.
 
 Decision revised (2026-12-23): **4, with the limit raised to 300 minutes; then 5 or 1 on the first finished run.** The
 decision of 2026-12-20 kept 180 minutes on a run that needed at least 163; the next run needed more than 180, and a run
