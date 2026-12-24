@@ -91,6 +91,27 @@ def test_input_outside_el_is_silent_for_elk_and_rejected_by_the_el_profile_run()
     assert result["profile-DL"]["accepted"] is True
 
 
+def test_every_profile_report_names_the_profile_it_was_run_for() -> None:
+    """ADR 0001 section 4, point 2 (#370): an accepting report is checked for the requested profile from its own header.
+
+    That is only possible because ROBOT names the profile in the report.  Here, for every case: a run that accepted
+    starts with its own profile's header, and every report header names the profile of the command, never the other.
+    """
+    headers = {"profile-DL": "OWL 2 DL Profile Report: ", "profile-EL": "OWL 2 EL Profile Report: "}
+    accepted = 0
+    for name, commands in RECORDED.items():
+        for label, header in headers.items():
+            first = commands[label]["first_line"]
+            other = next(text for key, text in headers.items() if key != label)
+            assert not first.startswith(other), (name, label)
+            if commands[label]["accepted"]:
+                accepted += 1
+                assert first == header + "[Ontology and imports closure in profile]", (name, label)
+            elif "Profile Report" in first:
+                assert first.startswith(header + "Ontology and imports closure NOT in profile."), (name, label)
+    assert accepted == 11  # DL accepts 6 cases, EL the same but el-outside; the other 4 load-fail or are OWL Full
+
+
 @pytest.mark.parametrize("name", ["malformed.ttl", "truncated.ttl"])
 def test_input_ROBOT_cannot_read_ends_on_exit_1_with_no_verdict_and_no_output(name: str) -> None:
     for label in LABELS:
