@@ -20,6 +20,7 @@ from __future__ import annotations
 import json
 import logging
 import multiprocessing
+import subprocess
 import sys
 from collections.abc import Sequence
 from typing import Any, Protocol, TextIO, cast
@@ -57,12 +58,28 @@ class WorkerGone(Exception):  # noqa: N818 -- an outcome: the worker went away
 
 
 class WorkerFailed(Exception):  # noqa: N818 -- an outcome: the task raised in the worker
-    """The task raised an exception the task itself did not map; ``cause_type`` names its class."""
+    """The task raised an exception the task itself did not map; ``cause_type`` names its class.
 
-    def __init__(self, cause_type: str, detail: str) -> None:
+    ``timed_out`` says whether that exception was a timeout (:func:`is_timeout`), decided in the worker where its
+    class is known, so the parent need not read it from the name or the message.
+    """
+
+    def __init__(self, cause_type: str, detail: str, *, timed_out: bool = False) -> None:
         super().__init__(f"{cause_type}: {detail}")
         self.cause_type = cause_type
         self.detail = detail
+        self.timed_out = timed_out
+
+
+def is_timeout(exc: BaseException) -> bool:
+    """Whether ``exc`` reports that something ran out of time, from its class and never from its message.
+
+    A :class:`TimeoutError` (``ValidationTimeout`` among them), a subprocess stopped at its ``timeout`` (ROBOT's
+    ``--robot-timeout``), a :class:`WorkerTimeout`, or a worker failure whose own exception was one of these.
+    """
+    if isinstance(exc, WorkerFailed):
+        return exc.timed_out
+    return isinstance(exc, (TimeoutError, subprocess.TimeoutExpired, WorkerTimeout))
 
 
 def _worker_main(connection: Any, task: WorkerTask, rdflib_level: int | None = None) -> None:
@@ -93,7 +110,7 @@ def _serve(connection: Any, task: WorkerTask) -> None:
         reply = task.run()
     except BaseException as exc:  # noqa: BLE001 -- the parent must always receive an answer.
         detail = str(exc) if isinstance(exc, Exception) else ""
-        reply = json.dumps({"worker_error": [type(exc).__name__, detail]}).encode()
+        reply = json.dumps({"worker_error": [type(exc).__name__, detail, is_timeout(exc)]}).encode()
     connection.send_bytes(reply)
     connection.close()
 
@@ -126,8 +143,8 @@ def run_bounded(task: WorkerTask, seconds: float, *, name: str) -> dict[str, Any
         _stop(process)
     reply = _json_object(raw, name)
     if "worker_error" in reply:
-        cause_type, detail = reply["worker_error"]
-        raise WorkerFailed(str(cause_type), str(detail))
+        cause_type, detail, timed_out = reply["worker_error"]
+        raise WorkerFailed(str(cause_type), str(detail), timed_out=timed_out is True)
     return reply
 
 

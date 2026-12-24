@@ -40,7 +40,7 @@ from .rules.registry import RuleRegistry, default_registry
 from .rules.runtime import RuleContext
 from .rules.support import ntriples_literal, stable_blank_id
 from .timing import Recorder
-from .worker import WorkerFailed
+from .worker import WorkerFailed, is_timeout
 
 type RuleFamily = Callable[[RuleContext], None]
 
@@ -138,11 +138,11 @@ def _failed(rule_id: str, exc: Exception) -> RuleExecution:
     then one result per line).
     """
     if isinstance(exc, ShapesNotWellFormed):
-        return RuleExecution(rule_id, ExecutionStatus.FAILED, exc.summary, exc.results)
+        return RuleExecution(rule_id, ExecutionStatus.FAILED, exc.summary, exc.results, timed_out=False)
     if isinstance(exc, WorkerFailed) and exc.cause_type == ShapesNotWellFormed.__name__:
         summary, *results = exc.detail.split("\n")
-        return RuleExecution(rule_id, ExecutionStatus.FAILED, summary, tuple(results))
-    return RuleExecution(rule_id, ExecutionStatus.FAILED, _failure(exc))
+        return RuleExecution(rule_id, ExecutionStatus.FAILED, summary, tuple(results), timed_out=False)
+    return RuleExecution(rule_id, ExecutionStatus.FAILED, _failure(exc), timed_out=is_timeout(exc))
 
 
 def _validate(data: Graph, shapes: Graph, seconds: float | None) -> list[Finding]:
@@ -221,18 +221,18 @@ def _ran_in(robot: RobotRequest) -> ImageRecord:
 
 def _run_modules(
     ctx: RuleContext, modules: set[str], timer: Recorder | None = None, rules: Mapping[str, Iterable[str]] | None = None
-) -> dict[str, str]:
-    """Run the needed rule modules in contract order; return ``module -> failure detail``.
+) -> dict[str, tuple[str, bool]]:
+    """Run the needed rule modules in contract order; return ``module -> (failure detail, timed out)``.
 
     With a ``timer``, each module's time is recorded, a failed one included, for its ``rules``."""
-    failures: dict[str, str] = {}
+    failures: dict[str, tuple[str, bool]] = {}
     for module, runner in FAMILY_RUNNERS.items():
         if module in modules:
             try:
                 with timer.unit(module, (rules or {}).get(module, ())) if timer else contextlib.nullcontext():
                     _run_family(module, runner, ctx)
             except Exception as exc:  # noqa: BLE001 -- one broken rule module must not abort the run.
-                failures[module] = _failure(exc)
+                failures[module] = (_failure(exc), is_timeout(exc))
     return failures
 
 
@@ -272,7 +272,7 @@ def execute(
     for spec in graph_specs:
         failure = failures.get(spec.module)
         outcomes[spec.rule_id] = (
-            RuleExecution(spec.rule_id, ExecutionStatus.FAILED, failure)
+            RuleExecution(spec.rule_id, ExecutionStatus.FAILED, failure[0], timed_out=failure[1])
             if failure
             else RuleExecution(spec.rule_id, ExecutionStatus.EXECUTED)
         )

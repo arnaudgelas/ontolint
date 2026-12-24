@@ -368,6 +368,7 @@ def test_the_worker_task_validates_under_the_network_guard(monkeypatch: pytest.M
         "worker_error": [
             "RuntimeError",
             "SHACL validation tried to use the network (connect ('127.0.0.1', 9)); the network is disabled",
+            False,
         ]
     }
 

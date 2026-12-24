@@ -213,10 +213,10 @@ def test_worker_main_always_answers_even_on_an_interrupt() -> None:
     pipe = Pipe()
     worker._worker_main(pipe, RaiseTask(interrupt=True))
     assert pipe.sent[0] == b"ready"
-    assert json.loads(pipe.sent[1]) == {"worker_error": ["KeyboardInterrupt", ""]}
+    assert json.loads(pipe.sent[1]) == {"worker_error": ["KeyboardInterrupt", "", False]}
     pipe = Pipe()
     worker._worker_main(pipe, RaiseTask())
-    assert json.loads(pipe.sent[1]) == {"worker_error": ["ValueError", "bad input"]}
+    assert json.loads(pipe.sent[1]) == {"worker_error": ["ValueError", "bad input", False]}
 
 
 @dataclass(frozen=True)
