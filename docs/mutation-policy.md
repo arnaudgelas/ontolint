@@ -265,9 +265,9 @@ which found nothing, started the run in the background of a non-interactive shel
 signalled `uv`.
 
 What a hosted cancel did (#298, scheduled run 50783913446 on 702aaa2, cut by the 180 minute limit on 2026-12-21). Read
-in its log and artifact: the cancel came after `Progress 3183/3183`, that is after the pool had returned every result
-(what it did between then and the cut is #299's; how to tell that silence from a hang is open in #366, #357 being
-closed); the supervisor wrote that it got SIGINT and ended the
+in its log and artifact: the cancel came after `Progress 3183/3183`, that is after the pool had returned every result,
+the last at 13:04:28, and 44.6 minutes into the silent wait that follows the last mutant (described above, #299; how to
+tell that silence from a hang is open in #366, #357 being closed); the supervisor wrote that it got SIGINT and ended the
 command, `mutation.log` records exit status 130, and the runner's cleanup listed no orphan. Not in the log, but what the
 code of that commit does (neither file has changed since): the step's trap passes SIGINT to the supervisor alone, the
 command runs in a session of its own, so the runner's signal does not reach it, and the supervisor's teardown sends
