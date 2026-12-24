@@ -73,7 +73,24 @@ neither.
 The workflows that run on a push or a pull request (`ci.yml`, `smoke.yml`, `release.yml`) are not listed: they are not
 on a timer. The tests that a switch skips are in the table above.
 
-A smoke job that ends cancelled with no step recorded never got a runner (run 47881083477, `Smoke (macos-latest)`,
-issue #399: 19 min 36 s, `runner_id` 0, no steps, although the job already had `timeout-minutes: 15`). Such a job is
-not green and not a failure of the change: re-run the failed job. `timeout-minutes` is documented as a limit on a job's
-running time, and nothing here shows it bounds the wait for a runner, so the workflow does not rely on it for that.
+### A smoke job that never got a runner
+
+A smoke job that ends `cancelled` with no step recorded and `runner_id` 0 never got a runner. GitHub says so in the
+job's annotation: `The job was not acquired by Runner of type hosted even after multiple attempts`, next to the notice
+that macOS arm64 runners (`macos-latest`) may queue longer. It is the macOS job each time so far: run 47881083477 on
+pull request #393 (issue #399, 19 min 36 s after the job was queued), and nine of the forty smoke runs listed on
+2026-12-24, each cut 15 min 1 to 2 s after the job was queued. The workflow run then ends `failure`, so the pull request
+shows a red check, but no branch rule requires the smoke checks: nothing but the reader stops the merge.
+
+Such a job is not green and is not a failure of the change. Re-run it (`gh run rerun RUN_ID --failed`, or "Re-run
+failed jobs"), and merge only once the three smoke jobs passed on the head commit of the pull request.
+
+A job cancelled with `Canceling since a higher priority waiting request for Cross-platform smoke-<ref> exists` is
+something else: a newer push to the same branch or pull request started another smoke run, and `concurrency` with
+`cancel-in-progress` dropped this one. Nothing is re-run; the newer run is the one to read.
+
+The job has `timeout-minutes: 15`, and its steps take about one minute (0.5 to 1.1 min over the twenty-eight macOS,
+thirty-nine Windows and forty Linux jobs above that passed). GitHub documents the limit as one on the running time;
+those runs do not show whether it also sets when GitHub stops looking for a runner (the nine gave up at 15 min, the #399
+one at 19 min 36 s with the same limit). The workflow does not rely on it for that, and GitHub has no setting that
+bounds or reports the wait in the queue: the cancelled job and its annotation are what makes a starved runner visible.
