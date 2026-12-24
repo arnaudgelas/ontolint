@@ -232,15 +232,15 @@ ended before the cut; that is an expectation for #457 to measure, with the cache
 
 `uv run` and a teardown that begins with SIGINT, checked on macOS only on 2026-12-23 (the job runs on `ubuntu-latest`,
 where none of this was checked). uv 0.13.7 (the version the workflow pins) and 0.14.0 keep the Python they run in their
-own process group, and pass a SIGINT or SIGTERM sent to uv alone on to it. A SIGINT sent to the group, which is what the
-supervisor's teardown signals, therefore reaches that Python twice, once from the kernel and once from uv: a Python
-counting its SIGINTs counted 2, three times out of three with each version, and 1 when uv alone was signalled (a
-throwaway probe, not kept). With pytest started by uv 0.14.0 and SIGINT sent to the group (`int-group-uv`), the command
-exited 130 and kept the 8 finished verdicts in three runs out of three. An earlier probe of the same setup with uv
-0.13.7, not kept either and run alongside two other experiments, saw the run carry on to its end once in three (exit 0,
-30 rows): a lead, not a measurement. So uv does not stop a SIGINT from reaching pytest, but a teardown that begins with
-SIGINT is not shown to be a change to the supervisor alone: #457 has to choose between signalling the group and
-signalling pytest alone, and check its choice on the Linux runner.
+own process group, and pass a SIGINT or SIGTERM sent to uv alone on to it. The supervisor's teardown signals that group
+(today with SIGTERM, then SIGKILL); a SIGINT sent to it in their place would reach that Python twice, once from the
+kernel and once from uv: a Python counting its SIGINTs counted 2, three times out of three with each version, and 1 when
+uv alone was signalled (a throwaway probe, not kept). With pytest started by uv 0.14.0 and SIGINT sent to the group
+(`int-group-uv`), the command exited 130 and kept the 8 finished verdicts in three runs out of three. An earlier probe
+of the same setup with uv 0.13.7, not kept either and run alongside two other experiments, saw the run carry on to its
+end once in three (exit 0, 30 rows): a lead, not a measurement. So uv does not stop a SIGINT from reaching pytest, but a
+teardown that begins with SIGINT is not shown to be a change to the supervisor alone: #457 has to choose between
+signalling the group and signalling pytest alone, and check its choice on the Linux runner.
 
 The command excludes the tests marked `slow` (the Hypothesis property tests and the
 fuzz tests). They exercise every rule, so gremlins would select them for almost every
