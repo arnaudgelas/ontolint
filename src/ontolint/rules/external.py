@@ -41,8 +41,20 @@ in ``--select`` or ``--ignore`` (by id, or as the ``INPUT`` or ``TOOL`` family) 
   8 deep, never around a cycle; nested results are their parent's ``detail``, not findings (SHACL 3.5), and one
   nested deeper than 8 is not copied: the deepest result kept says ``detailTruncated`` and its top-level result is
   still a finding.  Findings tied on focus and message
-  are ordered by their evidence, since pySHACL's result order depends on the hash seed.  The evidence is not part
-  of the finding's identity: messages and fingerprints are unchanged.  Text prints it after ``Fix:`` and any
+  are ordered by their evidence, since pySHACL's result order depends on the hash seed.  The evidence is in neither
+  the message nor the version 1 fingerprint; the finding's subject (its baseline identity with rule and focus, and
+  the prefix of its ``primaryLocationLineHash``) is five of its fields, ``(sourceShape, sourceConstraintComponent,
+  resultPath, value, sourceConstraint)``, ``""`` for a missing one.  A blank ``sourceConstraint`` is named by its
+  content, so rewording the ``sh:message`` of an anonymous ``sh:sparql`` constraint changes its results' identity.
+  A known limit (#375; accepted and documented, with no identity change, by the maintainer on 2026-12-24): the
+  results of one ``sh:sparql`` constraint on one focus that agree on path and value share one identity and differ
+  only by their message, as when its ``SELECT`` binds neither ``?value`` nor ``?path`` (pySHACL then gives a node
+  shape's result the focus as its value).  It is the one source of a shared identity found so far.  A baseline
+  matches such results by their version 1 fingerprint only, so a reworded message reopens them, and with
+  ``--sarif-fingerprints`` their ``primaryLocationLineHash`` is ranked by message, so a result that comes or goes
+  can take over another's value (#368).  To tell them apart, bind ``?value`` in the ``SELECT`` to what differs
+  between them (``?path`` tells apart only results whose paths differ), and name the constraint with an IRI if
+  rewording its message should keep their identity.  Text prints the evidence after ``Fix:`` and any
   ``In:`` line: ``Path: <resultPath>``, ``Value: <value>`` (left out when there is no path and the value is the
   focus) and one ``Detail: <focus>: <messages> [shape: <shape>]`` line per nested result, its own lines two spaces
   further in (and ``(further nested results omitted)`` for a result marked ``detailTruncated``); control, format,
