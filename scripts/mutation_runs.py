@@ -141,6 +141,7 @@ class Reading:
     limit_from_duration: bool = False  # the verdict says the limit cut the job, read from its duration alone
     phases: Phases | None = None
     timed_out_mutants: int | None = None
+    too_slow_unmutated: int = 0  # timeouts the plugin did not count as kills (their unmutated selection timed out too)
 
 
 def _steps(job: Mapping[str, Any] | None) -> dict[str, str]:
@@ -371,6 +372,7 @@ def read(evidence: Evidence) -> Reading:
         limit_from_duration=_limit_from_duration(evidence),
         phases=phases(evidence.job_log),
         timed_out_mutants=_timed_out(evidence.report),
+        too_slow_unmutated=_too_slow_unmutated(evidence.report),
     )
 
 
@@ -379,6 +381,22 @@ def _timed_out(report: Mapping[str, Any] | None) -> int | None:
     summary = (report or {}).get("summary")
     value = summary.get("timeout") if isinstance(summary, Mapping) else None
     return value if isinstance(value, int) and not isinstance(value, bool) else None
+
+
+TOO_SLOW = "timeout not counted as a kill"  # pytest-gremlins' error_output when the unmutated selection timed out too
+
+
+def _too_slow_unmutated(report: Mapping[str, Any] | None) -> int:
+    """The errors whose mutant timed out and whose selection timed out without the mutant too: the report files them
+    as errors, not timeouts (run 46262810575: ``summary.timeout`` 0, and its 4 errors all of this kind)."""
+    results = (report or {}).get("results")
+    if not isinstance(results, list):
+        return 0
+    return sum(
+        1
+        for r in results
+        if isinstance(r, Mapping) and r.get("status") == "error" and str(r.get("error_output", "")).startswith(TOO_SLOW)
+    )
 
 
 DISPATCH = "workflow_dispatch"
@@ -451,7 +469,15 @@ def render(readings: Sequence[Reading], *, streak: bool = True) -> str:
             if r.phases.tail is None
             else (f", then {r.phases.tail / 60:.1f} min from the last mutant to the output after it (the wait alone)")
         )
-        timeouts = "" if r.timed_out_mutants is None else f"; the report counts {r.timed_out_mutants} timeouts"
+        timeouts = (
+            ""
+            if r.timed_out_mutants is None
+            else (
+                f"; at least {r.timed_out_mutants + r.too_slow_unmutated} mutants timed out in the pool (the report "
+                f"counts {r.timed_out_mutants} timeouts and {r.too_slow_unmutated} too slow even without the mutant; "
+                "one that then finished alone is reported zapped or survived, #299)"
+            )
+        )
         lines += [
             "",
             f"Run {r.run_id} phases (read from the runner's stamps, so approximate): "
