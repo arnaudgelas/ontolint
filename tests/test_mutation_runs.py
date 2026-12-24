@@ -241,6 +241,12 @@ def test_the_phases_are_read_from_an_excerpt_of_a_real_job_log() -> None:
     assert found.tail is not None
     minutes = (found.prescan / 60, found.mutants / 60, found.tail / 60)
     assert [round(m, 1) for m in minutes] == [20.0, 117.7, 25.3]
+    # The evidence that the wait holds no mutant: pytest-gremlins writes "\rpytest-gremlins: Progress k/N" with no
+    # newline, so the runner stamps the line of the last Progress only when the next output ends it, here the
+    # supervisor's line glued to it 25 minutes on; the stamp of the line before (3187/3188) is the last mutant's result.
+    stamped = [line for line in log.splitlines() if "Progress 318" in line]
+    assert stamped[-1].endswith("Progress 3188/3188::error::no output for 25 minutes; dumping 4 processes")
+    assert "Progress 3187/3188" in stamped[-2]
 
 
 def test_the_workflow_still_runs_the_command_the_phases_start_at() -> None:
@@ -254,7 +260,7 @@ def test_the_table_gives_the_phases_and_the_timeouts_of_a_run() -> None:
     assert (
         "Run 1 phases (read from the runner's stamps, so approximate): "
         "20.0 min before the first mutant, 0.1 min on the mutants, then 9.9 min from the last mutant to the output "
-        "after it (the wait, no mutant in it)"
+        "after it (the wait alone)"
     ) in text
     assert "timeouts" not in text  # no report, no count
     reading.timed_out_mutants = 12
