@@ -249,3 +249,8 @@ One row per added key path; copy the rows into the changelog under the document'
 | sarif | `$.runs[].invocations[].properties.ontolintExit.reasons[].path` | 0.18.0 (#175) |
 | sarif | `$.runs[].invocations[].toolExecutionNotifications[].properties.results` | 0.16.0 (not in the samples: a failed rule's notification, #175) |
 | sarif | `$.runs[].invocations[].toolExecutionNotifications[].properties.results[]` | 0.16.0 (not in the samples: a failed rule's notification, #175) |
+| lint | `$.files[].executions[].image` | 0.21.0 (`--owl-profile`: an executed SEM001, #373) |
+| lint | `$.files[].executions[].image.reference` | 0.21.0 (`--owl-profile`: an executed SEM001, #373) |
+| lint | `$.files[].executions[].image.id` | 0.21.0 (`--owl-profile`: an executed SEM001, #373) |
+| lint | `$.files[].executions[].image.robot_version` | 0.21.0 (`--owl-profile`: an executed SEM001, #373) |
+| lint | `$.files[].executions[].image.robot_jar_sha256` | 0.21.0 (`--owl-profile`: an executed SEM001, #373) |

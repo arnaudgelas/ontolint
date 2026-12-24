@@ -408,6 +408,8 @@ def _fake_robot(monkeypatch: pytest.MonkeyPatch, returncode: int, report: str | 
 
     def fake(command: list[str], **kwargs: Any) -> subprocess.CompletedProcess[str]:
         commands.append((command, kwargs))
+        if command[:3] == ["docker", "image", "inspect"]:  # the image the run used, read once after it (#373)
+            return subprocess.CompletedProcess(command, 0, json.dumps([{"Id": "sha256:feed", "Config": {}}]), "")
         output = next(v for v in command if v.endswith(":/output")).removesuffix(":/output")
         if report is not None:
             Path(output, "profile.txt").write_text(report, encoding="utf-8")
@@ -432,10 +434,19 @@ def test_a_profile_violation_is_one_error_finding_that_gates_exit_1(
     assert finding["message"] == (
         "ROBOT OWL DL profile validation failed: 1 violation: Use of undeclared annotation property: http://e/p (1)."
     )
-    ((command, kwargs),) = commands
+    (command, kwargs), (inspect, inspect_kwargs) = commands
     assert command[command.index("--network") + 1] == "none"
     assert f"{(tmp_path / 'a.ttl').resolve().parent}:/input:ro" in command
     assert kwargs["timeout"] == ROBOT_TIMEOUT_DEFAULT  # --robot-timeout's default
+    assert inspect == ["docker", "image", "inspect", "--", "ontolint-robot:1.9.11"]
+    assert inspect_kwargs["timeout"] == ROBOT_TIMEOUT_DEFAULT
+    (execution,) = json.loads(out)["files"][0]["executions"]
+    assert execution["image"] == {
+        "reference": "ontolint-robot:1.9.11",
+        "id": "sha256:feed",
+        "robot_version": "unknown",  # an image without labels: never filled from the Dockerfile
+        "robot_jar_sha256": "unknown",
+    }
     assert run("a.ttl", "--select", "SEM001", "--owl-profile", "DL", "--fail-on", "never")[0] == 0
 
 

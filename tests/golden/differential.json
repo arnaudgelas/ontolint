@@ -242,28 +242,28 @@
    "legacy_json_view": "sha256:0c7cc58e62733bb6b0bf1bb35944ecfea72333a600e065e2db5f6d70fc4f0cfc (45891 chars)",
    "to_file": {
     "exit": 1,
-    "file": "sha256:1ea45e505a4ed8ef28901a5d6c4a628fe47cac620bdd2705dfe163bdeeba9094 (192825 chars)",
+    "file": "sha256:a1833197c3e94ecf39ecb638a6e63b0de4a9b5d2383ed757f01e505b08e7f547 (193020 chars)",
     "stderr": "",
     "stdout": ""
    },
    "to_stdout": {
     "exit": 1,
     "stderr": "",
-    "stdout": "sha256:1ea45e505a4ed8ef28901a5d6c4a628fe47cac620bdd2705dfe163bdeeba9094 (192825 chars)"
+    "stdout": "sha256:a1833197c3e94ecf39ecb638a6e63b0de4a9b5d2383ed757f01e505b08e7f547 (193020 chars)"
    }
   },
   "json_robot_ok": {
    "legacy_json_view": "sha256:7c2413e8e904a665b27b9fd935db23f70a6cf5a88a43ebf9c8527a50f949b588 (45343 chars)",
    "to_file": {
     "exit": 1,
-    "file": "sha256:ef262cef7e5655a5edd10f80f9097881c09900c396ffeffbde0587768a7de6bc (192243 chars)",
+    "file": "sha256:a32e26c423185430a71d6b947a6f9a46f7c5354c07afed24e506922c28fc9f89 (192438 chars)",
     "stderr": "",
     "stdout": ""
    },
    "to_stdout": {
     "exit": 1,
     "stderr": "",
-    "stdout": "sha256:ef262cef7e5655a5edd10f80f9097881c09900c396ffeffbde0587768a7de6bc (192243 chars)"
+    "stdout": "sha256:a32e26c423185430a71d6b947a6f9a46f7c5354c07afed24e506922c28fc9f89 (192438 chars)"
    }
   },
   "json_robot_unsupported": {

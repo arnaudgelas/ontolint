@@ -11,7 +11,7 @@ from pathlib import Path
 
 from rdflib import BNode, Graph, Literal
 
-from .adapters.robot import robot_profile_issues
+from .adapters.robot import inspect_image, robot_profile_issues
 from .adapters.shacl import (
     ShaclResult,
     ShapesNotWellFormed,
@@ -24,6 +24,7 @@ from .context import GraphContext
 from .models import (
     ExecutionStatus,
     Finding,
+    ImageRecord,
     Requirement,
     RuleBackend,
     RuleExecution,
@@ -58,12 +59,17 @@ SHAPES_MODULES: frozenset[str] = frozenset(
 
 @dataclass(frozen=True)
 class RobotRequest:
-    """An explicit request for ROBOT OWL-profile validation of an ontology file."""
+    """An explicit request for ROBOT OWL-profile validation of an ontology file.
+
+    ``inspect`` reads the image the run used (:func:`~ontolint.adapters.robot.inspect_image`); the command line passes
+    one cached for the whole invocation, so ``docker image inspect`` runs once per run, not once per file.
+    """
 
     ontology: Path
     profile: str
     image: str = "ontolint-robot:1.9.11"
     timeout: int = 120
+    inspect: Callable[[str, int], ImageRecord] = inspect_image
 
 
 def build_context(graph: Graph, shapes_graph: Graph | None, policy: Policy) -> RuleContext:
@@ -193,11 +199,24 @@ def _run_adapter(spec: RuleSpec, ctx: RuleContext, robot: RobotRequest | None) -
             found = _shacl_with_background(ctx)
         elif robot is not None:
             found = robot_profile_issues(robot.ontology, robot.profile, robot.image, robot.timeout)
+            return RuleExecution(spec.rule_id, ExecutionStatus.EXECUTED, image=_ran_in(robot)), found
         else:  # pragma: no cover -- _not_run rules out adapters without their inputs.
             raise RuntimeError("adapter inputs missing")
     except Exception as exc:  # noqa: BLE001 -- a backend failure is a result, not a crash.
         return _failed(spec.rule_id, exc), []
     return RuleExecution(spec.rule_id, ExecutionStatus.EXECUTED), found
+
+
+def _ran_in(robot: RobotRequest) -> ImageRecord:
+    """The image a ROBOT verdict came from, read after the run (which may have pulled it); unknown if reading fails.
+
+    The record never changes the verdict: :func:`~ontolint.adapters.robot.inspect_image` does not raise, and an
+    ``inspect`` that does (a caller's own) gives an all-unknown record rather than a ``failed`` rule.
+    """
+    try:
+        return robot.inspect(robot.image, robot.timeout)
+    except Exception:  # noqa: BLE001 -- provenance is a record, not a verdict.
+        return ImageRecord(robot.image)
 
 
 def _run_modules(

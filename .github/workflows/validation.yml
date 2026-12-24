@@ -24,6 +24,7 @@ on:
       - src/ontolint/adapters/robot.py
       - tests/test_robot_convert.py
       - tests/test_robot_reasoner_fixtures.py
+      - tests/test_robot_image.py
       - tests/fixtures/robot/**
       - scripts/robot_fixtures.py
       - .github/workflows/validation.yml
@@ -106,6 +107,16 @@ jobs:
           uv run pytest tests/test_robot_reasoner_fixtures.py --no-cov -k robot_image -rs 2>&1 \
             | tee validation-logs/docker-reasoner-fixtures.log
           grep -q "1 passed" validation-logs/docker-reasoner-fixtures.log
+
+      - name: Check the ROBOT image carries the labels SEM001 records
+        # The labels of docker/robot/Dockerfile reached the image built from it (#373); a skip fails the step.
+        env:
+          ONTOLINT_ROBOT_IMAGE: ${{ env.ROBOT_IMAGE }}
+        run: |
+          set -o pipefail
+          uv run pytest tests/test_robot_image.py --no-cov -k the_robot_image_carries -rs 2>&1 \
+            | tee validation-logs/docker-image-labels.log
+          grep -q "1 passed" validation-logs/docker-image-labels.log
 
       - name: Upload Docker validation logs
         if: always()

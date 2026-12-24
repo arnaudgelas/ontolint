@@ -307,6 +307,35 @@ class RuleSpec:
     requires: Requirement = Requirement.NONE
 
 
+UNKNOWN = "unknown"
+"""What an :class:`ImageRecord` field says when the image did not tell: never a value guessed from elsewhere."""
+
+
+@dataclass(frozen=True)
+class ImageRecord:
+    """The container image a ROBOT verdict came from, as ``docker image inspect`` described it after the run.
+
+    ``reference`` is the image the user named (``--robot-image``); ``id`` is the image ID Docker resolved it to;
+    ``robot_version`` and ``robot_jar_sha256`` are the image's own labels, which ``docker/robot/Dockerfile`` sets from
+    its build arguments. Each is :data:`UNKNOWN` when the image did not say (no labels: an image ontolint did not
+    build; or the inspection failed). A label is recorded as the image has it, never corrected.
+    """
+
+    reference: str
+    id: str = UNKNOWN
+    robot_version: str = UNKNOWN
+    robot_jar_sha256: str = UNKNOWN
+
+    def to_dict(self) -> dict[str, str]:
+        """The record as the ``image`` object of an execution in the JSON report."""
+        return {
+            "reference": self.reference,
+            "id": self.id,
+            "robot_version": self.robot_version,
+            "robot_jar_sha256": self.robot_jar_sha256,
+        }
+
+
 @dataclass(frozen=True)
 class RuleExecution:
     """The outcome of attempting one rule, including non-execution states.
@@ -314,13 +343,15 @@ class RuleExecution:
     ``detail`` is the reason for every non-executed status and is never empty for them; it holds no userinfo.
     ``results`` are the lines that say more than the one-line ``detail`` does (one per MetaSHACL result of a shapes
     graph that breaks SHACL-SHACL); they are printed once, after the ``TOOL001`` line, and are in JSON and SARIF
-    only when there are some.
+    only when there are some. ``image`` is the ROBOT image an executed ROBOT rule ran in (SEM001), else ``None``;
+    it is in the JSON report only when there is one.
     """
 
     rule_id: str
     status: ExecutionStatus
     detail: str = ""
     results: tuple[str, ...] = ()
+    image: ImageRecord | None = None
 
     def __post_init__(self) -> None:
         # A failed rule's detail is an exception's text, which may quote an IRI (see :mod:`ontolint.redaction`).

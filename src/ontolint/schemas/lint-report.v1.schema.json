@@ -287,6 +287,37 @@
             "type": "string"
           },
           "description": "One line per backend result, only when there are some."
+        },
+        "image": {
+          "$ref": "#/$defs/image",
+          "description": "The ROBOT image an executed ROBOT rule (SEM001) ran in; absent for every other execution."
+        }
+      }
+    },
+    "image": {
+      "type": "object",
+      "required": [
+        "reference",
+        "id",
+        "robot_version",
+        "robot_jar_sha256"
+      ],
+      "properties": {
+        "reference": {
+          "type": "string",
+          "description": "The image the run named (--robot-image)."
+        },
+        "id": {
+          "type": "string",
+          "description": "The image ID Docker resolved the reference to after the run, or \"unknown\"."
+        },
+        "robot_version": {
+          "type": "string",
+          "description": "The image's org.opencontainers.image.version label, or \"unknown\"; never read from elsewhere."
+        },
+        "robot_jar_sha256": {
+          "type": "string",
+          "description": "The image's io.github.arnaudgelas.ontolint.robot-jar-sha256 label, or \"unknown\"."
         }
       }
     },
