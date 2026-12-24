@@ -24,7 +24,8 @@ in the project roadmap is retired when the pull request that ships it merges.
   METRIC rule, and its category is `heuristic`).
 * **D2, one rule with two severities: option A.** `RuleContext.add` gains an optional `severity=`; the rule's registered
   severity stays the default shown by `--list-rules` and SARIF `defaultConfiguration` and replaced by `severity_overrides`. Two
-  rows need it (SHQ011 and SHQ015); OWL010 and OWL045 are decided for the whole rule, so they do not. Option B would re-identify
+  rows need it (SHQ011 and SHQ015), and SKOS001 since its scope was widened (#281: a non-concept's pair is a warning); OWL010
+  and OWL045 are decided for the whole rule, so they do not. Option B would re-identify
   SHQ011's findings for one rule; option C would give up the warning that matches the engines.
   A rule passes `severity=` only as `ctx.add("RULE", ..., severity=...)`, with a literal rule id and the keyword by name:
   `tests/test_rule_severity.py` audits those direct calls and refuses any other shape (an alias, a wrapper, `getattr`, a `**` splat).
@@ -54,7 +55,7 @@ All rows are the recommendations of this record, except the departures above and
 | SHQ003 | keep the widened condition; the docstring states both figures | scope pull request #203 (closes #181) |
 | SHQ001, SHQ002 | include directly targeted property shapes | scope pull request #203 (closes #181) |
 | SHQ014 on a node that is only loosely a shape | keep the permissive notion (any subject of an `sh:` predicate is judged); stated in the SHQ014 specification and pinned in `tests/test_shq_specification.py` | docs pull request of #138 |
-| SKOS001 scope (S14) | undecided: counted (#195, #282, [`validation/skos-preflabel.md`](validation/skos-preflabel.md)), 0 findings added on 17 vocabularies (3,896 labelled classes, 3,895 of them in EMMO, whose CI requires one prefLabel per class); recommended: widen, non-concepts at warning (D2) | none |
+| SKOS001 scope (S14) | widen, non-concepts at warning (D2): every owned resource or blank node with a `skos:prefLabel` is read, a concept's pair is an error as before and any other resource's a warning; decided by the maintainer on 2026-12-24 (#281); 0 findings added on 17 vocabularies (3,896 labelled classes, 3,895 of them in EMMO, whose CI requires one prefLabel per class; #195, #282, [`validation/skos-preflabel.md`](validation/skos-preflabel.md)) | SKOS pull request for #281 |
 | METRIC001, METRIC002 | keep warning (no curated file fails; the calibration sweep of #163 does not reopen it) | none |
 | METRIC011 | `heuristic`; a catalogue invariant for the METRIC family | METRIC pull request #204 (closes #183) |
 | Approval of the OWL, METRIC and SHQ specifications | approved at `10c33e5` by merging the pull request that records it ("Review and approval record") | docs pull request of #182 |
@@ -400,8 +401,13 @@ SHQ003 1,244 / 412.
   is an error, so a non-concept with two prefLabels (a scheme, an `owl:Class`) would start failing `--fail-on error`.
 * **Recommendation: widen, reporting the non-concept kinds as warnings through D2's per-finding severity. Confidence: medium**
   (the measured cost is zero findings and zero newly failing files; the specification binds any resource; the benefit is not measured,
-  since no instance exists in the sample, and the OWL-style case is one family whose CI forbids the defect). *Status: undecided,
-  awaiting the maintainer; the count no longer blocks it. Commit if accepted: `fix: apply SKOS001 to every resource with a skos:prefLabel, non-concepts as warnings`.*
+  since no instance exists in the sample, and the OWL-style case is one family whose CI forbids the defect).
+* **Decision: widen, non-concepts at warning, as recommended. Decided by the maintainer on 2026-12-24 (#281).** SKOS001 reads every
+  owned resource or blank node with a `skos:prefLabel`; a concept's pair is an error, as before, and a scheme's, a collection's, a
+  class's, an untyped or otherwise typed resource's a warning (`RuleContext.add(..., severity="warning")`). The registered severity
+  stays error, so `--list-rules`, SARIF `defaultConfiguration` and `severity_overrides` act on error. The 17-vocabulary `check` gives
+  the same counts after the change: 0 findings added. Commit: `fix: apply SKOS001 to every resource with a skos:prefLabel,
+  non-concepts as warnings (#281)`.
 
 ## Approval checklist for the specifications
 
@@ -495,7 +501,7 @@ section numbers and quoted phrases), the Jena 4.10 statements of SHQ008, SHQ011 
 | 14 | SKOS001, SKOS002 category | deterministic (high) | deterministic |
 | 15 | SHQ003 | keep widened (medium-high) | keep |
 | 16 | SHQ001, SHQ002 direct targets | include (low-medium) | include |
-| 17 | SKOS001 scope | widen, non-concepts at warning (medium) | undecided: counted (#195), awaiting the maintainer |
+| 17 | SKOS001 scope | widen, non-concepts at warning (medium) | widen, non-concepts at warning: decided by the maintainer on 2026-12-24 (#281) |
 | 18 | Approve the OWL, METRIC, SHQ specifications | after the inconsistencies above are corrected | approved at `10c33e5` by merging the pull request that records it ("Review and approval record") |
 | 19 | METRIC001, METRIC002 severity | keep warning | keep warning |
 | 20 | METRIC011 confidence | keep `certain` (calibration page) | `heuristic` (D1) |

@@ -12,6 +12,10 @@ CASES = {
             ttl("two prefLabels in a language", 'ex:c a skos:Concept ; skos:prefLabel "a"@en, "b"@en .'),
             ttl("tags differ only in case", 'ex:c a skos:Concept ; skos:prefLabel "a"@en, "b"@EN .'),
             ttl("two untagged prefLabels", 'ex:c a skos:Concept ; skos:prefLabel "a", "b"^^xsd:string .'),
+            # Not a concept (#281): reported at warning.
+            ttl("a class, at warning", 'ex:c a owl:Class ; skos:prefLabel "a"@en, "b"@en .'),
+            ttl("a scheme, at warning", 'ex:s a skos:ConceptScheme ; skos:prefLabel "a"@en, "b"@en .'),
+            ttl("a blank node, at warning", '[] skos:prefLabel "a"@en, "b"@en .'),
         ],
         [
             ttl("one prefLabel per language", 'ex:c a skos:Concept ; skos:prefLabel "a"@en, "a"@fr .'),
@@ -19,10 +23,14 @@ CASES = {
             ttl("same label, plain and xsd:string", 'ex:c a skos:Concept ; skos:prefLabel "a", "a"^^xsd:string .'),
             ttl("one untagged and one tagged", 'ex:c a skos:Concept ; skos:prefLabel "a", "b"@en .'),
             ttl("IRI value is not a label", 'ex:c a skos:Concept ; skos:prefLabel ex:x, "a"@en .'),
-            ttl("not a concept", 'ex:c a owl:Class ; skos:prefLabel "a"@en, "b"@en .'),
             ttl(
                 "concept not owned",
                 OTHER + 'o:c a skos:Concept ; skos:prefLabel "a"@en, "b"@en .',
+                base=BASE,
+            ),
+            ttl(
+                "scheme not owned",
+                OTHER + 'o:s a skos:ConceptScheme ; skos:prefLabel "a"@en, "b"@en .',
                 base=BASE,
             ),
         ],

@@ -190,3 +190,82 @@ def test_a_deterministic_rule_reports_certain_findings(rule: str) -> None:
     findings = [f for f in Linter(graph(RULE_PREFIXES + body)).run() if f.rule == rule]
     assert findings
     assert {f.confidence for f in findings} == {"certain"}
+
+
+# --- SKOS001 scope (#281, decided by the maintainer on 2026-12-24) --------------------------------------------------
+# Every resource with a skos:prefLabel is read; a concept's pair is an error, any other resource's a warning (D2).
+
+SKOS_FIXTURE = Path(__file__).parent / "fixtures" / "skos_nonconcept_preflabels.ttl"
+NON_CONCEPTS = ("Cls", "collection", "ordered", "other", "scheme", "untyped")
+SCHEME_ONLY = RULE_PREFIXES + 'ex:s a skos:ConceptScheme ; skos:prefLabel "a"@en, "b"@en .\n'
+
+
+def _skos001(capsys: pytest.CaptureFixture[str], source: Path, *extra: str) -> tuple[int, str]:
+    code = main([str(source), "--select", "SKOS001", *extra])
+    return code, capsys.readouterr().out
+
+
+def test_skos001_reports_a_concept_at_error_and_every_other_resource_at_warning_in_json(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    _, out = _skos001(capsys, SKOS_FIXTURE, "--format", "json", "--fail-on", "never")
+    report = json.loads(out)
+    severities = {str(f["focus"]).rpartition("#")[2]: f["severity"] for f in _findings(report, "SKOS001")}
+
+    assert severities == {"conceptTwo": "error", **dict.fromkeys(NON_CONCEPTS, "warning")}
+    assert report["summary"] == {"error": 1, "warning": 6}
+    assert next(s for s in RULE_SPECS if s.rule_id == "SKOS001").severity.value == "error"
+
+
+def test_skos001_sarif_gives_each_result_its_own_level_and_the_rule_its_registered_one(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    _, out = _skos001(capsys, SKOS_FIXTURE, "--format", "sarif", "--fail-on", "never")
+    run = json.loads(out)["runs"][0]
+    levels = sorted(r["level"] for r in run["results"] if r["ruleId"] == "SKOS001")
+    (rule,) = (r for r in run["tool"]["driver"]["rules"] if r["id"] == "SKOS001")
+
+    assert levels == ["error"] + ["warning"] * len(NON_CONCEPTS)
+    assert rule["defaultConfiguration"]["level"] == "error"
+
+
+def test_skos001_text_and_markdown_show_the_severity_of_each_finding(capsys: pytest.CaptureFixture[str]) -> None:
+    _, text = _skos001(capsys, SKOS_FIXTURE, "--format", "text", "--fail-on", "never")
+    _, markdown = _skos001(capsys, SKOS_FIXTURE, "--format", "markdown", "--fail-on", "never")
+
+    assert "[ERROR  ] SKOS001 https://example.test/skos#conceptTwo" in text
+    assert "[WARNING] SKOS001 https://example.test/skos#scheme" in text
+    assert "- **error** ` SKOS001 ` ` https://example.test/skos#conceptTwo `" in markdown
+    assert "- **warning** ` SKOS001 ` ` https://example.test/skos#scheme `" in markdown
+
+
+@pytest.mark.parametrize(
+    ("options", "code"),
+    [
+        (["--fail-on", "error"], 0),
+        (["--profile", "recommended"], 0),
+        (["--fail-on", "warning"], 1),
+        (["--profile", "ci"], 1),
+        (["--profile", "obo"], 1),
+        (["--profile", "fair"], 1),
+    ],
+)
+def test_a_non_concept_pair_fails_only_a_warning_gate(
+    options: list[str], code: int, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """The upgrade note of #281: the widening fails no ``--fail-on error`` run; a warning gate fails on such a pair."""
+    source = tmp_path / "scheme.ttl"
+    source.write_text(SCHEME_ONLY, encoding="utf-8")
+
+    assert _skos001(capsys, source, "--format", "json", *options)[0] == code
+
+
+def test_a_severity_override_of_skos001_replaces_both_severities(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    for severity in ("info", "error"):
+        policy = tmp_path / f"{severity}.json"
+        policy.write_text(json.dumps({"severity_overrides": {"SKOS001": severity}}), encoding="utf-8")
+        _, out = _skos001(capsys, SKOS_FIXTURE, "--config", str(policy), "--format", "json", "--fail-on", "never")
+
+        assert {f["severity"] for f in _findings(json.loads(out), "SKOS001")} == {severity}

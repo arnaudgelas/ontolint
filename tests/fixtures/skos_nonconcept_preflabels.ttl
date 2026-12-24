@@ -1,6 +1,6 @@
 # Preferred labels on resources that are not concepts (issue #195).
-# SKOS integrity condition S14 binds any resource; SKOS001 reads owned skos:Concept resources only.
-# tests/test_skos_preflabel_count.py counts what a widened rule would add and pins what SKOS001 reports today.
+# SKOS integrity condition S14 binds any resource; since #281 SKOS001 reads every owned resource with a skos:prefLabel,
+# a concept at error and any other resource at warning.  tests/test_skos_preflabel_count.py pins one finding per pair.
 @prefix ex: <https://example.test/skos#> .
 @prefix owl: <http://www.w3.org/2002/07/owl#> .
 @prefix skos: <http://www.w3.org/2004/02/skos/core#> .
@@ -8,7 +8,7 @@
 
 <https://example.test/skos> a owl:Ontology .
 
-# Two preferred labels in one language: the one SKOS001 reports today, then one resource of each kind it does not read.
+# Two preferred labels in one language: a concept (an error), then one resource of each other kind (a warning).
 ex:conceptTwo a skos:Concept ; skos:prefLabel "Cat"@en, "Feline"@en .
 ex:scheme a skos:ConceptScheme ; skos:prefLabel "Animals"@en, "Fauna"@en .
 ex:collection a skos:Collection ; skos:prefLabel "Pets"@en, "Companions"@en .

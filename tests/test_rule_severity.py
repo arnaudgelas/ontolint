@@ -8,8 +8,8 @@ wrong instead:
 
 * the registered severity of every rule is the one the committed reference publishes, and a mismatch names the rule and
   both values (the published reference is what a user reads, so it is the contract; regenerating is a conscious step);
-* an ``error`` is a rule whose condition is exact (D1 of the record: ``deterministic``), except the two rules that
-  grade each finding (D2, :data:`PER_FINDING`);
+* an ``error`` is a rule whose condition is exact (D1 of the record: ``deterministic``), except rules that grade
+  each finding (D2, :data:`PER_FINDING`);
 * a finding reports the registered severity, except the D2 rules, whose findings may report another one; nothing else
   grades per finding by accident, and a D2 rule that stopped doing it is noticed;
 * every rule a graph evaluates has a positive case that is run (:data:`NOT_A_GRAPH_RULE` lists the thirteen that do not,
@@ -58,7 +58,11 @@ REGENERATE = "uv run python tests/rule_docs_generator.py"
 PER_FINDING = {
     "SHQ011": {"error", "warning"},  # `\/` and `[]a]` are warnings, `[[a]` and every other malformed pattern an error
     "SHQ015": {"error", "warning"},  # an unknown letter is an error, flags without a pattern a warning
+    "SKOS001": {"error", "warning"},  # a concept's pair is an error, any other resource's a warning (#281)
 }
+#: The D2 rules whose condition is exact (category ``deterministic``): they grade by the kind of resource, not by
+#: confidence (#281), so D1 does not need them as an exception.
+DETERMINISTIC_PER_FINDING = frozenset({"SKOS001"})
 
 #: Rules that no graph evaluates: the CLI front end, ROBOT and pySHACL report them, so their cases are probes (a
 #: command line, a mocked container), not a graph for ``Linter.execute``.  Equal to the set found: it cannot go stale.
@@ -110,14 +114,30 @@ def test_the_registered_severity_is_the_published_one(rule_id: str) -> None:
 
 
 def test_an_error_is_a_deterministic_rule_or_one_that_grades_each_finding() -> None:
-    """D1: an error needs an exact condition.  The allow-list is the D2 rules, so a new exception is a decision."""
+    """D1: an error needs an exact condition.  The allow-list is the D2 rules, so a new exception is a decision.
+
+    The D2 rules that are exact (:data:`DETERMINISTIC_PER_FINDING`) are no exception, so they are taken out of the
+    allow-list: a D2 rule that changes category either way is noticed.
+    """
     errors = {
         spec.rule_id for spec in RULE_SPECS if spec.severity.value == "error" and spec.category != "deterministic"
     }
-    assert errors == set(PER_FINDING), (
-        f"errors that are not deterministic: {sorted(errors - set(PER_FINDING))} (an error needs an exact condition, "
-        f"D1 of docs/severity-decisions.md); D2 rules no longer registered as such: {sorted(set(PER_FINDING) - errors)}"
+    allowed = set(PER_FINDING) - DETERMINISTIC_PER_FINDING
+    assert errors == allowed, (
+        f"errors that are not deterministic: {sorted(errors - allowed)} (an error needs an exact condition, "
+        f"D1 of docs/severity-decisions.md); D2 rules no longer registered as such: {sorted(allowed - errors)}"
     )
+
+
+def test_a_deterministic_rule_that_grades_each_finding_is_a_deterministic_error() -> None:
+    """The exact D2 rules are D2 rules, each catalogued ``deterministic`` and registered at error."""
+    assert set(PER_FINDING) >= DETERMINISTIC_PER_FINDING
+    wrong = {
+        rule_id: (SPECS[rule_id].category, SPECS[rule_id].severity.value)
+        for rule_id in sorted(DETERMINISTIC_PER_FINDING)
+        if (SPECS[rule_id].category, SPECS[rule_id].severity.value) != ("deterministic", "error")
+    }
+    assert not wrong, f"expected (deterministic, error), found {wrong}"
 
 
 def _emitted() -> dict[str, set[str]]:

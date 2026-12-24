@@ -1,11 +1,15 @@
 # SKOS001 on non-concept preferred labels
 
 SKOS integrity condition S14 ("a resource has no more than one value of `skos:prefLabel` per language tag") binds any resource.
-SKOS001 reads only owned resources typed `skos:Concept`, so a scheme, a collection or an `owl:Class` with two preferred labels in one
-language is not reported. Issue #181 (question 3) left open whether to widen the rule, and issue #195 asked what a widened rule would
-report on real vocabularies, because the finding is an error and a widening would start to fail `--fail-on error` for files that pass
-today. The metric corpus could not say: of its 68 labelled resources 17 are not concepts and none has two labels in one language.
-**This page changes no rule, severity or default.**
+SKOS001 read only owned resources typed `skos:Concept`, so a scheme, a collection or an `owl:Class` with two preferred labels in one
+language was not reported. Issue #181 (question 3) left open whether to widen the rule, and issue #195 asked what a widened rule would
+report on real vocabularies, because the finding is an error and a widening at error would start to fail `--fail-on error` for files
+that passed. The metric corpus could not say: of its 68 labelled resources 17 are not concepts and none has two labels in one language.
+
+**Decision (#281, the maintainer, 2026-12-24):** SKOS001 reads every owned resource or blank node with a `skos:prefLabel`; a
+concept's pair stays an error and any other resource's is a warning (the per-finding severity, D2 of
+[`severity-decisions.md`](../severity-decisions.md)). The count below was made before the change and `check` gives the same counts
+after it, so the widening adds no finding on these vocabularies.
 
 ## Method
 
@@ -23,11 +27,12 @@ uv run python scripts/skos_preflabel_count.py check DIR    # fails when the coun
 A *labelled resource* is a subject of at least one literal `skos:prefLabel`. Each is given the first kind its asserted types name
 (concept, scheme, collection, class, other, untyped), and a *pair* is a (resource, language) with more than one preferred label,
 languages compared as SKOS001 compares them. The count reads every concept, the rule only the owned ones, so the rule's findings
-(checked on every file) are at most the concept pairs. The reading of RDF files is that of the OWL035 count
+at error (checked on every file) are at most the concept pairs, and its warnings at most the pairs it does not report at error, so
+where no such pair is recorded `check` passing means the widened rule adds no finding. The reading of RDF files is that of the OWL035 count
 ([`owl-restrictions.md`](owl-restrictions.md)); the results are of one ontolint and one rdflib version, which `check` names when it
 fails. [`tests/fixtures/skos_nonconcept_preflabels.ttl`](../../tests/fixtures/skos_nonconcept_preflabels.ttl) holds one pair of each
-kind, which no real vocabulary does, and `tests/test_skos_preflabel_count.py` pins what the rule reports on it today and what a
-widened rule would add (six pairs), so the decision flips a test on purpose. `check` itself runs offline on the checkouts, but reproducing it means first fetching the
+kind, which no real vocabulary does, and `tests/test_skos_preflabel_count.py` pins what the rule reports on it: the concept's pair
+at error and the six others at warning, one finding each (flipped on purpose by #281). `check` itself runs offline on the checkouts, but reproducing it means first fetching the
 17 external pinned repositories (`fetch`), so it is not part of the mandatory CI.
 
 ## Results
@@ -36,7 +41,7 @@ widened rule would add (six pairs), so the decision flips a test on purpose. `ch
 
 ### Per repository
 
-| Repository | RDF files parsed (not parsed, skipped) | Files with a preferred label | Labelled concepts | Labelled non-concepts | Concept pairs with several labels in one language | SKOS001 findings today | Non-concept pairs a widened rule adds | Files that would newly fail |
+| Repository | RDF files parsed (not parsed, skipped) | Files with a preferred label | Labelled concepts | Labelled non-concepts | Concept pairs with several labels in one language | SKOS001 errors | Non-concept pairs (owned ones are SKOS001 warnings since #281) | Files that newly fail a warning gate |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | skosify | 4 (1, 0) | 3 | 18 | 0 | 0 | 0 | 0 | 0 |
 | skohub-vocabs | 11 (0, 0) | 9 | 707 | 4 | 0 | 0 | 0 | 0 |
@@ -72,9 +77,9 @@ widened rule would add (six pairs), so the decision flips a test on purpose. `ch
 
 ## Reading
 
-* **A widened rule would add no finding here.** Of 31,861 resources with a preferred label, 6,100 are not typed `skos:Concept` (68
+* **The widened rule adds no finding here.** Of 31,861 resources with a preferred label, 6,100 are not typed `skos:Concept` (68
   schemes, 108 collections, 3,896 classes, 2,026 of another type, 2 untyped) and none has two labels in one language: no file of the
-  755 with a preferred label would newly fail. The two pairs that exist belong to concepts (in SKOS Play's examples), which SKOS001
+  755 with a preferred label newly fails, at `--fail-on warning` or at `--fail-on error`. The two pairs that exist belong to concepts (in SKOS Play's examples), which SKOS001
   already reports.
 * **The classes are one family, and its zero is enforced.** 3,895 of the 3,896 classes are in the four EMMO ontologies (the other in
   SWEET), and so are 5,920 of the 6,100 non-concepts (besides the classes, 1,634 named individuals, 385 properties, 5 resources of

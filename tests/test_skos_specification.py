@@ -38,7 +38,7 @@ def _in(*names: str) -> str:
     return " ".join(f"ex:{n} a skos:Concept ; skos:inScheme ex:s ." for n in names)
 
 
-# --- SKOS001 (SKOS Reference 5.4 S14; scope decision of #181 kept) --------------------------------------
+# --- SKOS001 (SKOS Reference 5.4 S14; scope widened by #281) --------------------------------------------
 
 
 def test_skos001_one_finding_per_concept_and_language_and_a_deprecated_concept_is_judged() -> None:
@@ -53,15 +53,34 @@ def test_skos001_an_explicit_und_tag_joins_the_untagged_labels() -> None:
     assert _foci("SKOS001", 'ex:c a skos:Concept ; skos:prefLabel "a", "a"@und .') == ["c"]  # two RDF terms
 
 
-def test_skos001_scope_is_the_owned_asserted_concept_only() -> None:
-    # S14 binds any resource ("A resource has no more than one value of skos:prefLabel per language tag").  The
-    # decision on widening the scope (#181, "Count the widened SKOS001 scope") is not taken, so the rule keeps
-    # reading owned resources explicitly typed skos:Concept: these three are known gaps, pinned as they are.
+def _severities(turtle: str) -> list[tuple[str, str]]:
+    result = Linter(graph(turtle)).execute(["SKOS001"])
+    return sorted((f.focus.removeprefix(NS), f.severity) for f in result.findings)
+
+
+def test_skos001_scope_is_every_owned_resource_with_a_preflabel_and_only_a_concept_is_an_error() -> None:
+    # S14 binds any resource ("A resource has no more than one value of skos:prefLabel per language tag").  Until
+    # #281 the rule read owned resources typed skos:Concept only and these were pinned as gaps; the maintainer decided
+    # on 2026-12-24 to read them all and to report a resource that is not a concept at warning (D2), so that the
+    # widening fails no `--fail-on error` run.  Flipped on purpose.
     two = 'skos:prefLabel "a"@en, "b"@en .'
-    assert _foci("SKOS001", f"ex:c a owl:Class ; {two}") == []  # gap: not a concept
-    assert _foci("SKOS001", f"ex:s a skos:ConceptScheme ; {two}") == []  # gap: a scheme
-    assert _foci("SKOS001", f"ex:Sub rdfs:subClassOf skos:Concept . ex:c a ex:Sub ; {two}") == []  # gap: subclass
-    assert _foci("SKOS001", f"ex:c a skos:Concept ; {two}") == ["c"]
+    assert _severities(f"ex:c a owl:Class ; {two}") == [("c", "warning")]
+    assert _severities(f"ex:s a skos:ConceptScheme ; {two}") == [("s", "warning")]
+    assert _severities(f"ex:Sub rdfs:subClassOf skos:Concept . ex:c a ex:Sub ; {two}") == [("c", "warning")]
+    assert _severities(f"ex:c {two}") == [("c", "warning")]  # untyped
+    assert [s for _, s in _severities(f"[] {two}")] == ["warning"]  # a blank node
+    assert _severities(f"ex:c a skos:Concept ; {two}") == [("c", "error")]
+    # A concept that is also typed something else is a concept.
+    assert _severities(f"ex:c a skos:Concept, skos:ConceptScheme ; {two}") == [("c", "error")]
+
+
+def test_skos001_reads_no_iri_the_file_does_not_own() -> None:
+    other = "@prefix o: <http://other.test/> . "
+    for kind in ("skos:Concept", "skos:ConceptScheme", "owl:Class", "ex:Thing"):
+        turtle = f'{other}o:x a {kind} ; skos:prefLabel "a"@en, "b"@en .'
+        assert not Linter(graph(turtle), base=NS).execute(["SKOS001"]).findings
+        owned = turtle.replace("o:x", "ex:x")
+        assert Linter(graph(owned), base=NS).execute(["SKOS001"]).findings, "the control: the owned IRI is reported"
 
 
 def test_skos001_a_sub_property_of_preflabel_is_not_a_second_preflabel() -> None:
