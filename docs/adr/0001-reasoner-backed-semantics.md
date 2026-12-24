@@ -1,14 +1,17 @@
 # ADR 0001: Reasoner-backed semantics (SEM\*)
 
-- **Status:** Proposed (issue #176). Non-binding: nothing below is decided or implemented, and #176 stays open. It
-  becomes Accepted only when the maintainer says so, in a change that also removes the options the maintainer did not pick.
+- **Status:** Proposed (issue #176). Non-binding: nothing below is implemented, and #176 stays open. One point is
+  decided by the maintainer (2026-12-24, issue #370): a disagreement between the image labels and `robot --version`
+  refuses a verdict (section 3). Nothing else is decided. The ADR becomes Accepted only when the maintainer says so, in a
+  change that also removes the options the maintainer did not pick.
 - **Question:** which reasoners and profiles, who owns the container image, what a report records, the budgets and failure
   classes, the separation of profile and consistency checks, and what COMP016, COMP017 and ALIGN010 may expect.
 - **Not in scope:** the wording, severity or category of SEM002 to SEM007 (each gets its own specification when it is
   implemented), or any other decision gate (#33 and the rest stay closed to work, as #35 says).
 - **How to read this document:** the Context section (observations, with their limits) is evidence. Everything under
-  "Proposed options" is an option or an author recommendation, marked as such; no sentence in it fixes a default, a scope or
-  a gating rule. The acceptance table is non-normative.
+  "Proposed options" is an option or an author recommendation, marked as such, except the one maintainer decision, which
+  says so where it stands; no sentence in it fixes a default, a scope or a gating rule. The acceptance table is
+  non-normative.
 
 ## Context
 
@@ -139,7 +142,7 @@ Proposed, author recommendation unless stated:
 - A local Java is not supported. It would drop the isolation of the container (no network, bounded memory, no
   capabilities), and a second way to run the reasoner is a second set of results to keep equal.
 
-### 3. Reproducibility (proposed)
+### 3. Reproducibility (proposed; one point decided)
 
 - Every SEM verdict records, in the report, the reasoner name, the ROBOT version and the image reference, so that two
   reports can be compared. A tag such as `ontolint-robot:1.9.11` is mutable and the version comes from the Dockerfile, not
@@ -148,10 +151,16 @@ Proposed, author recommendation unless stated:
   SHA-256 (checked by the Dockerfile) identifies the reasoner implementations as well as ROBOT. The proposal is that the
   image carries the ROBOT version and that SHA-256 as labels set at build time, and that the report records the labels it
   read from the image that ran (`unknown` when they are absent, as on an image ontolint did not build), next to the output
-  of `robot --version` (measured: `ROBOT version 1.9.11`). A custom tag whose labels disagree with `--version` is
-  recorded as it is, not corrected. The report also records the budget that applied and whether it covered the whole
-  check or each container (question 6). The baseline identity of a finding stays the rule and its subject (the class IRI, or none for
-  inconsistency); the reasoner is not part of it.
+  of `robot --version` (measured: `ROBOT version 1.9.11`). The report also records the budget that applied and whether
+  it covered the whole check or each container (question 6). The baseline identity of a finding stays the rule and its
+  subject (the class IRI, or none for inconsistency); the reasoner is not part of it.
+- **Maintainer decision (2026-12-24, issue #370):** when the ROBOT version in the image labels and the one `robot
+  --version` prints disagree, the check gives no verdict: its status is `failed`, and the reason names both values (for
+  example "image labels say ROBOT 1.9.11, `robot --version` says 1.9.12"). The strict message parser of section 4 is
+  written for one ROBOT version, so a binary that is not the one the labels claim is not read; neither value is corrected
+  to match the other. A label that is absent (recorded `unknown`) is not a disagreement and this decision does not cover
+  it, nor a `--version` that agrees with the labels but is not the version the parser is pinned for: both are open
+  (question 7). This replaces the earlier proposal to record a disagreement as it is and still report the verdict.
 - Findings are sorted by IRI. ROBOT's own order is not trusted.
 - A reasoner result that depends on time or on a random seed is a failure of this requirement and is reported as `failed`.
   (Neither HermiT nor ELK is known to be nondeterministic. Measured: `reason` repeats exactly on EMMO and CCO, see the
@@ -170,6 +179,29 @@ Proposed, author recommendation unless stated:
   already does. Both runs must load the same graph (section 6), each must exit 0 inside the budget, and the reasoner run
   must print nothing. The written ontology is also the classification the dependent rules of section 6 consume. If the
   profile run is not paid for (question 5), the adapter returns no pass at all, whatever the reasoner prints.
+- Proposed (issue #370, from the PR #336 review): the two records are bound to one invocation and one set of input
+  bytes, because a parseable file alone does not prove that this check produced it from this input. Each of these is a
+  requirement of the adapter, checked by it, not a property of today's code that it relies on:
+  1. **A fresh, empty output path for every container run.** Each run (the profile run and the reasoner run alike)
+     writes to an output directory created for that run and checked to be empty before the container starts, so an
+     ontology a previous run wrote can never be read back as this run's pass. A non-empty output directory before a run
+     is `failed`. Today `robot_profile_issues` and `robot_convert` each create a private `tempfile.TemporaryDirectory`
+     per call; `robot_convert` reuses its directory across its own retries (it reads the output only after an exit 0),
+     so "per call" is not "per container run", and the adapter of SEM002 and SEM003 must not inherit that.
+  2. **The accepting report is for the profile requested.** HermiT needs a report that accepts OWL 2 DL, ELK one that
+     accepts OWL 2 EL. The adapter reads the profile from the report's own header (`OWL 2 DL Profile Report:` or
+     `OWL 2 EL Profile Report:`, recorded in the #177 fixtures for every case ROBOT loads), not from the command line it built; a
+     report for another profile, accepting or not, is `failed`.
+  3. **Both runs read the same immutable bytes.** Today the input directory is mounted read-only, but it is the user's
+     directory: a file (or, under Option C, an import) can change between the profile run and the reasoner run. So both
+     runs read a copy that ontolint writes once, into a directory of its own mounted read-only into both containers, and
+     never the user's files. Under Option F that copy is the materialised file of section 6; under Option C it is a
+     materialised closure (every document loaded, written once with the catalogue that maps to them). The adapter records
+     the SHA-256 of each file of the copy before the first run and again after the last; a difference is `failed`. A
+     change to the user's file between the runs then has no effect on the verdict, because no run reads it.
+
+  If question 5 is answered "findings only", there is no pass to forge and no second run to bind; whether points 1 and 3
+  still apply to the single reasoner run is then part of that answer, not decided here.
 - The contract of #177 says "a verdict only from a parsed report". Under this proposal a pass comes from the two parsed
   records above, and a finding comes from parsed log lines, because ROBOT writes no report file for an unsatisfiable class
   or an inconsistent ontology. That is a deliberate change of #177's wording, not an exception to it: #177 should be
@@ -196,19 +228,22 @@ Proposed, author recommendation unless stated:
   | 1 | Docker or the requested reasoner is not available | `unsupported` (environment) | none |
   | 2 | budget exceeded (see below) | `failed` (timeout) | none |
   | 3 | evidence of an abnormal end: image missing, an exit other than 0 or 1, a Java exception, a stack trace or `OutOfMemoryError` on either stream, even next to a known message | `failed` | none |
-  | 4 | the input cannot be loaded: `INVALID ONTOLOGY FILE`, `UnloadableImportException` | `failed` | none |
-  | 5 | profile run exits 1 with `NOT in profile` and a violation list | `unsupported` (input) | none |
-  | 6 | profile run gives anything but exit 0 with the accepting report (`[Ontology and imports closure in profile]`) | `failed` | none |
-  | 7 | reasoner run is a complete adverse verdict (above) | `executed` | SEM002 or SEM003 findings |
-  | 8 | reasoner run exits 0, prints nothing, and the ontology it wrote is read back and parsed | `executed` | `pass` |
-  | 9 | anything else: an unknown message, an incomplete or miscounted class list, a known message with extra lines, exit 0 with output or without the written ontology | `failed` | none |
+  | 4 | the ROBOT version in the image labels disagrees with `robot --version` (maintainer decision, section 3); the reason names both values | `failed` | none |
+  | 5 | the binding of the runs is broken: an output directory not empty before a run, or the SHA-256 of the input copy after the last run differs from the one recorded before the first (points 1 and 3 above) | `failed` | none |
+  | 6 | the input cannot be loaded: `INVALID ONTOLOGY FILE`, `UnloadableImportException` | `failed` | none |
+  | 7 | profile run exits 1 with a report for the requested profile that says `NOT in profile` and lists violations | `unsupported` (input) | none |
+  | 8 | profile run gives anything but exit 0 with the accepting report for the requested profile (`OWL 2 DL Profile Report: [Ontology and imports closure in profile]` for HermiT, `OWL 2 EL Profile Report: ...` for ELK; point 2 above) | `failed` | none |
+  | 9 | reasoner run is a complete adverse verdict (above) | `executed` | SEM002 or SEM003 findings |
+  | 10 | reasoner run exits 0, prints nothing, and the ontology it wrote to its fresh output path is read back and parsed | `executed` | `pass` |
+  | 11 | anything else: an unknown message, an incomplete or miscounted class list, a known message with extra lines, exit 0 with output or without the written ontology | `failed` | none |
 
-  Rows 5 and 6 decide on the profile run, which runs before the reasoner; a finding from a reasoner run on input the
-  profile run rejected is not reported. (An inconsistency ELK finds in the EL part of a non-EL file is real, observation
+  Rows 4 and 5 come before every semantic row because they say the evidence is not this check's: a verdict read from
+  another binary, an earlier run or other bytes is not one. Rows 7 and 8 decide on the profile run, which runs before
+  the reasoner; a finding from a reasoner run on input the profile run rejected is not reported. (An inconsistency ELK finds in the EL part of a non-EL file is real, observation
   2, but it is dropped here to keep one rule: a verdict is only about input inside the profile. Reporting it is an
   alternative.)
 - Proposed: two kinds of `unsupported` are kept apart in the report, because they differ in what the user can do: the
-  environment cannot run the check (row 1, fix the environment) and the input is outside the reasoner's profile (row 5,
+  environment cannot run the check (row 1, fix the environment) and the input is outside the reasoner's profile (row 7,
   change the input or the reasoner). Whether either may pass a run that asked for a reasoner is question 3; whatever is
   chosen applies to both and to `failed` alike, so that the same request does not gate differently by deployment. Today all
   three exit 2.
@@ -240,15 +275,20 @@ same file under Option F, the same closure under Option C. A mount and `--networ
 resolvable import is loaded, and an unresolvable one fails the run (both measured above). So:
 
 - **Option F needs a materialisation step.** ontolint writes a copy of the input with its `owl:imports` declarations
-  removed to the output mount, and runs both `validate-profile` and `reason` on that copy, never on the original. A pass
-  then holds for the file alone and says so, naming the declarations it dropped. Running on the original is not Option F:
-  it reasons over whatever the catalogue resolves, or fails.
-- **Option C** loads the closure through a catalogue that ontolint writes, as `robot_convert` does today; an import that
-  cannot be loaded is `failed` (row 4 of the table in section 4).
+  removed, once, to a directory of its own mounted read-only into both containers (section 4, point 3), and runs both
+  `validate-profile` and `reason` on that copy, never on the original. A pass then holds for the file alone and says so,
+  naming the declarations it dropped. Running on the original is not Option F: it reasons over whatever the catalogue
+  resolves, or fails.
+- **Option C** loads the closure through a catalogue that ontolint writes, as `robot_convert` does today, but over a
+  materialised closure: every document of the closure copied once into ontolint's own read-only directory, the catalogue
+  mapping each import IRI to its copy (section 4, point 3), so that no run reads the user's files or the network. Today's
+  `robot_convert` catalogue points at empty stubs, not at copies, so this is new work. An import that cannot be loaded
+  is `failed` (row 6 of the table in section 4).
 - **What the report records**, for each SEM verdict: the input path and the SHA-256 of its bytes, and the graph that was
   reasoned over: under Option F the SHA-256 of the materialised copy and the dropped import IRIs; under Option C the IRI
-  and SHA-256 of every document loaded. The profile report names "Ontology and imports closure", so it covers the same
-  graph when both runs read the same file; the fixtures of #177 must show it for each option.
+  and SHA-256 of every document loaded. Each SHA-256 is taken before the first run and checked after the last (section 4,
+  point 3). The profile report names "Ontology and imports closure", so it covers the same graph when both runs read the
+  same file; the fixtures of #177 must show it for each option.
 
 The author leans to Option F for a first implementation because its cost can be bounded, but this is not a decision.
 Dependent rules (COMP016, COMP017, ALIGN010) may expect only what the adopted contract provides: a classified (inferred)
@@ -286,6 +326,17 @@ The status column is the execution status of section 4; the outcome column is fi
 | Java process crashed (killed, non-zero, no message) | any | `failed` | none |
 | timeout | any | `failed` | none |
 | unknown ROBOT message with a non-zero exit | any | `failed` | none |
+| fake runner: the reasoner run exits 0, prints nothing and writes nothing, while a valid ontology from an earlier run sits in the output path it is given (#370, point 1) | any | `failed` (row 5 when the earlier ontology is in the path before the run; row 11 when the run's fresh path holds nothing), never `pass` | none |
+| fake runner: the profile run exits 0 with a report accepting another profile than the one requested (an EL report for HermiT, a DL report for ELK) (#370, point 2) | HermiT; ELK | `failed` (row 8) | none |
+| fake runner: the user's file (Option C: an import) is changed between the profile run and the reasoner run (#370, point 3) | any | as for the unchanged input: no run reads the user's file, so the change has no effect | as for the unchanged input |
+| fake runner: the input copy ontolint wrote is changed between the two runs (#370, point 3) | any | `failed` (row 5) | none |
+| fake image: the labels say one ROBOT version and `robot --version` prints another (#370, point 4; maintainer decision) | any | `failed` (row 4), the reason naming both values | none |
+
+The five `fake runner` and `fake image` rows test the adapter, not ROBOT: no ROBOT release behaves that way on demand, so
+they replace the container run with a stand-in that does. They exist once the SEM002 and SEM003 adapter exists. What #177
+committed (`tests/fixtures/robot`, `tests/test_robot_reasoner_fixtures.py`) records what ROBOT itself prints for each
+input and defines no verdict, so it holds only the part of these rows that is ROBOT's behaviour: every profile report
+names its profile in its header, which is what makes point 2 checkable.
 
 When #177 turns these rows into fixtures, each is tested at three levels: the adapter result, the execution record
 (`status`, reason and outcome in the JSON report) and the command line (exit code and text). The raw ROBOT logs for semantic
@@ -335,3 +386,8 @@ Each is open; the options are in the sections cited.
 6. Is the timeout one budget for the whole check or one per container (section 4)?
    Evidence (#348): the longest check measured (profile plus reason, HermiT on EMMO) is under 15 s of a 120 s budget; the two
    choices differ only on inputs the corpus does not contain. Author's recommendation: one budget, as proposed.
+7. Section 3: the maintainer decided that labels disagreeing with `robot --version` refuse a verdict. What do an image
+   without the labels (`unknown`, as on an image ontolint did not build) and a `--version` that agrees with the labels
+   but is not the version the parser is pinned for do: record the provenance and give the verdict, or `failed`? Author's
+   recommendation, not a decision: `failed` for a version other than the pinned one, since the parser is not written for
+   it; for absent labels, decide with question 2, because the answer depends on who builds the image.
