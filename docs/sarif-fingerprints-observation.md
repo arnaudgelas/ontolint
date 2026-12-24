@@ -73,6 +73,19 @@ own analysis and the ref's open alerts by number only, reads the same cells. It 
 open and the fixed alerts, the analyses and the upload's SARIF, plus a request per hundred alerts for the lists). A reading
 that needs the instances of a snapshot taken without them fails instead of finding none.
 
+**Just before each second upload, the job records the highest alert number** (#402). Alert numbers are taken to belong
+to the repository and to be handed out in increasing order, while every list a snapshot reads is filtered by the ref (the
+REST docs say neither, nor that a list without `state` holds every state or which refs a list without `ref` covers: these
+are assumptions a hosted run checks, #401). A number on none
+of the first snapshot's lists is therefore not new by that alone: another job may have opened and fixed it since the first
+snapshot, or it may be an alert of another ref (`main`) that the second upload took over. The step `Record the highest
+alert number before the upload` (`observe_sarif_alerts.py watermark`) reads the first page, newest first, of the ref's alerts
+in every state and of the list without a ref (the default branch's), and writes the higher number to `N-watermark.json`: a
+number the upload hands out is above it. That is **two requests per two-stage experiment, 20 a run**, whatever the ref
+holds, and no instance is read. A full page that is not newest first fails the step rather than give a number too low. The
+step may fail without costing the upload (`continue-on-error`); the table then reads an added finding on a number no list
+showed as *unconfirmed*, never as new.
+
 It lints `tests/fixtures/kitchen_sink.ttl` and the small files of `tests/fixtures/sarif_observation/` with the Action of the
 checkout (which installs the release its `pyproject.toml` names, so that release must carry the flag: 0.16.0 and every later
 release do), uploads the reports, queries the alerts API after each upload and writes a table to the job summary, with the
@@ -122,18 +135,34 @@ The table reads, per experiment:
   * a finding only in the first report (*removed*) must be *no longer open* anywhere on the ref; *left the category* (still
     open elsewhere) is a miss;
   * a finding only in the second report (*added*) must be on a *new* number: one that was neither open nor fixed on the
-    ref after the first upload. A number *held* in the category, *open elsewhere* on the ref, or *reopened* (fixed on the ref
-    after the first upload) carries an existing alert's history into the added finding, and is a miss;
+    ref after the first upload, and is above the highest alert number recorded just before the second upload. A number
+    *held* in the category, *open elsewhere* on the ref, *reopened* (fixed on the ref after the first upload), or
+    *existing* (on none of those lists, but not above that highest number: fixed on the ref since the first upload, or an
+    alert of another ref) carries an existing alert's history into the added finding, and is a miss. Without a recorded
+    highest number, one on none of the lists is *unconfirmed*: the row then reads *unconfirmed (k of n)* unless another
+    check missed;
   * an alert of the category that holds a finding neither report has is a miss.
 
-  A retained finding on another number is also named *new* or *reopened*, so a handback that replaces the incumbent says
+  A retained finding on another number is also named *new*, *reopened* or *existing*, so a handback that replaces the incumbent says
   which. When the findings cannot be matched to the alerts one to one (a report holds one rule and message twice, an alert
   holds two results, or two alerts hold one finding), the row reads *ambiguous*, each reason is listed, and neither *Other
   finding* nor *As expected* is read; *Kept*, *New* and *No longer open* still count the analyses' alert numbers. The inputs
   and what each is expected to retain, remove and add are pinned by
-  `test_what_each_two_stage_input_is_expected_to_retain_remove_and_add`.
+  `test_what_each_two_stage_input_is_expected_to_retain_remove_and_add`, and counted by rule in
+  `tests/fixtures/sarif_observation/expected.json`, which `test_the_pinned_findings_are_those_this_checkout_reports` checks
+  against this checkout's ontolint;
+* whether the two hosted reports of each two-stage experiment retain, remove and add the rules `expected.json` pins for it
+  (#402). The table reads what each finding is expected to do from the two reports the run uploaded, and the run lints
+  with the release `pyproject.toml` names, not with the checkout: a release whose report lacks the sibling of `handoff`
+  reads *yes* on what it uploaded and says nothing about the handoff. A row whose hosted reports differ from the pin gets
+  *inputs drifted* in its *As expected* cell, and each difference (`added: SHACL001 0 hosted, 1 pinned`) is listed
+  under "The hosted reports against the pinned findings"; *inputs not pinned* and *inputs not compared* (a report holds
+  one rule and one message twice) say why no comparison was made.
 
 ## Read it
+
+"As expected = yes" below means the cell reads `yes` and nothing else: `yes, inputs drifted` is a run of other inputs than
+the ones each row describes (#402), and *unconfirmed* is not yet a yes.
 
 | Observation | Meaning | Decision |
 | --- | --- | --- |
@@ -227,8 +256,9 @@ upgrade note that says what adoption was observed to cost, the Action input defa
    equal the results of the report, and its analysis has no error and no warning);
 2. `fp` (re-serialized), `move-fp` and `sibling-fp`: kept = the first upload's alerts, another finding = 0, and as
    expected = yes (`fp` uploads the kitchen sink twice with every line moved; new = 0 for `fp` and `move-fp`, and the
-   three findings of the added class on new numbers for `sibling-fp`). A row that reads *ambiguous*, *not read* or *missing*
-   fails the condition: it is evidence of nothing;
+   three findings of the added class on new numbers for `sibling-fp`). A row that reads *ambiguous*, *not read*,
+   *missing* or *unconfirmed*, or is marked *inputs drifted*, *inputs not pinned* or *inputs not compared*, fails the
+   condition: it is evidence of nothing, or of other inputs than the ones this page reads;
 3. `pair`: as many alerts in the category as results (the run of 2026-11-28 had 15 results in two files, so 15 alerts),
    which keeps the identical findings of the two files apart; `line-fp`: as many alerts as results;
 4. `handoff-fp` and `handback-fp`: read, with the number of alerts that kept a number and now name another finding, or
