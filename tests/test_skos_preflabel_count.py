@@ -253,11 +253,11 @@ def test_the_figures_the_page_and_the_record_quote_are_the_recorded_results() ->
 
     assert sum(everything[f"multi_{k}"] for k in count.NON_CONCEPTS) == 0, "the page says no non-concept has two"
     assert everything["newly_failing"] == 0
-    assert everything["labelled_class"] == 1, "the page says a single owl:Class carries a preferred label"
     for figure in (
-        f"{repositories} public SKOS vocabularies",
+        f"{repositories} public vocabularies",
         f"{labelled:,} resources",
-        f"{non_concepts} are not typed `skos:Concept`",
+        f"{non_concepts:,} are not typed `skos:Concept`",
+        f"{everything['labelled_class']:,} classes",
         f"{everything['labelled_scheme']} schemes",
         f"{everything['labelled_collection']} collections",
         f"no file of the {everything['files']} with a preferred label",
@@ -266,7 +266,8 @@ def test_the_figures_the_page_and_the_record_quote_are_the_recorded_results() ->
         assert figure in _flat(PAGE), figure
     assert f"**{repositories} vocabularies**" in _flat(RECORD)
     assert f"{labelled:,} labelled resources" in _flat(RECORD)
-    assert f"{non_concepts} not typed `skos:Concept`" in _flat(RECORD)
+    assert f"{non_concepts:,} not typed `skos:Concept`" in _flat(RECORD)
+    assert f"{everything['labelled_class']:,} labelled classes" in _flat(RECORD)
 
 
 def test_the_page_states_the_concentration_of_the_resources_the_results_have() -> None:
@@ -283,7 +284,8 @@ def test_the_page_states_the_concentration_of_the_resources_the_results_have() -
 
 
 def test_the_page_names_its_gaps_and_derives_no_rate_and_the_record_leaves_the_widening_undecided() -> None:
-    assert "a single `owl:Class`" in _flat(PAGE)
+    assert "`test_number_of_labels`" in _flat(PAGE), "the page says the EMMO classes' zero is enforced by their CI"
+    assert "No other public vocabulary with a stated licence" in _flat(PAGE)
     assert "no rate is derived" in PAGE.lower()
     row = next(line for line in RECORD.splitlines() if line.startswith("| SKOS001 scope (S14) |"))
     assert "undecided" in row
