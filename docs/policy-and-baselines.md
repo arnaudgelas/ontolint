@@ -90,6 +90,13 @@ when its identity is recorded for its report path, or its fingerprint is recorde
 
 Two findings of one file that share an identity are recorded and matched by fingerprint only, so
 an incomplete subject does not let an accepted finding hide another with a different message.
+The one source of a shared identity found so far is `SHACL001` on an `sh:sparql` constraint whose
+results on one focus agree on path and value, such as a `SELECT` that binds neither `?value` nor
+`?path`: those results differ only by their message, so rewording the `sh:message` reopens them.
+Decided on #375 (maintainer, 2026-12-24): the limit is accepted and documented on the
+[SHACL001 page](rules/shacl.md#shacl001-shacl-validation-violation), with no identity change (no
+baseline moves); binding `?value` to what differs between the results gives each one an identity
+of its own. `tests/test_subject_contract.py` pins the case as the one known exception.
 
 A fingerprint that the file pairs with an identity accepts a finding only in place of an entry of
 that fingerprint whose identity no finding of the run holds, each such entry once, in report order.

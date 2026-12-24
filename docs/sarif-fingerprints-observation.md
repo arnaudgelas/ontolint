@@ -190,7 +190,9 @@ Why the rank is kept:
   A shared prefix is nearly always a shared identity; two distinct full identities that collide on the prefix share a
   bucket too, and their ranks can then shift each other (the odds are in "The width" above). A shared identity means a
   rule's subject is incomplete; the only real source found so far is SHACL001 on a SPARQL constraint without `?value`
-  (#375); a fuller subject there would give each finding an identity of its own, and no value to hand over.
+  (#375). A fuller subject there would give each finding an identity of its own, and no value to hand over, but #375
+  was decided (maintainer, 2026-12-24) to accept and document the limit instead, so the case stays real and the rank
+  question is not moot.
 * **Each alternative is worse.** Ordering by the line comes back to what the key exists to avoid: a moved line or a
   re-serialized file reshuffles the values. Giving every finding of one identity the same value (`:1`, no rank) hands code
   scanning one location fingerprint for two results, which it may show as one alert: the defect the rank exists to remove.

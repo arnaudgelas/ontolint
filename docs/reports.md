@@ -69,8 +69,9 @@ case a `Rule execution:` block is appended.
   (`SEM001`: ROBOT's profile report, whose violations the message groups by kind). A finding
   whose backend returns a structured result carries it as an `evidence` object after `details`
   (`SHACL001`: every SHACL result property listed in "Optional SHACL validation"; text prints
-  its path, value and nested causes); it is not part of the finding's identity, so fingerprints
-  and baselines ignore it. In a dataset with
+  its path, value and nested causes); it is not part of the message, so version 1 fingerprints
+  ignore it, and the finding's identity holds only five of its fields (see the
+  [SHACL001 page](rules/shacl.md#shacl001-shacl-validation-violation)). In a dataset with
   [named graphs](inputs.md#datasets-named-graphs), a finding also lists its `graphs`. With
   `--measurements`, each file also carries its `measurements` (see "Measurements").
 * SARIF 2.1.0 adds `tool.driver.rules` (name, short/full description, help,
@@ -217,9 +218,10 @@ the Action's `sarif-fingerprints: true`) writes `partialFingerprints` on every r
   that share that identity (1 for nearly every finding; the rank follows the message, never the line, so a finding of the
   same identity that comes or goes can take over another one's value: if code scanning keeps an alert by this value, that
   alert then names the other finding. This is accepted for the opt-in flag, as the cost of keeping such findings apart
-  without the line, issue #368). The sixteen digits are 64 bits of a hash, so the prefix is probabilistic: two distinct
-  identities of one file share it with a chance of about n² / 2⁶⁵ for n identities (3e-12 for 10,000), and the rank counts per
-  prefix, so such a pair still gets two values;
+  without the line, issue #368; the one source of such findings found so far is SHACL001 on an `sh:sparql` constraint
+  whose results agree on path and value, a limit kept on #375). The sixteen digits are 64 bits of a hash, so the prefix
+  is probabilistic: two distinct identities of one file share it with a chance of about n² / 2⁶⁵ for n identities
+  (3e-12 for 10,000), and the rank counts per prefix, so such a pair still gets two values;
 * `ontolintIdentity/v2`: the full version 2 identity, the same value in a one-file and a multi-file run;
 * `ontolintFingerprint/v1`: the version 1 baseline hash, without the path, only on a result whose identity another
   result of the same file shares, so those results stay apart.
