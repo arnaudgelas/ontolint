@@ -21,8 +21,15 @@ decision, not an announcement.
   and `note` on deprecated annotation properties of `foundation/annotations-deprecated.ttl`). Whether GOV001 should report
   that is a question about the rule, so it is ontolint's.
 * LEX002 (202) and LEX020 (41) on EMMO are left out of the EMMO request: lists that long are not read, and 19 of the 41
-  LEX020 findings are on the deprecated annotation properties above. The automatce request keeps both families because
-  there each is one group (56 concepts of one classification, 15 generated definitions).
+  LEX020 findings are on the deprecated annotation properties above. The automatce request keeps its LEX002 because there
+  it is one group (56 concepts of one classification).
+* LEX020 on automatce (15) is not asked. The repeated text ("Expected value datatype: …; expected unit: …") is an
+  `rdfs:comment`, and each of the 51 terms the 15 findings name has a `skos:definition` of its own. The finding exists
+  because LEX020 reads `rdfs:comment` as a definition, which is a question about the rule.
+* GOV001 on automatce (27) is not asked. 14 findings are PMDCo's own `DifferentIndividuals` axiom over `PMD_0020006` to
+  `PMD_0020019`, in the ODK-extracted module `src/ontology/imports/pmdco_import.owl` (line 4713), which the run reports
+  under the root file `automatce-edit.owl`. The 13 others (`rdfs:subClassOf` a deprecated PMDCo class) are no longer
+  reported on automatce's `main` (`c6a6eeb`). What is left is about PMDCo, not AUTOMATCE.
 * The informative findings (thresholds, style conventions) are left out except where noted. A request that lists 40
   preferences is not read.
 * Each request says that the measurement is at a pinned commit, which is older than the default branch of the upstream, so
@@ -36,10 +43,13 @@ decision, not an announcement.
    exits 0 (Docker is needed for automatce). If the rules or the ontolint version have moved, update the version and the
    counts in the draft first.
 3. Run the request's command on a clone of the upstream's **default branch** too, and take out of the draft what is no
-   longer reported there: step 2 checks the pinned commit only. On 2026-12-23 automatce's `main` was 4 commits ahead of
-   the pin, and those commits change every component the findings are in and the PMDCo import ("cleaning up hierarchy to
-   match up pmdco 3.1.2"), so its GOV001 item in particular may be gone. CCO's `develop` (8 commits ahead) and EMMO's
-   `master` (3 ahead) changed none of the findings cited.
+   longer reported there: step 2 checks the pinned commit only. On 2026-12-24 automatce's `main` (`c6a6eeb`) was 4
+   commits ahead of the pin ("cleaning up hierarchy to match up pmdco 3.1.2"). They change four components
+   (`dismantling_information`, `engineering_data`, `material_data`, `transactional_data`) and `imports/pmdco_import.owl`,
+   but not `automatce-edit.owl`, `product_data`, `sustainability_data` or `usage_data`. The same command on `c6a6eeb`
+   reports 93 findings, not 109: GOV001 27 to 14 and LEX020 15 to 12. LEX002 (56), LEX015 (2) and LEX016 (1), the
+   findings asked about, are unchanged. CCO's `develop` (8 commits ahead) and EMMO's `master` (3 ahead) changed none of
+   the findings cited.
 4. Post it from the maintainer's own account. Copy the link of the issue or discussion into the table at the end of this
    page, with the date, in the same commit as any other change to this page.
 5. When the upstream answers, write the answer in the table (a link and one line, not a copy) and what was done in
@@ -53,7 +63,7 @@ ontolint from the commit that was measured, which still prints `ontolint 0.19.0`
 
 ## CCO: `CommonCoreOntology/CommonCoreOntologies`
 
-Venue: a **GitHub Discussion**. CCO's contribution guide (`documentation/contributing/README.md`, "Forums") keeps the issue
+Venue: a **GitHub Discussion**, in the category "Ontology Terms and Class Schema". CCO's contribution guide (`documentation/contributing/README.md`, "Forums") keeps the issue
 tracker for "specific, targeted suggestions" with a proposed solution, sends "open-ended comments or questions" to the
 discussion board, and says that posts which do not follow this "will be removed or converted to a discussion". This
 request is a question. If it is posted as an issue instead, use the "CCO issue" form (added on 2026-12-22) and give a
@@ -129,19 +139,22 @@ Discussions are also on. Default branch `master`, licence CC-BY-4.0.
 >    and `note`, which ontolint does not read as a reason. Is there a convention I should read as one?
 > 2. **Subclass edges implied by another asserted path (CLS004, 26).** For example `EMMO_0b3295fa_f4bf_4f83_a603_9d98c03da5bb`
 >    to `EMMO_dae32a4a_d8da_4047_81b0_36a9713fdce1`, `EMMO_137c6f65_f393_43ca_9c6d_ac765de56a5a` to
->    `EMMO_3b1b64d1_60c9_4689_a300_eb9cd56e368b` (both in `disciplines/isq.ttl`, where 20 of the 26 are).
+>    `EMMO_3b1b64d1_60c9_4689_a300_eb9cd56e368b` (both in `disciplines/isq.ttl`, where 20 of the 26 are). Are the extra
+>    edges kept on purpose, for example for readability in the ISQ hierarchy?
 > 3. **Alternative label equal to another term's label (LEX016, 18).** `EMMO_00b85655_f20c_4e83_b90e_094e8ea7e48f`
 >    (`CommercialProduct`) has "Product", the label of its superclass `EMMO_82fc8506_1f84_4add_9683_abea077bd1e3`;
->    `EMMO_06448f64_8db6_4304_8b2c_e785dba82044` has "MassConcentration" (label of `EMMO_16f2fe60_2db7_43ca_8fee_5b3e416bfe87`);
->    `EMMO_21205421_5783_4d3e_81e5_10c5d894a88a` has "ChemicalEntity" (label of `EMMO_47338839_6cca_4a8e_b565_3c4d5517e2c0`).
+>    `EMMO_06448f64_8db6_4304_8b2c_e785dba82044` (`Density`) has "MassConcentration" (label of
+>    `EMMO_16f2fe60_2db7_43ca_8fee_5b3e416bfe87`); `EMMO_21205421_5783_4d3e_81e5_10c5d894a88a` (`MolecularEntity`) has
+>    "ChemicalEntity" (label of `EMMO_47338839_6cca_4a8e_b565_3c4d5517e2c0`). Is one name for both terms intended?
 > 4. **Datatype properties with no asserted domain or range (OWL005, 1) (OWL006, 13).** None on them or on a super-property:
 >    `EMMO_19d925d0_2cf1_40e5_a391_1a99d68409c9` (`hasDimensionString`, neither), `EMMO_23b579e1_8088_45b5_9975_064014026c42`
 >    (`symbolValue`, no range), `EMMO_2594a687_b888_4878_b51b_63563ce7e6d3` (`coverageInterval`, no range).
 > 5. **Two domains or two ranges, which mean an intersection (OWL004, 3).** `EMMO_2eb10b5b_900b_44d7_af85_4de9a3729474`
 >    (`hasInterval`) and `EMMO_b1daa610_64c6_4935_94b8_a19db586a2f6` (`hasPortion`) have two domains,
 >    `EMMO_62a1601d_0d97_4103_b972_3bbc30839f91` (`hasIterativeTask`) two ranges. Is the intersection what you mean?
-> 6. **Two small ones.** An `rdfs:comment "Implementation of equality based on mereology."^^rdfs:Literal` in `emmo.ttl`
->    (DATA003, 1: `rdfs:Literal` has no lexical space in OWL 2); and `EMMO_9895a1b4_f0a5_4167_ac5e_97db40b8bfcc`, whose
+> 6. **Two small ones.** An `rdfs:comment "Implementation of equality based on mereology."^^rdfs:Literal` on a SWRL rule
+>    in `foundation/mereocausality.ttl` (DATA003, 1: `rdfs:Literal` has no lexical space in OWL 2; the datatype may well be
+>    written by the serialiser, not by hand); and `EMMO_9895a1b4_f0a5_4167_ac5e_97db40b8bfcc`, whose
 >    `emmo:note` ("In SI are the physical dimensions of the base quantities ...") has trailing whitespace (LEX025, 1)
 >    (`disciplines/units/sidimensionalunits.ttl`).
 >
@@ -155,7 +168,8 @@ are any (there are none). Its links to the tracker are mistyped (`materialdigita
 
 The edit file is OWL Functional Syntax, so the run converts it through ROBOT in Docker. It was run from a fresh clone of
 the pinned commit with the command below and gives the counts of `rule-counts.json`; the IRIs are read from that run (they
-are in `https://w3id.org/pmd/automatce/` and `https://w3id.org/pmd/co/`). Step 3 above matters most for this request.
+are in `https://w3id.org/pmd/automatce/`). The same command on `main` (`c6a6eeb`) reports the three families asked
+about with the same counts.
 
 > **Title:** Review request: findings from an offline linter run on `automatce-edit.owl`
 >
@@ -181,19 +195,11 @@ are in `https://w3id.org/pmd/automatce/` and `https://w3id.org/pmd/co/`). Step 3
 > 1. **Concepts with no definition (LEX002, 56).** The SKOS concepts of the material classification in
 >    `automatce-material_data.owl` (label, German alternative label, notation, `skos:broader`), none with a definition: for
 >    example `AUTOMATCE_1060001` "1. steel and iron materials" and `AUTOMATCE_1060002` "2. light alloys, cast and wrought
->    alloys".
-> 2. **Terms of PMDCo that are deprecated (GOV001, 27).** 14 of them (`PMD_0020006` to `PMD_0020019`) in the
->    `owl:distinctMembers` list of `automatce-edit.owl`, 13 as the object of `rdfs:subClassOf`: `PMD_0001044`,
->    `PMD_0020131` and `PMD_0000848`, for example under `AUTOMATCE_0010098`, `AUTOMATCE_0000008` and `AUTOMATCE_0000022`.
->    They are PMDCo's, so the question is whether AUTOMATCE plans to move to their replacements.
-> 3. **Repeated generated definitions (LEX020, 15).** The same text on terms that differ in what they describe, for example
->    `expected value datatype: xsd:float; expected unit: %.` on `AUTOMATCE_0000014` "fiber material content mass fraction",
->    `AUTOMATCE_0000015` "fiber material content volume fraction" and `AUTOMATCE_0010040` "humidity absorption". Is that
->    pattern intended?
-> 4. **A label that is also an alternative label (LEX015, 2).** "vehicle identification number" (`AUTOMATCE_0010093`) and
+>    alloys". Is the classification meant to be read from its labels and notations alone?
+> 2. **A label that is also an alternative label (LEX015, 2).** "vehicle identification number" (`AUTOMATCE_0010093`) and
 >    "original equipment manufacturer" (`AUTOMATCE_0010162`) are both the label and an alternative label of their term; and
 >    (LEX016, 1) "recycling" is the alternative label of `AUTOMATCE_0010031` "recycling lifecycle stage" and the label of
->    `AUTOMATCE_0010054`.
+>    `AUTOMATCE_0010054`. Are these intended?
 >
 > A reply of "intended" is as useful as a fix. If you would rather not be asked, tell me and I will not ask again.
 

@@ -105,7 +105,7 @@ works and is not a defect. What is specific to this run is the header of each mo
 | `CLS011` | 6 | true positive, informative | 161, 108, 118, 199, 60 and 120 named direct subclasses, recounted (threshold 50) |
 | `OWL004` | 3 | true positive | two domains (two properties) or two ranges (one): an intersection, as the message says |
 | `CLS007` | 3 | true positive, informative | single-child chains of 3 edges |
-| `DATA003` | 1 | true positive | `rdfs:comment "Implementation of equality based on mereology."^^rdfs:Literal`: `rdfs:Literal` has no lexical space in OWL 2 |
+| `DATA003` | 1 | true positive | `rdfs:comment "Implementation of equality based on mereology."^^rdfs:Literal`: `rdfs:Literal` has no lexical space in OWL 2. It is on a SWRL rule in `foundation/mereocausality.ttl`; the run reports it under `emmo.ttl` because the focus is a blank node |
 | `LEX025` | 1 | true positive | a `note` value with trailing whitespace and a line break |
 | `CLS005` | 1 | true positive, informative | asserted subtree depth 23 (threshold 10) |
 | `LEX007` | 1 | true positive, informative | 2,021 underscore identifiers, 11 camel case, 12 other |
@@ -116,8 +116,8 @@ works and is not a defect. What is specific to this run is the header of each mo
 | Rule | Findings | Class | Checked |
 | --- | ---: | --- | --- |
 | `LEX002` | 56 | true positive | 56 SKOS concepts of a material classification (label, German alternative label, notation, broader), no definition |
-| `GOV001` | 27 | true positive | all 27 referenced PMDCo terms carry `owl:deprecated true` (14 in a list such as `owl:distinctMembers`, 13 as the object of `rdfs:subClassOf`) |
-| `LEX020` | 15 | true positive | generated definitions (`expected value datatype: xsd:float; expected unit: %.`) repeated on terms that differ only in what they describe |
+| `GOV001` | 27 | true positive | all 27 referenced PMDCo terms carry `owl:deprecated true` (14 in a list such as `owl:distinctMembers`, 13 as the object of `rdfs:subClassOf`). The 14 are PMDCo's own `DifferentIndividuals` axiom in the extracted module `imports/pmdco_import.owl`, reported under the root file because the focus is a blank node |
+| `LEX020` | 15 | true positive | generated text (`Expected value datatype: xsd:float; expected unit: %.`) repeated on terms that differ in what they describe. It is an `rdfs:comment`, not a definition: each of the 51 terms named has its own `skos:definition`, and LEX020 counts `rdfs:comment` as one, which is a question about the rule, not put to automatce's maintainers ([`maintainer-requests.md`](maintainer-requests.md)) |
 | `LEX009` | 3 | true positive, informative | three upper-case class labels among 307 lower-case ones |
 | `LEX015` | 2 | true positive | `vehicle identification number` and `original equipment manufacturer` are both the label and an alternative label |
 | `LEX016` | 1 | true positive | `recycling` is the alternative label of one term and the label of another |
