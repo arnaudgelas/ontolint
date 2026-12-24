@@ -411,6 +411,25 @@ def test_the_policy_step_a_cancelled_run_never_reached_is_not_a_failed_check() -
     assert said["policy judged that status"] is False, "a policy step that ran is held to the check"
 
 
+def test_the_policy_check_is_not_run_only_when_the_job_log_says_the_policy_step_printed_nothing() -> None:
+    """Verification of #477: "not run" rests on the job log showing a silent policy step.  A job log that could not be
+    fetched shows nothing, so the check stays failed (it confirms nothing, like *no orphan left*)."""
+    log = CANCELLED_LOG.replace("SIGTERM", "SIGINT") + TRAILER.format(130)
+    cut = _job("cancelled", run="cancelled", policy="skipped")
+    unfetched = script.checks(script.Evidence(_evidence(log).run, cut, None, log, None))
+    assert unfetched["policy judged that status"] is False
+    assert unfetched["no orphan left"] is False
+
+
+def test_a_job_cancelled_after_its_run_step_finished_holds_the_policy_step_to_the_check() -> None:
+    """Verification of #477: "not run" is keyed on the run step, not on the job.  A cancel that lands after the run
+    step finished (while the policy step waits or runs) leaves a status the policy step should have judged: the job is
+    cancelled, its run step is not, and the check fails rather than being not run."""
+    late = _job("cancelled", run="success", policy="cancelled")
+    found = script.checks(_evidence(FINISHED_LOG, late, job_log=_job_log(None)))
+    assert found["policy judged that status"] is False
+
+
 def test_a_cancellation_in_the_middle_of_the_run_is_not_the_hang_after_its_last_mutant() -> None:
     job = _cut_at_the_limit()
     assert script.classify(_evidence("Progress 1/10\n", job, report=False)) == "cancelled"
