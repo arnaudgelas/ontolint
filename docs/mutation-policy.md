@@ -327,7 +327,7 @@ CI adds `--gremlin-report=console,json,html --gremlin-max-pardons-pct=5
 --gremlin-audit-pardons`. Reports are written to `coverage/gremlins/`
 (`gremlins.json`, HTML) and uploaded as the `mutation-reports` artifact.
 
-pytest-gremlins 1.13.x has no minimum-score option. It does provide
+pytest-gremlins 1.15.1 has no minimum-score option. It does provide
 `--strict-pardons`, `--max-pardons` and `--gremlin-max-pardons-pct` for
 suppression limits. Score thresholds are therefore enforced by
 `mutation_gate.py`, which reads `gremlins.json` and applies the same formula as
