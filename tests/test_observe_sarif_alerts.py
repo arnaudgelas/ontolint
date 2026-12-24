@@ -19,6 +19,7 @@ from types import ModuleType
 from typing import Any
 
 import pytest
+from rdflib import Graph
 
 from ontolint.cli import main as ontolint_main
 
@@ -102,8 +103,11 @@ class FakeGh:
         fixed: Sequence[dict[str, Any]] = (),
         analyses: Sequence[dict[str, Any]] = (),
         sarif: dict[int, list[dict[str, Any]]] | None = None,
+        default_branch: Sequence[int] = (),
     ) -> None:
         self.open_alerts = list(open_alerts)
+        self.default_branch = list(default_branch)
+        """The numbers of the alerts the default branch lists: those of another ref."""
         self.fixed = list(fixed)
         self.analyses = list(analyses)
         self.sarif = sarif or {}
@@ -113,6 +117,10 @@ class FakeGh:
     def __call__(self, argv: Sequence[str]) -> str:
         self.calls.append(list(argv))
         path = argv[-1]
+        if "sort=created" in path:
+            listed = [a["number"] for a in (*self.open_alerts, *self.fixed)] if "&ref=" in path else self.default_branch
+            numbers = sorted(listed, reverse=True)
+            return json.dumps([{"number": n, "created_at": f"2026-12-01T{n:08d}"} for n in numbers[:100]])
         if "/analyses/" in path:
             assert "Accept: application/sarif+json" in argv
             return json.dumps({"runs": [{"results": self.sarif.get(int(path.rsplit("/", 1)[1]), [])}]})
@@ -583,11 +591,20 @@ def _reported(*findings: tuple[str, str]) -> dict[str, Any]:
 
 
 def _two_stage(
-    tmp_path: Path, name: str, reports: tuple[list[tuple[str, str]], list[tuple[str, str]]], alerts: tuple[Any, Any]
+    tmp_path: Path,
+    name: str,
+    reports: tuple[list[tuple[str, str]], list[tuple[str, str]]],
+    alerts: tuple[Any, Any],
+    highest: int | None = -1,
 ) -> dict[str, list[str]]:
-    """Write a complete two-stage experiment whose alerts after each upload are ``{number: (rule, message)}``."""
+    """Write a complete two-stage experiment whose alerts after each upload are ``{number: (rule, message)}``.  The
+    highest alert number recorded before the second upload is ``highest``: by default the highest of the first upload,
+    as on a throwaway branch where nothing else runs; ``None`` writes none."""
     cat = f"ontolint-observe-{name}"
     _write(tmp_path, "before.json", _snap())
+    if highest is not None:
+        recorded = max(alerts[0], default=0) if highest == -1 else highest
+        _write(tmp_path, f"{name}-watermark.json", {"highest": recorded})
     for stage, (report, held) in enumerate(zip(reports, alerts, strict=True), 1):
         _write(tmp_path, f"{name}-{('first', 'second')[stage - 1]}.sarif", _reported(*report))
         snap = _snap([_alert(n, rule, cat, message=text) for n, (rule, text) in held.items()])
@@ -1060,6 +1077,33 @@ def test_what_each_two_stage_input_is_expected_to_retain_remove_and_add(capsys: 
     assert (len(adopt["retained"]), adopt["removed"], adopt["added"]) == (138, [], [])
 
 
+def test_the_pinned_findings_are_those_this_checkout_reports(
+    capsys: pytest.CaptureFixture[str], tmp_path: Path
+) -> None:
+    """#402: the summary compares the hosted reports with ``expected.json``, so that file must say what the inputs do
+    with this checkout's ontolint, experiment by experiment, including ``fp``'s re-serialized kitchen sink."""
+    shapes = ("--shapes", str(INPUTS / "handoff-shapes.ttl"))
+    kitchen = ROOT / "tests" / "fixtures" / "kitchen_sink.ttl"
+    reserialized = tmp_path / "kitchen.ttl"
+    Graph().parse(kitchen, format="turtle").serialize(reserialized, format="turtle")
+    inputs = {
+        "fp": (kitchen, reserialized),
+        "adopt": (kitchen, kitchen),
+        **dict.fromkeys(("move-plain", "move-fp"), (INPUTS / "move-first.ttl", INPUTS / "move-second.ttl")),
+        **dict.fromkeys(("sibling-plain", "sibling-fp"), (INPUTS / "sibling-first.ttl", INPUTS / "sibling-second.ttl")),
+        **dict.fromkeys(("handoff-plain", "handoff-fp"), (INPUTS / "handoff-one.ttl", INPUTS / "handoff-two.ttl")),
+        **dict.fromkeys(("handback-plain", "handback-fp"), (INPUTS / "handoff-two.ttl", INPUTS / "handoff-one.ttl")),
+    }
+    pins = script._pins(INPUTS / "expected.json")
+
+    assert sorted(pins) == sorted(inputs)
+    for name, (first, second) in inputs.items():
+        extra = shapes if name.startswith(("handoff", "handback")) else ()
+        reports = (_results(capsys, first, *extra), _results(capsys, second, *extra))
+        assert script.drift(reports, pins[name]) == [], name
+    assert sum(pins["adopt"]["retained"].values()) == 138
+
+
 def test_every_input_is_described_in_the_readme_of_the_directory() -> None:
     readme = (INPUTS / "README.md").read_text(encoding="utf-8")
 
@@ -1191,3 +1235,184 @@ def test_only_the_snapshot_asked_for_them_reads_the_instances(tmp_path: Path) ->
         taken = json.loads((tmp_path / "before.json").read_text(encoding="utf-8"))
         assert taken["instances_read"] is read
         assert ("instances" in _requests(gh)) is read
+
+
+# --- a number's whole history (#402) ---------------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("held", [0, 549])
+def test_the_watermark_is_the_highest_number_the_ref_and_the_default_branch_list_in_two_requests(held: int) -> None:
+    """Alert numbers belong to the repository: the default branch can hold a higher one than the ref, and a fixed alert
+    counts as much as an open one.  Two requests, one page each, however many alerts there are."""
+    cat = "ontolint-observe-fp"
+    gh = FakeGh(
+        [_alert(n, "R", cat) for n in range(1, held + 1)],
+        fixed=[{"number": held + 5, "category": cat}],
+        default_branch=[7, held + 9],
+    )
+
+    taken = script.watermark(gh, REPO, REF)
+
+    assert taken == {"ref_highest": held + 5, "default_branch_highest": held + 9, "highest": held + 9}
+    queries = [call[-1] for call in gh.calls]
+    assert len(gh.calls) == 2 and not any("--paginate" in call for call in gh.calls)
+    assert all("tool_name=ontolint" in q and "sort=created&direction=desc" in q and "state=" not in q for q in queries)
+    assert [f"ref={REF}" in q for q in queries] == [True, False], "the ref's, then the default branch's"
+
+
+def test_a_repository_without_alerts_has_zero_for_its_highest_number() -> None:
+    assert script.watermark(FakeGh([]), REPO, REF) == {
+        "ref_highest": None,
+        "default_branch_highest": None,
+        "highest": 0,
+    }
+
+
+def test_a_full_page_that_is_not_newest_first_gives_no_highest_number() -> None:
+    """The highest number is read from the first page only, which holds it only when the newest come first."""
+
+    def oldest_first(argv: Sequence[str]) -> str:
+        return json.dumps([{"number": n, "created_at": f"2026-12-01T{n:08d}"} for n in range(1, 101)])
+
+    with pytest.raises(ValueError, match="newest first"):
+        script.watermark(oldest_first, REPO, REF)
+
+    def short(argv: Sequence[str]) -> str:
+        return json.dumps([{"number": n, "created_at": f"2026-12-01T{n:08d}"} for n in (1, 9, 4)])
+
+    assert script.watermark(short, REPO, REF)["highest"] == 9, "a page that is not full holds every alert"
+
+
+def test_an_added_finding_on_a_number_fixed_after_the_first_snapshot_is_not_new(tmp_path: Path) -> None:
+    """#402: another job opened #5 and fixed it after the first snapshot, so it is on none of that snapshot's lists;
+    the second upload reopened it for the added sibling.  It read as *new*; it is not above the highest number recorded
+    just before the second upload."""
+    rows = _two_stage(tmp_path, "handoff-fp", ([M], [B, M]), ({2: M}, {2: M, 5: B}), highest=7)
+
+    assert rows["`handoff-fp`"][-1] == "no (1 of 2)"
+    assert (
+        'added SHACL001 "TODO b": existing: #5, not above #7, the highest number before the second upload: an alert '
+        "fixed on the ref since the first upload, or one of another ref (not as expected)"
+    ) in script.summarize(tmp_path, ["handoff-fp"])
+
+
+def test_an_added_finding_on_the_number_of_an_alert_of_the_default_branch_is_not_new(tmp_path: Path) -> None:
+    """#402: the ref's lists are filtered by ref, so an alert of main that the second upload takes for the added
+    sibling is on none of them.  The watermark command reads the default branch too, and the table reads its file."""
+    _two_stage(tmp_path, "handoff-fp", ([M], [B, M]), ({2: M}, {2: M, 5: B}), highest=None)
+    gh = FakeGh([_alert(2, M[0], "ontolint-observe-handoff-fp", message=M[1])], default_branch=[5])
+    env = {"GITHUB_REPOSITORY": REPO, "GITHUB_REF": REF}
+
+    assert script.main(["watermark", "--name", "handoff-fp", "--out", str(tmp_path / "snapshots")], env, gh) == 0
+
+    text = script.summarize(tmp_path, ["handoff-fp"])
+    assert _rows(text)["`handoff-fp`"][-1] == "no (1 of 2)"
+    assert 'added SHACL001 "TODO b": existing: #5, not above #5' in text
+
+
+def test_an_added_finding_on_a_number_above_the_watermark_is_new(tmp_path: Path) -> None:
+    rows = _two_stage(tmp_path, "handoff-fp", ([M], [B, M]), ({2: M}, {2: M, 8: B}), highest=7)
+
+    assert rows["`handoff-fp`"][-1] == "yes"
+    assert 'added SHACL001 "TODO b": new #8' in script.summarize(tmp_path, ["handoff-fp"])
+
+
+@pytest.mark.parametrize("watermark", [None, "{not json"], ids=["not recorded", "unreadable"])
+def test_without_a_watermark_an_added_finding_on_an_unlisted_number_is_unconfirmed(
+    tmp_path: Path, watermark: str | None
+) -> None:
+    """Neither *yes* nor a miss: the number may be new, or an alert the ref's lists did not show."""
+    _two_stage(tmp_path, "handoff-fp", ([M], [B, M]), ({2: M}, {2: M, 8: B}), highest=None)
+    if watermark is not None:
+        (tmp_path / "handoff-fp-watermark.json").write_text(watermark, encoding="utf-8")
+
+    text = script.summarize(tmp_path, ["handoff-fp"])
+
+    assert _rows(text)["`handoff-fp`"][-1] == "unconfirmed (1 of 2)"
+    assert 'added SHACL001 "TODO b": unconfirmed: #8, on none of the ref\'s lists' in text
+    assert text.count("(not confirmed)") == 1
+    assert ("`handoff-fp-watermark.json`: not JSON" in text) is (watermark is not None)
+
+
+def test_a_miss_outweighs_an_unconfirmed_number(tmp_path: Path) -> None:
+    rows = _two_stage(tmp_path, "handoff-fp", ([M], [B, M]), ({2: M}, {3: M, 8: B}), highest=None)
+
+    assert rows["`handoff-fp`"][-1] == "no (1 of 2)"
+
+
+# --- the hosted reports against the pinned findings (#402) -------------------------------------------------------
+
+
+def _pin(tmp_path: Path, **pins: dict[str, dict[str, int]]) -> Path:
+    path = tmp_path / "pinned" / "expected.json"
+    path.parent.mkdir(exist_ok=True)
+    inputs = {name: {"experiments": [name], **dict.fromkeys(script.KINDS, {})} | pin for name, pin in pins.items()}
+    path.write_text(json.dumps({"inputs": inputs}), encoding="utf-8")
+    return path
+
+
+def test_hosted_reports_that_change_the_pinned_rules_are_as_pinned(tmp_path: Path) -> None:
+    _two_stage(tmp_path, "handoff-fp", ([M], [B, M]), ({2: M}, {2: M, 3: B}))
+    pinned = _pin(tmp_path, **{"handoff-fp": {"retained": {"SHACL001": 1}, "added": {"SHACL001": 1}}})
+
+    text = script.summarize(tmp_path, ["handoff-fp"], pinned)
+
+    assert _rows(text)["`handoff-fp`"][-1] == "yes"
+    assert "### The hosted reports against the pinned findings\n\nAs pinned." in text
+
+
+def test_hosted_reports_that_change_other_rules_than_the_pinned_ones_mark_the_row_drifted(tmp_path: Path) -> None:
+    """#402: the workflow lints with the release ``pyproject.toml`` names, not this checkout.  A release whose report
+    lacks the sibling reads *yes* on what it uploaded, and says nothing of the handoff the experiment exists for."""
+    _two_stage(tmp_path, "handoff-fp", ([M], [M]), ({2: M}, {2: M}))
+    pinned = _pin(tmp_path, **{"handoff-fp": {"retained": {"SHACL001": 1}, "added": {"SHACL001": 1}}})
+
+    text = script.summarize(tmp_path, ["handoff-fp"], pinned)
+
+    assert _rows(text)["`handoff-fp`"][-1] == "yes, inputs drifted"
+    assert "* `handoff-fp` drifted, added: SHACL001 0 hosted, 1 pinned" in text
+
+
+def test_the_drift_is_marked_when_the_uploads_were_not_read(tmp_path: Path) -> None:
+    _two_stage(tmp_path, "handoff-fp", ([M], [M]), ({2: M}, {2: M}))
+    _write(tmp_path, "handoff-fp-2.json", _bound(_snap(), "handoff-fp", 1, outcome="failure"))
+    pinned = _pin(tmp_path, **{"handoff-fp": {"retained": {"SHACL001": 1}, "added": {"SHACL001": 1}}})
+
+    assert _rows(script.summarize(tmp_path, ["handoff-fp"], pinned))["`handoff-fp`"][-1] == "not read, inputs drifted"
+
+
+def test_a_row_without_a_pin_or_with_reports_that_cannot_be_compared_says_so(tmp_path: Path) -> None:
+    _two_stage(tmp_path, "sibling-fp", ([M, M], [M, M]), ({1: M, 2: M}, {1: M, 2: M}))
+    _two_stage(tmp_path, "move-fp", ([M], [M]), ({1: M}, {1: M}))
+    pinned = _pin(tmp_path, **{"sibling-fp": {"retained": {"SHACL001": 2}}})
+
+    text = script.summarize(tmp_path, ["sibling-fp", "move-fp"], pinned)
+
+    assert _rows(text)["`sibling-fp`"][-1] == "ambiguous, inputs not compared"
+    assert _rows(text)["`move-fp`"][-1] == "yes, inputs not pinned"
+    assert "* `move-fp`: no findings are pinned for it" in text
+
+
+def test_pinned_findings_that_are_unreadable_or_not_given_are_not_compared(tmp_path: Path) -> None:
+    _two_stage(tmp_path, "move-fp", ([M], [M]), ({1: M}, {1: M}))
+    pinned = tmp_path / "pinned.json"
+    pinned.write_text(json.dumps({"inputs": {"move": {"experiments": ["move-fp"], "retained": []}}}), encoding="utf-8")
+
+    unreadable, none = script.summarize(tmp_path, ["move-fp"], pinned), script.summarize(tmp_path, ["move-fp"])
+
+    assert "* `pinned.json`: not pinned findings" in unreadable
+    assert "pinned findings\n\nNot compared: unreadable." in unreadable
+    assert "pinned findings\n\nNot compared: none given." in none
+    assert _rows(none)["`move-fp`"][-1] == _rows(unreadable)["`move-fp`"][-1] == "yes"
+
+
+def test_summarize_reads_the_pinned_findings_it_is_given(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    _two_stage(tmp_path, "move-fp", ([M], [M]), ({1: M}, {1: M}))
+
+    assert (
+        script.main(["summarize", str(tmp_path), "--pinned", str(INPUTS / "expected.json"), "--names", "move-fp"]) == 0
+    )
+
+    assert (
+        "* `move-fp` drifted, retained: CLS001 0 hosted, 3 pinned; GOV004 0 hosted, 1 pinned" in capsys.readouterr().out
+    )

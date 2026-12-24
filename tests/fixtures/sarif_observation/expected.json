@@ -1,0 +1,156 @@
+{
+  "description": "The findings each two-stage experiment of observe-sarif-fingerprints.yml is expected to retain, remove and add, counted by rule, as the ontolint of this checkout reports them (issue #402). The workflow lints with the release pyproject.toml names, so the summary compares the hosted reports with these counts and marks a row whose inputs drifted. tests/test_observe_sarif_alerts.py checks them against this checkout.",
+  "inputs": {
+    "kitchen-sink": {
+      "experiments": [
+        "fp",
+        "adopt"
+      ],
+      "retained": {
+        "CLS001": 6,
+        "CLS003": 2,
+        "CLS004": 1,
+        "CLS007": 3,
+        "CLS009": 1,
+        "DATA001": 2,
+        "DATA002": 1,
+        "GOV001": 2,
+        "GOV002": 1,
+        "GOV003": 1,
+        "GOV004": 2,
+        "GOV008": 2,
+        "GOV011": 1,
+        "GOV017": 1,
+        "IRI002": 2,
+        "LEX001": 2,
+        "LEX002": 44,
+        "LEX003": 2,
+        "LEX004": 2,
+        "LEX005": 1,
+        "LEX006": 1,
+        "LEX007": 1,
+        "LEX009": 5,
+        "LEX010": 7,
+        "LEX015": 1,
+        "LEX017": 2,
+        "LEX020": 1,
+        "METRIC002": 1,
+        "METRIC003": 1,
+        "METRIC009": 1,
+        "ONT002": 1,
+        "ONT003": 1,
+        "ONT004": 1,
+        "ONT005": 1,
+        "ONT006": 1,
+        "OWL001": 2,
+        "OWL002": 2,
+        "OWL003": 1,
+        "OWL004": 2,
+        "OWL005": 3,
+        "OWL006": 4,
+        "OWL007": 1,
+        "OWL008": 2,
+        "OWL009": 2,
+        "OWL010": 1,
+        "OWL011": 1,
+        "OWL012": 1,
+        "OWL013": 1,
+        "OWL014": 1,
+        "OWL023": 1,
+        "SEC007": 1,
+        "SKOS001": 1,
+        "SKOS002": 2,
+        "SKOS003": 1,
+        "SKOS004": 1,
+        "SKOS005": 1,
+        "SKOS006": 1
+      },
+      "removed": {},
+      "added": {}
+    },
+    "move": {
+      "experiments": [
+        "move-plain",
+        "move-fp"
+      ],
+      "retained": {
+        "CLS001": 3,
+        "GOV004": 1,
+        "LEX001": 3,
+        "LEX002": 3,
+        "ONT003": 1,
+        "ONT004": 1,
+        "ONT005": 1,
+        "ONT006": 1
+      },
+      "removed": {},
+      "added": {}
+    },
+    "sibling": {
+      "experiments": [
+        "sibling-plain",
+        "sibling-fp"
+      ],
+      "retained": {
+        "CLS001": 2,
+        "GOV004": 1,
+        "LEX001": 2,
+        "LEX002": 2,
+        "ONT003": 1,
+        "ONT004": 1,
+        "ONT005": 1,
+        "ONT006": 1
+      },
+      "removed": {},
+      "added": {
+        "CLS001": 1,
+        "LEX001": 1,
+        "LEX002": 1
+      }
+    },
+    "handoff": {
+      "experiments": [
+        "handoff-plain",
+        "handoff-fp"
+      ],
+      "retained": {
+        "CLS001": 1,
+        "GOV004": 1,
+        "LEX001": 1,
+        "ONT003": 1,
+        "ONT004": 1,
+        "ONT005": 1,
+        "ONT006": 1,
+        "SHACL001": 1,
+        "SHQ003": 1,
+        "SHQ004": 1
+      },
+      "removed": {},
+      "added": {
+        "SHACL001": 1
+      }
+    },
+    "handback": {
+      "experiments": [
+        "handback-plain",
+        "handback-fp"
+      ],
+      "retained": {
+        "CLS001": 1,
+        "GOV004": 1,
+        "LEX001": 1,
+        "ONT003": 1,
+        "ONT004": 1,
+        "ONT005": 1,
+        "ONT006": 1,
+        "SHACL001": 1,
+        "SHQ003": 1,
+        "SHQ004": 1
+      },
+      "removed": {
+        "SHACL001": 1
+      },
+      "added": {}
+    }
+  }
+}
