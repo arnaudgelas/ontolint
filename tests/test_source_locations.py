@@ -6,7 +6,7 @@ import hashlib
 import json
 import os
 import re
-from collections.abc import Callable
+from collections.abc import Callable, Generator
 from pathlib import Path
 from typing import Any
 
@@ -14,6 +14,7 @@ import pytest
 from hypothesis import given, settings
 from hypothesis import strategies as st
 from jena_support import run_jena
+from locator_seam import break_the_locator
 from rdflib import Graph, URIRef
 from rdflib.compare import isomorphic
 from rdflib.term import Node
@@ -171,12 +172,19 @@ def test_jsonld_layout_never_fails_the_run(tmp_path: Path, text: str, capsys: py
     assert "INPUT001" not in capsys.readouterr().err
 
 
-def test_a_locator_failure_costs_only_the_regions(monkeypatch: pytest.MonkeyPatch) -> None:
-    def broken(*_args: object) -> dict[object, object]:
+class _BrokenGraph(Graph):
+    """A parsed graph whose prefixes cannot be read: the locator fails when the positions are first asked for (#429).
+
+    No input makes the locator raise (a failure there is a bug), so the failure comes through its public input, the
+    graph, which the index reads only then; the whole path of ``build_source_index`` is exercised.
+    """
+
+    def namespaces(self) -> Generator[tuple[str, URIRef]]:
         raise RuntimeError("locator bug")
 
-    monkeypatch.setattr(source_locations, "_locations", broken)
-    index = source_locations.build_source_index(b"<a> <b> <c> .", "nt", "file:///a.nt", Graph())
+
+def test_a_locator_failure_costs_only_the_regions() -> None:
+    index = source_locations.build_source_index(b"<a> <b> <c> .", "nt", "file:///a.nt", _BrokenGraph())
     assert dict(index.locations) == {}
     assert index.problem == "RuntimeError: locator bug"
 
@@ -365,10 +373,7 @@ def test_only_sarif_output_reads_the_locations(
 def test_sarif_says_when_regions_are_unavailable(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    def broken(*_args: object) -> dict[object, object]:
-        raise RuntimeError("locator bug")
-
-    monkeypatch.setattr(source_locations, "_locations", broken)
+    break_the_locator(monkeypatch, RuntimeError("locator bug"))
     path = tmp_path / "a.ttl"
     path.write_text(ONTOLOGY_TTL, encoding="utf-8")
     assert main([str(path), "--format", "sarif", "--fail-on", "never"]) == 0
@@ -439,15 +444,9 @@ def test_a_jsonld_term_without_an_iri_does_not_cost_the_regions(tmp_path: Path) 
     assert index.problem is None
 
 
-def test_a_locator_failure_is_logged_with_its_traceback(
-    monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
-) -> None:
-    def broken(*_args: object) -> dict[object, object]:
-        raise RuntimeError("locator bug")
-
-    monkeypatch.setattr(source_locations, "_locations", broken)
+def test_a_locator_failure_is_logged_with_its_traceback(caplog: pytest.LogCaptureFixture) -> None:
     with caplog.at_level("DEBUG", logger="ontolint.source_locations"):
-        assert dict(source_locations.build_source_index(b"", "nt", "file:///a.nt", Graph()).locations) == {}
+        assert dict(source_locations.build_source_index(b"", "nt", "file:///a.nt", _BrokenGraph()).locations) == {}
     assert [record.exc_info[0] if record.exc_info else None for record in caplog.records] == [RuntimeError]
 
 

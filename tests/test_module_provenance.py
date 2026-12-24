@@ -9,8 +9,8 @@ from typing import Any
 
 import pytest
 from jsonschema.validators import validator_for
+from locator_seam import break_the_locator
 
-from ontolint import source_locations
 from ontolint.cli import main
 
 CORPUS = Path(__file__).parent / "fixtures" / "modular"
@@ -129,10 +129,7 @@ def test_a_vendored_vocabulary_in_the_closure_is_not_owned(umbrella: Path, capsy
 def test_a_module_locator_failure_is_reported_in_sarif(
     umbrella: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    def broken(*_args: object) -> dict[object, object]:
-        raise RuntimeError("locator bug")
-
-    monkeypatch.setattr(source_locations, "_locations", broken)
+    break_the_locator(monkeypatch, RuntimeError("locator bug"))
     sarif = json.loads(_run(capsys, umbrella, "sarif"))
     notes = [n["message"]["text"] for n in sarif["runs"][0]["invocations"][0]["toolExecutionNotifications"]]
     (note,) = [n for n in notes if n.startswith("Source regions are unavailable")]
