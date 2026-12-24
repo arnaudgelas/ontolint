@@ -2,18 +2,18 @@
 
     uv run python scripts/mutation_signal_experiment.py {int|int-group|int-group-uv|term|term-late|kill|none}
 
-pytest-gremlins 1.15.1 commits the verdicts of a parallel run to ``.gremlins_cache/results.db`` once 25 are pending,
-or when a mutant finishes 5 seconds or more after the last commit (``cache/periodic_flush.py``), and when the pool
-ends.  This builds a project of 30 mutants in a temporary directory (a test of 3 s each, two workers), starts the run
-in a session of its own with the cache on, and sends the signal once 8 mutants have finished: to the pytest process,
-or to its process group (``int-group``; ``int-group-uv``: the same with pytest started by ``uv run``, as the workflow
-does).  In every mode but ``term-late`` a mutant's test fails at once, and in every run so far 8 mutants had
-finished within the first 5 seconds of the pool, before any commit was due; ``term-late`` sends SIGTERM to a project
-whose tests sleep before they assert, so that 8 mutants take longer than 5 seconds.  It prints when the signal went
-and what had finished by then, counts the rows of ``results.db``, then runs it again without a signal and prints how
-many verdicts came from the cache.  The run is started by this script, not by a background shell: a command started
-in the background of a non-interactive shell ignores SIGINT, which is how the first attempt of #298 learnt nothing.
-Takes about three minutes per mode.  Nothing is written outside the temporary directory.
+pytest-gremlins 1.15.1 commits the verdicts of a parallel run to ``.gremlins_cache/results.db`` once 25 are pending, or
+once 5 seconds have passed since the last commit with any pending, which it checks at least every second while the pool
+runs (``cache/periodic_flush.py``), and when the pool ends. This builds a project of 30 mutants in a temporary directory
+(a test of 3 s each, two workers), starts the run in a session of its own with the cache on, and sends the signal once 8
+mutants have finished: to the pytest process, or to its process group (``int-group``; ``int-group-uv``: the same with
+pytest started by ``uv run``, as the workflow does). In every mode but ``term-late`` a mutant's test fails at once, and
+in every run so far 8 mutants had finished within the first 5 seconds of the pool, before any commit was due;
+``term-late`` sends SIGTERM to a project whose tests sleep before they assert, so that 8 mutants take longer than 5
+seconds. It prints when the signal went and what had finished by then, counts the rows of ``results.db``, then runs it
+again without a signal and prints how many verdicts came from the cache. The run is started by this script, not by a
+background shell: a command started in the background of a non-interactive shell ignores SIGINT, which is how the first
+attempt of #298 learnt nothing. Takes about three minutes per mode. Nothing is written outside the temporary directory.
 """
 
 from __future__ import annotations
@@ -70,14 +70,26 @@ def rows(root: Path) -> int | None:
         return int(connection.execute("select count(*) from results").fetchone()[0])
 
 
-def run(root: Path, mode: str | None) -> tuple[int, str]:
+def pytest_command(mode: str | None) -> list[str]:
+    """The run's command line: pytest under this interpreter, or under ``uv run`` for ``int-group-uv``."""
     # the temporary project is not a uv project: uv runs the Python of this repository, as the workflow does
     uv = ["uv", "run", "--no-sync", "--project", str(Path(__file__).resolve().parents[1]), "python"]
     python = uv if mode == "int-group-uv" else [sys.executable]
     command = [*python, "-m", "pytest", "-p", "no:randomly", "-p", "no:cacheprovider", "--gremlins"]
-    command += ["--gremlin-parallel", "--gremlin-workers=2", "--gremlin-cache", "--gremlin-report=console"]
+    return [*command, "--gremlin-parallel", "--gremlin-workers=2", "--gremlin-cache", "--gremlin-report=console"]
+
+
+def send(pid: int, mode: str) -> None:
+    """Send the signal of ``mode`` to the process ``pid``, or to the process group it leads for the group modes."""
+    if mode in {"int-group", "int-group-uv"}:
+        os.killpg(pid, MODES[mode])
+    else:
+        os.kill(pid, MODES[mode])
+
+
+def run(root: Path, mode: str | None) -> tuple[int, str]:
     process = subprocess.Popen(  # noqa: S603
-        command, cwd=root, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, start_new_session=True
+        pytest_command(mode), cwd=root, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, start_new_session=True
     )
     assert process.stdout is not None  # noqa: S101
     seen, sent, pool_started = b"", False, None
@@ -93,10 +105,7 @@ def run(root: Path, mode: str | None) -> tuple[int, str]:
         if pool_started is None and b"Starting parallel" in seen:
             pool_started = time.monotonic()
         if mode and not sent and f"Progress {SEND_AT}/".encode() in seen:
-            if mode in {"int-group", "int-group-uv"}:
-                os.killpg(process.pid, MODES[mode])
-            else:
-                os.kill(process.pid, MODES[mode])
+            send(process.pid, mode)
             sent = True
             finished = seen.decode(errors="replace").replace("\r", "\n").strip().splitlines()[-1]
             since = "the pool start unseen"
@@ -105,7 +114,9 @@ def run(root: Path, mode: str | None) -> tuple[int, str]:
             print(f"{mode}: signal sent {since}, at {finished!r}")
     process.wait()
     with contextlib.suppress(ProcessLookupError):
-        os.killpg(process.pid, signal.SIGKILL)  # what a killed pytest left behind
+        # what a killed pytest left behind in its group; gremlins' test commands run in sessions of their own, are not
+        # reached and are left to end by themselves (a test here sleeps at most 3 s)
+        os.killpg(process.pid, signal.SIGKILL)
     return process.returncode, seen.decode(errors="replace")
 
 
