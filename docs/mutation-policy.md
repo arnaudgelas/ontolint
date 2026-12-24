@@ -206,16 +206,18 @@ nothing ignores SIGINT):
 
 In that experiment a stop that began with SIGINT kept what was done, and SIGTERM and SIGKILL kept nothing. The SIGTERM
 row says less than it seems. pytest-gremlins 1.15.1 commits a parallel run's final verdicts (not a timeout, not a
-collection kill: those wait for their confirmation) once 25 are pending, when a mutant finishes 5 seconds or more after
-the last commit, and when the pool ends (`_collect_pooled_results`, `cache/periodic_flush.py`); the experiment's signal
-came before its first commit was due. Run again on 2026-12-23 on macOS, the script now printing when it signals: `term`
-sent SIGTERM 1.8 s after the pool started, 8 finished, and kept 0; `term-late`, whose tests sleep before they assert so
-that 8 mutants take 13 s, kept 6 of the 8 in both of two runs, and the second run took those 6 from the cache. A SIGTERM
-therefore loses what the last few seconds finished, not the run, and a SIGINT (which runs the same commit on its way
-out) loses nothing that had finished. No cache is saved for all that: it would take a restore and save step with
-`if: always()`, and a cached verdict is valid only while the mutant and its covering tests are unchanged, which the
-weekly run changes most weeks; whether it pays is #457's to measure. The first attempt of #298, which found nothing,
-started the run in the background of a non-interactive shell (which ignores SIGINT) and then signalled `uv`.
+collection kill: those wait for their confirmation) once 25 are pending, or once 5 seconds have passed since the last
+commit with any pending, which it checks at least every second while the pool runs (so a pool that stalls still
+commits), and when the pool ends (`_collect_pooled_results` with `WATCHDOG_TICK_SECONDS`, `cache/periodic_flush.py`);
+the experiment's signal came before its first commit was due. Run again on 2026-12-23 on macOS, the script now printing
+when it signals: `term` sent SIGTERM 1.8 s after the pool started, 8 finished, and kept 0; `term-late`, whose tests
+sleep before they assert so that 8 mutants take 13 s, kept 6 of the 8 in both of two runs, and the second run took those
+6 from the cache. A SIGTERM therefore loses what the last few seconds finished, not the run, and a SIGINT (which runs
+the same commit on its way out) loses no final verdict that had finished. No cache is saved for all that: it would take
+a restore and save step with `if: always()`, and a cached verdict is valid only while the mutant and its covering tests
+are unchanged, which the weekly run changes most weeks; whether it pays is #457's to measure. The first attempt of #298,
+which found nothing, started the run in the background of a non-interactive shell (which ignores SIGINT) and then
+signalled `uv`.
 
 What a hosted cancel did (#298, scheduled run 50783913446 on 702aaa2, cut by the 180 minute limit on 2026-12-21). Read
 in its log and artifact: the cancel came after `Progress 3183/3183`, that is after the pool had returned every result
@@ -231,7 +233,7 @@ keeps. From the code and the runs above, that run's cache would have held every 
 ended before the cut; that is an expectation for #457 to measure, with the cache steps, not a measurement.
 
 `uv run` and a teardown that begins with SIGINT, checked on macOS only on 2026-12-23 (the job runs on `ubuntu-latest`,
-where none of this was checked). uv 0.13.7 (the version the workflow pins) and 0.14.0 keep the Python they run in their
+where none of this was checked). uv 0.13.7 (the version the workflow pins) and 0.14.0 keep the Python they run in uv's
 own process group, and pass a SIGINT or SIGTERM sent to uv alone on to it. The supervisor's teardown signals that group
 (today with SIGTERM, then SIGKILL); a SIGINT sent to it in their place would reach that Python twice, once from the
 kernel and once from uv: a Python counting its SIGINTs counted 2, three times out of three with each version, and 1 when
