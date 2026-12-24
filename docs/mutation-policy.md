@@ -74,11 +74,9 @@ can change, and it prints nothing while it does:
 So each mutant that timed out in the pool adds at most about a minute to the wait after the last `Progress` (30 s alone,
 then 30 s for its selection if no earlier mutant had the same one), and less when it finishes alone; the collection-kill
 checks add their own time before. The reports are made from the confirmed results, after the wait, so a run cut in it
-has none. Nothing a run leaves records how long the wait is or how many mutants it confirms:
+has none. The runner's stamps give the length of the wait (see "Where the time of a run goes" below); nothing a run
+leaves gives how many mutants it confirmed:
 
-- the last `Progress` line is stamped only when what follows it is printed (see "Where the time of a run goes" below),
-  so the stamps say when the last but one mutant finished and when the wait ended, not when the last one finished: the
-  silence holds the last mutant as well as the wait;
 - `gremlins.json` keeps the confirmed verdict, not the pooled one. A mutant that timed out in the pool and then finished
   alone is reported zapped or survived like any other. The ones that timed out alone too are kept: `summary.timeout`, and
   the errors whose `error_output` starts with `timeout not counted as a kill`. Each of those took its 30 s alone, so
@@ -86,10 +84,10 @@ has none. Nothing a run leaves records how long the wait is or how many mutants 
 
 A silent wait of N minutes that is all timeout confirmation therefore suggests N or more mutants that timed out in the
 pool: an estimate from time, not a count. The 9 silent minutes of run 46122669870 fit this phase but do not show it:
-its job log stamps `Progress 3103/3104` at 09:36:41 and the cut at 09:45:49, its `mutation.log` ends on an unstamped
-`Progress 3104/3104`, so when the last mutant finished is not known; it predates the supervisor, so no stack says what
-ran; and it is one of the runs #357 counts as hung after their last mutant, which this does not rule out. What the
-wait does to the job's budget is #300's to decide.
+its last mutant was collected at 09:36:41 (the stamp of `Progress 3103/3104`) and the job was cut at 09:45:49, so the
+wait lasted 9.1 minutes; the run predates the supervisor, so no stack says what ran; and it is one of the runs #357
+counted as hung after their last mutant, which this does not rule out (#357 is closed; how to tell such a silence from
+a hang is open in #366). What the wait does to the job's budget is #300's to decide.
 
 The supervisor therefore counts a new registered process as activity: the clock of the silence starts again when a
 process that loads the hook leaves a new dump file, which each of those unmutated runs does, and it still ends a run
@@ -162,9 +160,10 @@ cancelled job and the full-scope run, which is what the list below asks for.
 Where the time of a run goes (#299). For each run whose job log it can read, the script also prints the minutes before
 the first mutant (the coverage pre-scan), the minutes on the mutants, and the minutes from the last mutant to the
 output that follows it, with the number of timeouts of `gremlins.json`. It takes them from the runner's stamps on the
-`Progress N/N` lines: the newline after the last one is held back until the report is printed, so the stamp of the last
-`Progress` line is the end of the wait after the last mutant, and the one before it the last mutant. The wait includes
-the gap of one mutant. In a run that was ended first, by the supervisor or a cancellation, that stamp is when the run was
+`Progress N/N` lines: the plugin starts each with a carriage return and the runner stamps a line when it ends, so a
+line is stamped when the next mutant is collected. The stamp of the last but one is when the last mutant was collected,
+and that of the last is when the output after the wait was printed, so the wait is read alone; the first mutant counts
+in the pre-scan. In a run that was ended first, by the supervisor or a cancellation, that stamp is when the run was
 ended, so the wait is at least what is printed. The figures are approximate and no check reads them: they depend on how
 the runner stamps and on how the plugin flushes its lines. A test reads an unedited excerpt of the log of the run below
 (`tests/fixtures/mutation_job_log_49374035799.txt`); it fixes the format as it was then, and cannot show that the runner
@@ -173,13 +172,12 @@ still writes it. The first supervised full run (scheduled run 49374035799, 2026-
 minutes: before the last mutant the job had used 138 of its 180 minutes, and what came after is the confirmation of the
 timed-out mutants described above. The second supervised full run (scheduled run 50783913446, 2026-12-21, 3183
 mutants, on the supervisor that counts a new process as activity) read 19.3 minutes of pre-scan and 116.0 on the
-mutants. Then 44.6 minutes passed between the stamp of `Progress 3182/3183` (13:04:28) and the cut at the 180 minute
-limit (13:49:01), with no report and no stack. That span holds the last mutant (about 30 s at most: 1.15.1's hung-worker
-watchdog ends a worker past its timeout) and then the silent wait. The supervisor did not end it at 25 minutes, so new
-processes kept registering: what the confirmation does, and also what a hang that keeps starting processes would do.
-If the wait was all timeout confirmation, at about a minute at most for each, some 44 or more mutants had timed out in
-the pool: an estimate from time, not a count. Neither run says how many in all, nor how long the whole confirmation
-takes: both were ended in it.
+mutants. Its last mutant was collected at 13:04:28 (the stamp of `Progress 3182/3183`), and the 180 minute limit cut
+the wait 44.6 minutes later (13:49:01), with no report and no stack. The supervisor did not end the wait at 25 minutes,
+so new processes kept registering: what the confirmation does, and also what a hang that keeps starting processes
+would do. If the wait was all timeout confirmation, at about a minute at most for each, some 45 or more mutants had
+timed out in the pool: an estimate from time, not a count. Neither run says how many in all, nor how long the whole
+confirmation takes: both were ended in it.
 
 What the maintainer runs (the token of an automated session cannot dispatch):
 
