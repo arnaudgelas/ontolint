@@ -345,6 +345,11 @@ class RuleExecution:
     graph that breaks SHACL-SHACL); they are printed once, after the ``TOOL001`` line, and are in JSON and SARIF
     only when there are some. ``image`` is the ROBOT image an executed ROBOT rule ran in (SEM001), else ``None``;
     it is in the JSON report only when there is one.
+
+    ``timed_out`` says whether a ``failed`` rule ran out of time, decided from the exception's class where it was
+    raised (:func:`ontolint.worker.is_timeout`), never from ``detail``: it makes the exit reason ``rule_timeout``.  The
+    engine sets it on every ``failed`` record; ``None`` means the record's builder did not say (a record built by hand
+    through the Python API), and only then is the reason read from the wording of ``detail``.  It is not in any report.
     """
 
     rule_id: str
@@ -352,6 +357,7 @@ class RuleExecution:
     detail: str = ""
     results: tuple[str, ...] = ()
     image: ImageRecord | None = None
+    timed_out: bool | None = None
 
     def __post_init__(self) -> None:
         # A failed rule's detail is an exception's text, which may quote an IRI (see :mod:`ontolint.redaction`).
