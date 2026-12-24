@@ -50,6 +50,32 @@
         "wrote_output": true
       }
     },
+    "import-el-outside-root.ttl": {
+      "profile-DL": {
+        "accepted": true,
+        "exit": 0,
+        "first_line": "OWL 2 DL Profile Report: [Ontology and imports closure in profile]",
+        "violation_kinds": {}
+      },
+      "profile-EL": {
+        "accepted": false,
+        "exit": 1,
+        "first_line": "OWL 2 EL Profile Report: Ontology and imports closure NOT in profile. The following violations are present:",
+        "violation_kinds": {
+          "Class expressions not allowed in profile": 1
+        }
+      },
+      "reason-ELK": {
+        "exit": 0,
+        "log": [],
+        "wrote_output": true
+      },
+      "reason-HermiT": {
+        "exit": 0,
+        "log": [],
+        "wrote_output": true
+      }
+    },
     "import-inconsistent-root-without-import.ttl": {
       "profile-DL": {
         "accepted": true,
@@ -98,6 +124,38 @@
         "exit": 1,
         "log": [
           "ERROR org.obolibrary.robot.ReasonerHelper - The ontology is inconsistent. TIP: use a tool like Protege to find explanations"
+        ],
+        "wrote_output": false
+      }
+    },
+    "import-remote.ttl": {
+      "profile-DL": {
+        "accepted": false,
+        "exit": 1,
+        "first_line": "org.semanticweb.owlapi.model.UnloadableImportException: Could not load imported ontology: <http://purl.obolibrary.org/obo/bfo.owl> Cause: purl.obolibrary.org",
+        "violation_kinds": {}
+      },
+      "profile-EL": {
+        "accepted": false,
+        "exit": 1,
+        "first_line": "org.semanticweb.owlapi.model.UnloadableImportException: Could not load imported ontology: <http://purl.obolibrary.org/obo/bfo.owl> Cause: purl.obolibrary.org",
+        "violation_kinds": {}
+      },
+      "reason-ELK": {
+        "exit": 1,
+        "log": [
+          "org.semanticweb.owlapi.model.UnloadableImportException: Could not load imported ontology: <http://purl.obolibrary.org/obo/bfo.owl> Cause: purl.obolibrary.org",
+          "Use the -vvv option to show the stack trace.",
+          "Use the --help option to see usage information."
+        ],
+        "wrote_output": false
+      },
+      "reason-HermiT": {
+        "exit": 1,
+        "log": [
+          "org.semanticweb.owlapi.model.UnloadableImportException: Could not load imported ontology: <http://purl.obolibrary.org/obo/bfo.owl> Cause: purl.obolibrary.org",
+          "Use the -vvv option to show the stack trace.",
+          "Use the --help option to see usage information."
         ],
         "wrote_output": false
       }
@@ -285,5 +343,131 @@
       }
     }
   },
-  "image": "ontolint-robot:1.9.11"
+  "image": "ontolint-robot:1.9.11",
+  "materialised": {
+    "import-el-outside-root.ttl": {
+      "commands": {
+        "profile-DL": {
+          "accepted": true,
+          "exit": 0,
+          "first_line": "OWL 2 DL Profile Report: [Ontology and imports closure in profile]",
+          "violation_kinds": {}
+        },
+        "profile-EL": {
+          "accepted": true,
+          "exit": 0,
+          "first_line": "OWL 2 EL Profile Report: [Ontology and imports closure in profile]",
+          "violation_kinds": {}
+        },
+        "reason-ELK": {
+          "exit": 0,
+          "log": [],
+          "wrote_output": true
+        },
+        "reason-HermiT": {
+          "exit": 0,
+          "log": [],
+          "wrote_output": true
+        }
+      },
+      "copy_sha256": "07e5722f17799311682c8c849cc1a9e145b752690a48ab42af35ea74770b1ebe",
+      "dropped_imports": [
+        "https://e.test/robot/el-part"
+      ],
+      "input_sha256": "e50b958977f7e31304d74a2a8eabb812a6801df4eac49a94e581c5f790738ace"
+    },
+    "import-inconsistent-root.ttl": {
+      "commands": {
+        "profile-DL": {
+          "accepted": true,
+          "exit": 0,
+          "first_line": "OWL 2 DL Profile Report: [Ontology and imports closure in profile]",
+          "violation_kinds": {}
+        },
+        "profile-EL": {
+          "accepted": true,
+          "exit": 0,
+          "first_line": "OWL 2 EL Profile Report: [Ontology and imports closure in profile]",
+          "violation_kinds": {}
+        },
+        "reason-ELK": {
+          "exit": 0,
+          "log": [],
+          "wrote_output": true
+        },
+        "reason-HermiT": {
+          "exit": 0,
+          "log": [],
+          "wrote_output": true
+        }
+      },
+      "copy_sha256": "b5b6d2fd04b8c35396999e446a102e994d5ec8fd33e8830d31857b43f69a6682",
+      "dropped_imports": [
+        "https://e.test/robot/part"
+      ],
+      "input_sha256": "ff6eaefc6b6ebfc7ae18c1ccec653b2b1c357dfb1a6d27c476feb0ce5de8d640"
+    },
+    "import-remote.ttl": {
+      "commands": {
+        "profile-DL": {
+          "accepted": true,
+          "exit": 0,
+          "first_line": "OWL 2 DL Profile Report: [Ontology and imports closure in profile]",
+          "violation_kinds": {}
+        },
+        "profile-EL": {
+          "accepted": true,
+          "exit": 0,
+          "first_line": "OWL 2 EL Profile Report: [Ontology and imports closure in profile]",
+          "violation_kinds": {}
+        },
+        "reason-ELK": {
+          "exit": 0,
+          "log": [],
+          "wrote_output": true
+        },
+        "reason-HermiT": {
+          "exit": 0,
+          "log": [],
+          "wrote_output": true
+        }
+      },
+      "copy_sha256": "5245b432ac37d2fbb3c1ba08a04e8f03501e842ec3ecacc97217c81336e517ed",
+      "dropped_imports": [
+        "http://purl.obolibrary.org/obo/bfo.owl"
+      ],
+      "input_sha256": "21297f32e0deada25fc4df99f041dc85e6ccb60770aba52d5a1b519965f72cbc"
+    },
+    "import-unresolvable.ttl": {
+      "commands": {
+        "profile-DL": {
+          "accepted": true,
+          "exit": 0,
+          "first_line": "OWL 2 DL Profile Report: [Ontology and imports closure in profile]",
+          "violation_kinds": {}
+        },
+        "profile-EL": {
+          "accepted": true,
+          "exit": 0,
+          "first_line": "OWL 2 EL Profile Report: [Ontology and imports closure in profile]",
+          "violation_kinds": {}
+        },
+        "reason-ELK": {
+          "exit": 0,
+          "log": [],
+          "wrote_output": true
+        },
+        "reason-HermiT": {
+          "exit": 0,
+          "log": [],
+          "wrote_output": true
+        }
+      },
+      "copy_sha256": "a772a556e06198827484fd1f998ed7a23d333c3b53eef81baf8d3e2777384626",
+      "dropped_imports": [
+        "file:/w/absent.ttl"
+      ],
+      "input_sha256": "6929738084a322f3fdaa76224ad8e9954a6a85d9d10b816c1cbbb24f6347467c"
+    }
+  }
 }

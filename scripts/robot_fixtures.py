@@ -12,6 +12,11 @@ and ``EL``, ``reason --reasoner HermiT`` and ``ELK``), in the container ``ontoli
   recorded: ROBOT prints them in a different order on every run, and a blank node label differs too (#348);
 * a ``reason`` run: the exit status, its log without timestamps, and whether the reasoned ontology was written.
 
+Some roots are also run as Option F of the ADR's section 6 would run them (#371): :func:`materialise` writes a copy
+without the root's ``owl:imports`` declarations to a fresh directory, and the four commands run on that copy, mounted
+alone.  The file records the SHA-256 of the original's bytes, the SHA-256 of the copy, the import IRIs dropped, and what
+each command did on the copy.  The step is this script's, a stand-in for the one Option F would add to ontolint.
+
 This records ROBOT's behaviour, which the ADR's tables only observe; it is not an adapter and defines no verdict.
 """
 
@@ -20,8 +25,10 @@ This records ROBOT's behaviour, which the ADR's tables only observe; it is not a
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import sys
+import tempfile
 from collections.abc import Mapping, Sequence
 from pathlib import Path
 from typing import Any
@@ -44,8 +51,18 @@ CASES = (
     "import-unresolvable.ttl",
     "import-inconsistent-root.ttl",
     "import-inconsistent-root-without-import.ttl",
+    "import-remote.ttl",
+    "import-el-outside-root.ttl",
+)
+# the roots that are also run as Option F runs them: materialised without their owl:imports, then the four commands
+MATERIALISED = (
+    "import-inconsistent-root.ttl",
+    "import-el-outside-root.ttl",
+    "import-unresolvable.ttl",
+    "import-remote.ttl",
 )
 COMMANDS = measure.COMMANDS
+OWL_IMPORTS = "http://www.w3.org/2002/07/owl#imports"
 
 
 def reduce(command: Sequence[str], run: Mapping[str, Any]) -> dict[str, Any]:
@@ -68,25 +85,79 @@ def observe(image: str, name: str) -> dict[str, Any]:
     return {label: reduce(command, measure.run_once(FIXTURES, name, command)) for label, command in COMMANDS}
 
 
+def sha256(data: bytes) -> str:
+    return hashlib.sha256(data).hexdigest()
+
+
+def materialise(source: Path, target: Path) -> dict[str, Any]:
+    """Option F's step: write ``source`` without its ``owl:imports`` to ``target``; say what went in and what came out.
+
+    The copy is the remaining triples as sorted N-Triples, so the same original always gives the same bytes.
+    """
+    from rdflib import Graph, URIRef  # noqa: PLC0415 -- only this step needs it
+
+    graph = Graph().parse(source, format="turtle")
+    imports = URIRef(OWL_IMPORTS)
+    dropped = sorted(str(iri) for iri in graph.objects(None, imports))
+    graph.remove((None, imports, None))
+    lines = sorted(line for line in graph.serialize(format="nt").splitlines() if line.strip())
+    copy = ("\n".join(lines) + "\n").encode()
+    target.write_bytes(copy)
+    return {"input_sha256": sha256(source.read_bytes()), "copy_sha256": sha256(copy), "dropped_imports": dropped}
+
+
+def observe_materialised(image: str, name: str) -> dict[str, Any]:
+    """Materialise one root into a fresh directory and run every command on the copy, mounted without the others."""
+    measure.IMAGE = image
+    with tempfile.TemporaryDirectory() as tmp:
+        directory = Path(tmp)
+        copy = directory / f"{Path(name).stem}.materialised.nt"
+        entry = materialise(FIXTURES / name, copy)
+        entry["commands"] = {
+            label: reduce(command, measure.run_once(directory, copy.name, command)) for label, command in COMMANDS
+        }
+    return entry
+
+
 def observe_all(image: str) -> dict[str, Any]:
-    return {"image": image, "cases": {name: observe(image, name) for name in CASES}}
+    return {
+        "image": image,
+        "cases": {name: observe(image, name) for name in CASES},
+        "materialised": {name: observe_materialised(image, name) for name in MATERIALISED},
+    }
 
 
 def _dump(value: object) -> str:
     return json.dumps(value, sort_keys=True)
 
 
+def _records(observation: Mapping[str, Any]) -> dict[tuple[str, str], Any]:
+    """Every compared record, keyed by the case and what was done to it (a command, or Option F's step and command)."""
+    records: dict[tuple[str, str], Any] = {}
+    for name, commands in observation.get("cases", {}).items():
+        for label, record in commands.items():
+            records[name, label] = record
+    for name, entry in observation.get("materialised", {}).items():
+        records[name, "materialised"] = {key: value for key, value in entry.items() if key != "commands"}
+        for label, record in entry.get("commands", {}).items():
+            records[name, f"materialised {label}"] = record
+    return records
+
+
 def differences(expected: Mapping[str, Any], observed: Mapping[str, Any]) -> list[str]:
     """One line for each case and command whose record is not the expected one; the image tag is not compared."""
-    lines: list[str] = []
-    for name, commands in expected["cases"].items():
-        for label, record in commands.items():
-            seen = observed["cases"].get(name, {}).get(label)
-            if seen != record:
-                lines.append(f"{name} {label}: expected {_dump(record)}, got {_dump(seen)}")
-    for name in observed["cases"]:
-        if name not in expected["cases"]:
-            lines.append(f"{name}: observed but not recorded")
+    seen = _records(observed)
+    lines = [
+        f"{name} {label}: expected {_dump(record)}, got {_dump(seen.get((name, label)))}"
+        for (name, label), record in _records(expected).items()
+        if seen.get((name, label)) != record
+    ]
+    for section in ("cases", "materialised"):
+        lines += [
+            f"{name}: observed but not recorded" + (" (materialised)" if section == "materialised" else "")
+            for name in observed.get(section, {})
+            if name not in expected.get(section, {})
+        ]
     return lines
 
 
