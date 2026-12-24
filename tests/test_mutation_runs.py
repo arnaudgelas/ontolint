@@ -264,7 +264,30 @@ def test_the_table_gives_the_phases_and_the_timeouts_of_a_run() -> None:
     ) in text
     assert "timeouts" not in text  # no report, no count
     reading.timed_out_mutants = 12
-    assert "; the report counts 12 timeouts." in script.render([reading])
+    reading.too_slow_unmutated = 4
+    assert (
+        "; at least 16 mutants timed out in the pool (the report counts 12 timeouts and 4 too slow even without the "
+        "mutant; one that then finished alone is reported zapped or survived, #299)."
+    ) in script.render([reading])
+
+
+def test_a_timeout_the_plugin_did_not_count_as_a_kill_is_counted_with_the_timeouts() -> None:
+    """Verification of #478: run 46262810575's report has ``summary.timeout`` 0 and four errors, each "timeout not
+    counted as a kill: the gremlin's tests are too slow even without the mutant".  Read as 0 timeouts, it would size
+    option 5 of #300 on nothing.  An error of another kind is not a timeout."""
+    slow = "timeout not counted as a kill: the gremlin's tests are too slow even without the mutant (selection: x)"
+    report = {
+        "summary": {"total": 6, "timeout": 0, "error": 5},
+        "results": [{"status": "error", "error_output": slow}] * 4
+        + [{"status": "error", "error_output": "ImportError: no module"}, {"status": "zapped"}],
+    }
+    assert script._too_slow_unmutated(report) == 4
+    assert script._too_slow_unmutated({"results": "not a list"}) == 0
+    assert script._too_slow_unmutated(None) == 0
+    reading = script.read(_evidence(FINISHED_LOG))
+    reading.timed_out_mutants, reading.too_slow_unmutated = 0, 4
+    reading.phases = script.Phases(60.0, 60.0, 60.0)
+    assert "at least 4 mutants timed out in the pool" in script.render([reading])
 
 
 def test_the_timeouts_are_the_reports_summary_and_nothing_else_is_taken_for_them() -> None:
