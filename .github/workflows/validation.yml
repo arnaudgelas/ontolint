@@ -121,8 +121,10 @@ jobs:
     if: github.event_name != 'pull_request'
     runs-on: ubuntu-latest
     # The supervised full runs of 2026-12-14 and 2026-12-21 spent 135 to 138 minutes before the last mutant, then
-    # confirmed the timed-out mutants (#299) for more than the 45 minutes the former 180 minute limit left, so no full
-    # run wrote a report.  300 minutes is about 200 (that run, with a confirmation of about an hour) plus half again;
+    # confirmed the timed-out mutants (#299) until something else ended them: the supervisor after 25.3 silent minutes
+    # (the first, before #357 counted a new process as activity), the former 180 minute limit after 44.6 (the second).
+    # No full run has written a report since 2026-11-11.  300 minutes is about 200 (138, with a confirmation of about
+    # an hour) plus half again, as 180 was the 120 minutes run 46122669870 lasted before the limit of then cut it;
     # docs/mutation-policy.md, "Growth of the run" (#300).
     timeout-minutes: 300
     env:
