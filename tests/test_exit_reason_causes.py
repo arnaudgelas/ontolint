@@ -3,14 +3,18 @@
 A timeout is ``rule_timeout`` because the backend raised a timeout (``RuleExecution.timed_out``, set where the
 exception's class is known), not because its message reads like one: a reworded message keeps the kind, and a message
 that merely quotes "timed out" does not make one.  The wording of ``detail`` is read only for a record whose builder
-left ``timed_out`` unset, which no record of the engine is.  The exit status is 2 in every case, and the flag is in
-no report.
+left ``timed_out`` unset, which no record of the engine is.  ``budget_unmeasured`` comes from a rule attribute
+(``RuleSpec.evaluates_budgets``), not from a rule id in :mod:`ontolint.exit_reasons`.  The exit status is 2 in every
+case, and the flag is in no report.
 """
 
 from __future__ import annotations
 
+import ast
 import json
+import re
 import subprocess
+from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
@@ -26,12 +30,14 @@ from ontolint.exit_reasons import TOOL_FAILURE_EXIT, execution_reason
 from ontolint.models import ExecutionStatus, RuleExecution
 from ontolint.policy import Policy
 from ontolint.reporting import FileReport, RunReport, render_report, run_exit_code, to_json, to_sarif_report
-from ontolint.rules.registry import default_registry
+from ontolint.rules.registry import RuleRegistry, default_registry
 
 ROOT = Path(__file__).resolve().parent.parent
 KITCHEN = str(ROOT / "tests" / "fixtures" / "kitchen_sink.ttl")
 SHAPES = "@prefix sh: <http://www.w3.org/ns/shacl#> .\n@prefix ex: <http://example.org/> .\nex:S a sh:NodeShape ."
 FAILED = ExecutionStatus.FAILED
+RULE_ID = r"\b[A-Z]{2,}\d{3}\b"
+DOCUMENTED = (ast.Module, ast.ClassDef, ast.FunctionDef, ast.AsyncFunctionDef)
 
 
 class Halted(TimeoutError):
@@ -213,6 +219,40 @@ def test_the_flag_decides_and_the_wording_is_only_a_fallback(timed_out: bool | N
 def test_unsupported_wins_over_a_timeout_flag() -> None:
     unsupported = RuleExecution("SEM001", ExecutionStatus.UNSUPPORTED, "no docker", timed_out=True)
     assert _kind(unsupported) == "rule_unsupported"
+
+
+# --- budget_unmeasured comes from a rule attribute ------------------------------------------------------------------
+
+
+def test_the_catalogue_marks_metric014_as_the_rule_that_evaluates_budgets() -> None:
+    assert [s.rule_id for s in default_registry().all() if s.evaluates_budgets] == ["METRIC014"]
+
+
+def test_a_failed_budget_rule_is_budget_unmeasured_whatever_stopped_it() -> None:
+    for timed_out in (True, False, None):
+        assert _kind(RuleExecution("METRIC014", FAILED, "ValueError: x", timed_out=timed_out)) == "budget_unmeasured"
+
+
+def test_budget_unmeasured_follows_the_attribute_not_the_rule_id(monkeypatch: pytest.MonkeyPatch) -> None:
+    moved = [replace(s, evaluates_budgets=s.rule_id == "LEX004") for s in default_registry().all()]
+    monkeypatch.setattr(exit_reasons, "default_registry", lambda: RuleRegistry(moved))
+    assert _kind(RuleExecution("LEX004", FAILED, "ValueError: x", timed_out=False)) == "budget_unmeasured"
+    assert _kind(RuleExecution("METRIC014", FAILED, "ValueError: x", timed_out=False)) == "rule_failed"
+    assert _kind(RuleExecution("NOT001", FAILED, "ValueError: x", timed_out=False)) == "rule_failed"
+
+
+def test_exit_reasons_names_no_rule_in_its_code() -> None:
+    """No string the module computes with is a rule id (its prose may name one, as the module docstring does)."""
+    tree = ast.parse((ROOT / "src" / "ontolint" / "exit_reasons.py").read_text(encoding="utf-8"))
+    prose = {
+        id(n.body[0].value)
+        for n in ast.walk(tree)
+        if isinstance(n, DOCUMENTED) and ast.get_docstring(n) and isinstance(n.body[0], ast.Expr)
+    }
+    strings = [n.value for n in ast.walk(tree) if isinstance(n, ast.Constant) and isinstance(n.value, str)]
+    code = [n.value for n in ast.walk(tree) if isinstance(n, ast.Constant) and id(n) not in prose]
+    assert any(re.search(RULE_ID, s) for s in strings)  # the check can see one: the docstring names GOV020
+    assert not [s for s in code if isinstance(s, str) and re.search(RULE_ID, s)]
 
 
 # --- the flag is internal: the reports and the exit status are those of the wording ---------------------------------

@@ -26,6 +26,7 @@ from typing import TYPE_CHECKING, Any, NoReturn
 from .escaping import one_line
 from .models import ExecutionStatus, RuleExecution
 from .redaction import redact_userinfo
+from .rules.registry import default_registry
 
 if TYPE_CHECKING:
     from .reporting import RunReport
@@ -57,7 +58,6 @@ REFUSAL_KINDS = frozenset(
 )
 KINDS = REPORT_KINDS | REFUSAL_KINDS
 
-BUDGET_RULE = "METRIC014"
 #: The wording of a timeout, read only for a failed record whose builder did not set ``timed_out`` (a record built by
 #: hand through the Python API): every record the engine builds carries the flag, so a run never reaches it.
 _TIMEOUT_MARKERS = (
@@ -128,6 +128,12 @@ def refuse(reason: ExitReason, *, announce: bool = True) -> int:
     return TOOL_FAILURE_EXIT
 
 
+def _evaluates_budgets(rule_id: str) -> bool:
+    """Whether the catalogue's rule ``rule_id`` checks the quality budgets (:attr:`RuleSpec.evaluates_budgets`)."""
+    registry = default_registry()
+    return rule_id in registry and registry.get(rule_id).evaluates_budgets
+
+
 def _timed_out(execution: RuleExecution) -> bool:
     """The record's ``timed_out``; the wording of its detail only when its builder left it unset."""
     if execution.timed_out is not None:
@@ -138,14 +144,14 @@ def _timed_out(execution: RuleExecution) -> bool:
 def execution_reason(path: str, execution: RuleExecution) -> ExitReason:
     """The reason a rule execution that delivered no verdict gives (status ``failed`` or ``unsupported``).
 
-    The kind is the best the tool can say about the cause; the exit status does not depend on it.  The budget rule gives
-    ``budget_unmeasured``, whatever stopped it.  A timeout is one the backend raised as one
+    The kind is the best the tool can say about the cause; the exit status does not depend on it.  A rule that checks
+    the quality budgets gives ``budget_unmeasured``, whatever stopped it.  A timeout is one the backend raised as one
     (:func:`ontolint.worker.is_timeout`): a backend that reports running out of time as an ordinary error (a container
     runtime's own timeout in ROBOT's output, say) gives ``rule_failed``.
     """
     if execution.status is ExecutionStatus.UNSUPPORTED:
         kind = RULE_UNSUPPORTED
-    elif execution.rule_id == BUDGET_RULE:
+    elif _evaluates_budgets(execution.rule_id):
         kind = BUDGET_UNMEASURED
     elif _timed_out(execution):
         kind = RULE_TIMEOUT

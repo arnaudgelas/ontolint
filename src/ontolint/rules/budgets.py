@@ -66,6 +66,7 @@ SPECS: tuple[RuleSpec, ...] = (
         RuleBackend.RDFLIB,
         RuleScope.ONTOLOGY,
         "budgets",
+        evaluates_budgets=True,
     ),
 )
 
