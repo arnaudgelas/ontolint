@@ -55,12 +55,18 @@ silent-success cases the table above did not cover:
 Measured the same day for the scope question (section 6): a root file importing a second file that holds an
 inconsistency, with the imported file reachable through a catalogue on the read-only mount and `--network none`. HermiT and
 ELK report `The ontology is inconsistent` for it. The same root with the `owl:imports` declaration removed prints nothing
-and exits 0. The verdict therefore depends on which graph is loaded, and a "pass" holds for that graph only.
+and exits 0. The verdict therefore depends on which graph is loaded, and a "pass" holds for that graph only. Both files
+are fixtures in [`tests/fixtures/robot`](../../tests/fixtures/robot) (`import-inconsistent-root.ttl` with
+`catalog-v001.xml`, and `import-inconsistent-root-without-import.ttl`); `expected.json` there holds each command's exit
+status and parsed message.
 
 Measured on 2026-12-06, same image, `--network none`: a root that keeps an `owl:imports` declaration ROBOT cannot resolve
 (a remote IRI, or a `file:` IRI naming a file absent from the mount) is not reasoned over as a single file. `reason` and
 `validate-profile --profile DL` both exit 1 with `org.semanticweb.owlapi.model.UnloadableImportException`. ROBOT has no
 switch, in the commands used here, that ignores a missing import, so a declared import is either loaded or the run fails.
+Both roots are fixtures (#371): `import-unresolvable.ttl` (`file:/w/absent.ttl`) and `import-remote.ttl` (a PURL the
+container cannot reach: `Cause: purl.obolibrary.org`). Every command fails on them, with `--profile EL` and ELK as well:
+exit 1, `UnloadableImportException: Could not load imported ontology: <IRI>`, and no reasoned ontology written.
 
 Measured on 2026-12-06, same image, `--network none`, to find a positive record of success (the exit 0 above is silent):
 
@@ -272,13 +278,22 @@ Options for the ontology reasoned over:
 
 Whichever option is adopted, the profile run and the reasoner run must load the same explicitly constructed graph: the
 same file under Option F, the same closure under Option C. A mount and `--network none` do not make a run single-file: a
-resolvable import is loaded, and an unresolvable one fails the run (both measured above). So:
+resolvable import is loaded, and an unresolvable one fails the run (both measured above, and committed as fixtures).
+So:
 
 - **Option F needs a materialisation step.** ontolint writes a copy of the input with its `owl:imports` declarations
   removed, once, to a directory of its own mounted read-only into both containers (section 4, point 3), and runs both
   `validate-profile` and `reason` on that copy, never on the original. A pass then holds for the file alone and says so,
   naming the declarations it dropped. Running on the original is not Option F: it reasons over whatever the catalogue
-  resolves, or fails.
+  resolves, or fails. The fixtures show the step on four roots (#371): `scripts/robot_fixtures.py` writes the copy from
+  the committed original (its triples without `owl:imports`, as sorted N-Triples) into a directory that holds only the
+  copy, mounted read-only, runs the four commands on it, each with a fresh output directory, and checks that the copy's
+  SHA-256 after the last run is the one taken when it was written. On every copy both profile runs accept and HermiT and
+  ELK exit 0 silently, writing the reasoned ontology; on the originals the same commands fail (`import-unresolvable.ttl`,
+  `import-remote.ttl`), or HermiT and ELK report `The ontology is inconsistent` (`import-inconsistent-root.ttl`), or the
+  EL profile run rejects the root (`import-el-outside-root.ttl`). The same original file therefore gets two verdicts, one
+  per scope. The copy in the fixtures is made by the fixture script, a stand-in: ontolint has no materialisation step
+  yet.
 - **Option C** loads the closure through a catalogue that ontolint writes, as `robot_convert` does today, but over a
   materialised closure: every document of the closure copied once into ontolint's own read-only directory, the catalogue
   mapping each import IRI to its copy (section 4, point 3), so that no run reads the user's files or the network. Today's
@@ -288,7 +303,13 @@ resolvable import is loaded, and an unresolvable one fails the run (both measure
   reasoned over: under Option F the SHA-256 of the materialised copy and the dropped import IRIs; under Option C the IRI
   and SHA-256 of every document loaded. Each SHA-256 is taken before the first run and checked after the last (section 4,
   point 3). The profile report names "Ontology and imports closure", so it covers the same graph when both runs read the
-  same file; the fixtures of #177 must show it for each option.
+  same file. The fixtures show it for the closure: `import-el-outside-root.ttl` imports a file outside EL through the
+  catalogue, and `validate-profile --profile EL` rejects the root for that import's axiom while ELK on the same root
+  exits 0 silently; on the materialised copy the EL profile run accepts. No code records these report fields yet. For
+  each materialised root the fixtures record what Option F's report would carry, recomputed by an offline test from the
+  committed file: the SHA-256 of the original, the SHA-256 of the copy and the dropped import IRIs. Option C's list of
+  loaded documents is not recorded: ROBOT prints nothing about what it loaded when it succeeds, and the fixtures load the
+  user's files through the catalogue, not a materialised closure.
 
 The author leans to Option F for a first implementation because its cost can be bounded, but this is not a decision.
 Dependent rules (COMP016, COMP017, ALIGN010) may expect only what the adopted contract provides: a classified (inferred)
@@ -317,9 +338,9 @@ The status column is the execution status of section 4; the outcome column is fi
 | input outside the reasoner's profile (ELK with `owl:unionOf`) | ELK | `unsupported` (input) | none |
 | input outside OWL 2 DL (reasoner exits 0, silent; measured) | any | `unsupported` (input), or no pass at all if the profile run is not paid for (question 5) | none |
 | a known SEM002 or SEM003 message with a stack trace, an extra line or a miscounted class list | any | `failed` | none |
-| a declared import that holds an inconsistency, loaded (measured) | any | `executed` | SEM002, one finding; the import graph is part of the input |
-| a declared import that ROBOT cannot resolve, run on the original file (measured: `UnloadableImportException`, exit 1, `reason` and `validate-profile`) | any | `failed` | none |
-| the same root, materialised without its import declaration (measured: silent exit 0) | any | `executed` | `pass` for the file alone, naming the dropped import (Option F) |
+| a declared import that holds an inconsistency, loaded (fixture: `import-inconsistent-root.ttl`) | any | `executed` | SEM002, one finding; the import graph is part of the input |
+| a declared import that ROBOT cannot resolve, run on the original file (fixtures: `import-unresolvable.ttl`, `import-remote.ttl`; `UnloadableImportException`, exit 1, `reason` and `validate-profile`) | any | `failed` | none |
+| the same root, materialised without its import declaration (fixtures: the materialised runs of `expected.json`; profile accepted, silent exit 0) | any | `executed` | `pass` for the file alone, naming the dropped import (Option F) |
 | Docker absent | any | `unsupported` (environment) | none |
 | image missing | any | `failed` | none |
 | malformed input | any | `failed` | none |
