@@ -37,11 +37,11 @@ The catalogue version is the definition version of each measurement, which is pa
 changed definition is another metric. The rule catalogue has no version of its own; the ontolint version
 identifies it.
 
-In the first release after 0.19.0 (issue #339) `unsigned_properties` is at definition version 2, so its metric IRIs are
+From 0.20.0 (issue #339) `unsigned_properties` is at definition version 2, so its metric IRIs are
 `urn:ontolint:metric:unsigned_properties:2:numerator` and `...:2:denominator`; the version 1 IRIs are no longer
 published. A consumer that stored version 1 values must not compare them with version 2 ones.
 
-Upgrading a quality baseline: a snapshot written before that release holds `unsigned_properties` at version 1, and a
+Upgrading a quality baseline: a snapshot written before 0.20.0 holds `unsigned_properties` at version 1, and a
 `quality_budgets.unsigned_properties.delta` budget fails against it with exit `2` (`TOOL001: rule METRIC014 failed ...:
 unsigned_properties: cannot be compared with the quality baseline (definition version 1 -> 2); write a new one with
 --write-quality-snapshot`), never with a pass. Write the baseline again with `--write-quality-snapshot` from the
