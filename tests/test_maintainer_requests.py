@@ -7,11 +7,13 @@ quoted ``>`` lines of its section) states exact:
   named without a count is one of a short list per draft, and a count written another way (``LEX020: 15``) fails;
 * every commit it names is the upstream pin of ``metric-corpus.json`` or the one ontolint commit the drafts install
   (the ``uvx`` pin, the review links and the short form in the prose);
-* the command it runs is the manifest's run.
+* the command it runs is the manifest's run;
+* its venue is the one its upstream's guidance names, and a rule the page excludes for it is not asked and is
+  named, with its reason, under "What is asked, and what is not".
 
-So a change of the counts or of a pin fails here before a stale request is sent.  Not checked: the IRIs, labels and file
-locations, and the sub-counts in the prose ("19 of them", "20 of the 26"); they need a run of the corpus
-(``scripts/corpus.py fetch`` and the request's command), as the page's steps say.
+So a change of the counts or of a pin fails here before a stale request is sent.  Not checked: the IRIs, labels and
+file locations, the wording of the reasons, and the sub-counts in the prose ("19 of them", "20 of the 26"); they need a
+run of the corpus (``scripts/corpus.py fetch`` and the request's command), as the page's steps say.
 """
 
 from __future__ import annotations
@@ -38,6 +40,16 @@ UNCOUNTED = {  # rules a draft names without a "(RULE, n)": one finding each, gr
     "CCO": frozenset({"GOV004", "ONT005", "GOV017"}),
     "EMMO": frozenset(),
     "automatce": frozenset(),
+}
+VENUES = {  # how each section opens: the venue the upstream's own guidance names
+    "CCO": 'Venue: a **GitHub Discussion**, in the category "Ontology Terms and Class Schema".',
+    "EMMO": "Venue: a GitHub issue.",
+    "automatce": "Venue: a GitHub issue on the issue tracker.",
+}
+EXCLUDED = {  # rules the page decided not to put to each upstream, each with its reason under "What is asked"
+    "CCO": frozenset({"LEX002"}),
+    "EMMO": frozenset({"GOV001", "LEX002", "LEX020"}),
+    "automatce": frozenset({"GOV001", "LEX020"}),
 }
 RULE = re.compile(r"\b[A-Z]{3,6}\d{3}\b")
 CITED = re.compile(r"\((?P<rule>[A-Z]{3,6}\d{3}), (?P<count>\d+)[):]")
@@ -148,3 +160,22 @@ def test_every_commit_a_request_names_is_its_upstream_pin_or_the_ontolint_pin(na
 def test_every_request_installs_ontolint_from_one_commit() -> None:
     assert len(ONTOLINT_PIN.findall(PAGE)) == len(REQUESTS)
     assert _ontolint_pin()
+
+
+@pytest.mark.parametrize("name", REQUESTS)
+def test_a_request_goes_to_the_venue_its_upstream_names(name: str) -> None:
+    after_heading = _section(name).split("\n", 1)[1]
+    first_paragraph = " ".join(after_heading.strip().split("\n\n", 1)[0].split())
+    assert first_paragraph.startswith(VENUES[name]), first_paragraph[:120]
+
+
+@pytest.mark.parametrize("name", REQUESTS)
+def test_a_rule_left_out_of_a_request_is_not_asked_and_its_reason_is_given(name: str) -> None:
+    reasons = re.search(r"^## What is asked, and what is not\n(?P<body>.*?)^## ", PAGE, re.MULTILINE | re.DOTALL)
+    assert reasons
+    bullets = [b.replace("\n", " ") for b in re.split(r"^\* ", reasons["body"], flags=re.MULTILINE)]
+    first_sentences = [b.split(". ", 1)[0] for b in bullets]  # "GOV001 on EMMO (22) is not asked"
+    named = {rule for f in first_sentences if name in f and " not " in f for rule in RULE.findall(f)}
+
+    assert EXCLUDED[name].isdisjoint(RULE.findall(_draft(name)))
+    assert EXCLUDED[name] <= named
