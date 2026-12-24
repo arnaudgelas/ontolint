@@ -299,22 +299,25 @@ def test_the_two_sizes_alternate(monkeypatch: pytest.MonkeyPatch, clock: FakeClo
 
 
 @pytest.mark.parametrize(
-    ("small_call", "rounds"),
+    ("small_call", "times", "rounds"),
     [
-        (MIN_MEASURED_SECONDS / 4, timing_support.REPEATS),  # runs of the minimum: every round
-        (0.375 * MIN_MEASURED_SECONDS, 6),  # rounds of 3 minimums: 15 after five, the budget of 16 after six
-        (10 * MIN_MEASURED_SECONDS, timing_support.MIN_REPEATS),  # one call over the budget: the fewest rounds
+        # Calibrated runs just under twice the minimum, the longest a calibration leaves: every round.
+        (0.499 * MIN_MEASURED_SECONDS, 1, timing_support.REPEATS),  # one call: runs of 1.996 minimums
+        (0.2499 * MIN_MEASURED_SECONDS, 2, timing_support.REPEATS),  # two calls: runs of 1.9992 minimums
+        # One call over its share: rounds of 6 minimums, 30 after five, the budget of 32 passed after six.
+        (0.75 * MIN_MEASURED_SECONDS, 1, 6),
+        (10 * MIN_MEASURED_SECONDS, 1, timing_support.MIN_REPEATS),  # one call over the budget: the fewest rounds
     ],
-    ids=["cheap", "between", "slow"],
+    ids=["calibrated-one-call", "calibrated-two-calls", "between", "slow"],
 )
 def test_a_measurement_stops_once_its_runs_have_measured_the_budget(
-    clock: FakeClock, small_call: float, rounds: int
+    clock: FakeClock, small_call: float, times: int, rounds: int
 ) -> None:
     # A callable slower than its share is called 4 times per small run all the same: rounds cost more than the
-    # minimum, and eight of them cost up to four times what the old three did.
+    # minimum, and eight of them cost up to four times what the old three did. A calibrated one never meets the budget.
     calls = {"small": 0, "large": 0}
     small = counting(clock, calls, "small", lambda _n: small_call)
     large = counting(clock, calls, "large", lambda _n: SIZE_FACTOR * small_call)
-    assert timing_support.measure(small, large) == pytest.approx((small_call, SIZE_FACTOR * small_call))
-    # One calibration call (it reaches a fourth of the minimum), then the rounds of 4 small calls and 1 large.
-    assert calls == {"small": 1 + rounds * SIZE_FACTOR, "large": rounds}
+    assert timing_support.measure(small, large) == pytest.approx((times * small_call, times * SIZE_FACTOR * small_call))
+    # The calibration calls (1, then 2, ... up to times), then the rounds of 4 * times small calls and times large.
+    assert calls == {"small": 2 * times - 1 + rounds * SIZE_FACTOR * times, "large": rounds * times}

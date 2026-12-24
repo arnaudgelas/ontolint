@@ -35,10 +35,13 @@ How the comparison is made:
   the two can come from different rounds, and the ratio is not of a pair measured side by side. With runs of equal
   length a quiet slot is as likely for either size, but that is an argument, not a measurement: that the two minima
   neither hide nor invent a regression on the hosted runners is not shown (a comparison of estimators is #465).
-  The cost above holds only when the runs last about the minimum: a callable that takes longer than its share in
-  one call makes every run longer, so a measurement stops after ``MIN_REPEATS`` rounds once its runs have measured
-  what ``REPEATS`` rounds of the minimum would (``MEASURED_BUDGET_SECONDS``). ``scripts/contention_check.py`` runs
-  the suite twice at once beside CPU-bound loops to check that this holds (#362).
+  The cost above holds only when the runs last about the minimum. The calibration doubles the calls until a run
+  lasts the minimum, so a calibrated run lasts less than twice it, and a round of two runs less than four times it.
+  A callable that takes longer than its share in one call makes every run longer still, so a measurement starts no
+  round after ``MIN_REPEATS`` once its runs have measured ``MEASURED_BUDGET_SECONDS``, what ``REPEATS`` calibrated
+  rounds cost at most. A calibrated callable never reaches it before the last round and keeps all ``REPEATS``; one
+  whose single call is far over its share keeps ``MIN_REPEATS``. ``scripts/contention_check.py`` runs the suite
+  twice at once beside CPU-bound loops to check that this holds (#362).
 - A run that turns out shorter than ``MIN_MEASURED_SECONDS`` once warm is measured again with twice the calls,
   at most ``MAX_RECALIBRATIONS`` times, and no run is asked for more than ``MAX_CALLS`` calls: a callable that
   keeps getting cheaper, or one that never moves the clock, ends the measurement (the last stands, or the test
@@ -87,12 +90,14 @@ CLOCK = time.thread_time
 # dominate.
 MIN_MEASURED_SECONDS = max(0.02, 10 * time.get_clock_info("thread_time").resolution)
 REPEATS = 8
-# The fewest rounds a measurement takes, and the measured work after which it takes no more: what REPEATS rounds of
-# two runs of the minimum cost. A callable that is slow once is called 4 times per small run however long that is, so
-# rounds are worth more than MIN_MEASURED_SECONDS each; without the budget eight of them cost up to four times what
-# three rounds of the old 1-and-4 calls did (the corpus of the five callers: 64 s on main, 94 s with eight rounds).
+# The fewest rounds a measurement takes, and the measured work after which it starts no more: what REPEATS calibrated
+# rounds cost at most. A calibrated run lasts less than twice the minimum (its calls double until it lasts the
+# minimum), so a round of two runs less than four times it; after REPEATS - 1 rounds a calibrated callable has
+# measured less than the budget and keeps every round. A callable slower than its share in one call is called 4 times
+# per small run however long that is; without the budget eight of its rounds cost up to four times what three rounds
+# of the old 1-and-4 calls did, and with it such a callable keeps MIN_REPEATS rounds.
 MIN_REPEATS = 3
-MEASURED_BUDGET_SECONDS = REPEATS * 2 * MIN_MEASURED_SECONDS
+MEASURED_BUDGET_SECONDS = REPEATS * 2 * 2 * MIN_MEASURED_SECONDS
 # A warm run of the small size may fall this far short of its share of the minimum (a fourth: it is called four times
 # as often in the run that is timed) before it is measured again.
 SHORTEST_KEPT_SECONDS = 0.9 * MIN_MEASURED_SECONDS / SIZE_FACTOR
@@ -127,7 +132,9 @@ def measure(small: Callable[[], object], large: Callable[[], object]) -> tuple[f
 
     The large run makes ``times`` calls and the small one ``SIZE_FACTOR * times``, so that a linear scan gives runs of
     the same length; the small time is returned for ``times`` calls (divided by ``SIZE_FACTOR``). After
-    ``MIN_REPEATS`` rounds, no round starts once the runs have measured ``MEASURED_BUDGET_SECONDS`` together.
+    ``MIN_REPEATS`` rounds, no round starts once the runs have measured ``MEASURED_BUDGET_SECONDS`` together: a
+    calibrated callable (each run under twice the minimum) keeps all ``REPEATS`` rounds, one slower than its share in
+    a single call fewer.
     """
     times = repeats_for(small, MIN_MEASURED_SECONDS / SIZE_FACTOR)
     recalibrations = 0
