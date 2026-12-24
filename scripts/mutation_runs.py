@@ -449,10 +449,7 @@ def render(readings: Sequence[Reading], *, streak: bool = True) -> str:
         tail = (
             ""
             if r.phases.tail is None
-            else (
-                f", then {r.phases.tail / 60:.1f} min from the last mutant to the output after it "
-                "(the wait, no mutant in it)"
-            )
+            else (f", then {r.phases.tail / 60:.1f} min from the last mutant to the output after it (the wait alone)")
         )
         timeouts = "" if r.timed_out_mutants is None else f"; the report counts {r.timed_out_mutants} timeouts"
         lines += [
