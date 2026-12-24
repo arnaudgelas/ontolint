@@ -305,6 +305,9 @@ class RuleSpec:
     scope: RuleScope
     module: str
     requires: Requirement = Requirement.NONE
+    evaluates_budgets: bool = False
+    """The rule checks the policy's ``quality_budgets``: when it fails, the run's exit reason is
+    ``budget_unmeasured``."""
 
 
 UNKNOWN = "unknown"
