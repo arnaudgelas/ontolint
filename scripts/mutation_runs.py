@@ -92,18 +92,21 @@ Gh = Callable[[Sequence[str]], str]
 class Phases:
     """How long a run spent before its first mutant, on the mutants, and waiting for the output that follows the last.
 
-    pytest-gremlins prints ``Progress N/N`` for each mutant, then confirms the mutants that timed out, one distinct
-    selection after another and silently (#299), and only then prints its report.  The runner stamps a line when it
-    ends, and the newline after the last ``Progress`` is held back until that output, so the stamp of the last
-    ``Progress`` line is the end of the wait and the one before it the last mutant: ``tail`` is the wait, with the
-    gap of one mutant.  Since #357 a new process that loads the hook is activity, so the confirmation is not ended for
-    its silence: a run ended in that wait was cut by the time limit (run 50783913446) or, before that change, by the
-    supervisor's 25 minutes (run 49374035799), and its wait is a lower bound.
+    pytest-gremlins prints ``\rpytest-gremlins: Progress k/N`` as each mutant's result comes in, carriage return first
+    and no newline, then confirms the mutants that timed out, one distinct selection after another and silently
+    (#299), and only then prints its report.  The runner stamps a line when it ends, so the line of ``Progress k/N``
+    is stamped when the next output arrives: the ``\r`` of mutant k + 1, or, for ``N/N``, whatever follows the wait
+    (run 49374035799 stamped ``Progress 3188/3188`` with the supervisor's line glued to it, 25 minutes on).  So the
+    stamp of ``Progress N-1/N`` is when the last mutant's result came in and that of ``N/N`` the end of the wait:
+    ``tail`` is the wait and holds no mutant, and ``prescan`` holds the first mutant.  Since #357 a new process that
+    loads the hook is activity, so the confirmation is not ended for its silence: a run ended in that wait was cut by
+    the time limit (run 50783913446) or, before that change, by the supervisor's 25 minutes (run 49374035799), and its
+    wait is a lower bound.
     """
 
-    prescan: float  # seconds from the start of the command to the first Progress
-    mutants: float  # seconds from the first Progress to the one before the last
-    tail: float | None  # seconds from that one to the last Progress line; None when the log stops before N/N
+    prescan: float  # seconds from the start of the command to the first stamped Progress (the second mutant's result)
+    mutants: float  # seconds from that stamp to the stamp of the one before the last (the last mutant's result)
+    tail: float | None  # seconds from the last mutant's result to the output after it; None: the log stops before N/N
 
 
 @dataclass
@@ -447,8 +450,8 @@ def render(readings: Sequence[Reading], *, streak: bool = True) -> str:
             ""
             if r.phases.tail is None
             else (
-                f", then {r.phases.tail / 60:.1f} min to the output after the last "
-                "(the wait, with the gap of one mutant)"
+                f", then {r.phases.tail / 60:.1f} min from the last mutant to the output after it "
+                "(the wait, no mutant in it)"
             )
         )
         timeouts = "" if r.timed_out_mutants is None else f"; the report counts {r.timed_out_mutants} timeouts"

@@ -253,9 +253,9 @@ def test_the_table_gives_the_phases_and_the_timeouts_of_a_run() -> None:
     text = script.render([reading])
     assert (
         "Run 1 phases (read from the runner's stamps, so approximate): "
-        "20.0 min before the first mutant, 0.1 min on the mutants, then 9.9 min to the output"
+        "20.0 min before the first mutant, 0.1 min on the mutants, then 9.9 min from the last mutant to the output "
+        "after it (the wait, no mutant in it)"
     ) in text
-    assert "(the wait, with the gap of one mutant)" in text
     assert "timeouts" not in text  # no report, no count
     reading.timed_out_mutants = 12
     assert "; the report counts 12 timeouts." in script.render([reading])
