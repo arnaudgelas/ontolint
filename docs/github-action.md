@@ -53,6 +53,13 @@ Outputs are `sarif-file` (the intended report path), `summary-file` (the Markdow
 until the job ends) and `exit-code` (the [process exit code](cli.md#exit-codes)). When enabled, the summary shares a
 lint run with SARIF through `--also-write markdown=SUMMARY`. The upload step uses `!cancelled()` so it can run
 after findings fail the lint step.
+When the run writes no Markdown summary, because ontolint stopped before writing a report (exit `2`: a usage error in
+`args`, a missing or unreadable input, an unreadable quality baseline, a policy error), the job summary gets a fixed
+note instead (#383): a `## ontolint` heading and "**No report**: ontolint exited with status 2 before writing one; see
+the step log." The note never quotes ontolint's output, which is untrusted and stays in the step log, and
+`summary-file` stays empty, so a consumer can tell that no report exists. With `summary: false` nothing is appended.
+An input the Action itself refuses (for example `--format` in `args`) stops the step before ontolint runs, with an
+error annotation and no job summary.
 Earlier versions of the Action ran ontolint twice, once per format, which cost a whole second run and could make the
 two reports disagree under `--max-validation-seconds` (`docs/action-run-cost.md`). A tool failure (exit `2`) can leave
 no SARIF file, so the upload step checks the default file path. Update that check if you set a custom `sarif-file`.
