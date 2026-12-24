@@ -15,7 +15,7 @@ import sys
 import time
 from collections.abc import Iterator
 from dataclasses import dataclass
-from typing import Any
+from multiprocessing.process import BaseProcess
 
 import pytest
 from rdflib import BNode, Graph, Literal, URIRef
@@ -122,16 +122,27 @@ class Pipe:
 
 @pytest.fixture
 def started_pids(monkeypatch: pytest.MonkeyPatch) -> Iterator[list[int]]:
-    """Record the pid of every worker that is stopped, to check afterwards that none survives."""
+    """Record the pid of every worker process started, to check afterwards that none survives.
+
+    It watches the process boundary (``Process.start``), not the worker's own stop (#429).  At the end it checks
+    that the handle of each was released (``Process.close``, after which ``is_alive`` raises ``ValueError``): the
+    worker was stopped and reaped, not only gone.
+    """
+    started: list[BaseProcess] = []
     pids: list[int] = []
-    real_stop = worker._stop
+    real_start = BaseProcess.start
 
-    def recording_stop(process: Any) -> None:
+    def recording_start(process: BaseProcess) -> None:
+        real_start(process)
+        started.append(process)
+        assert process.pid is not None  # a started process has one
         pids.append(process.pid)
-        real_stop(process)
 
-    monkeypatch.setattr(worker, "_stop", recording_stop)
+    monkeypatch.setattr(BaseProcess, "start", recording_start)
     yield pids
+    for process in started:
+        with pytest.raises(ValueError, match="closed"):
+            process.is_alive()
 
 
 def pid_exists(pid: int) -> bool:
