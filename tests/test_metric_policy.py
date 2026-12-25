@@ -10,7 +10,7 @@ from typing import Any
 
 import pytest
 
-from ontolint.ontolint import main
+from ontolint import main
 from ontolint.policy import METRIC_FIELDS, METRIC_QUANTITY_DEFAULTS, METRIC_RATIO_DEFAULTS, Policy
 
 

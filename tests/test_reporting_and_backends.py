@@ -13,8 +13,10 @@ import pytest
 from rdflib import BNode, Graph, Literal, Namespace, URIRef
 from rdflib.namespace import OWL, RDF, RDFS, SH, SKOS
 
-from ontolint import ontolint as ontolint_module
-from ontolint.ontolint import Finding, Linter, fingerprint, main
+from ontolint import Finding, Linter, main
+from ontolint.adapters.robot import robot_profile_issues
+from ontolint.adapters.shacl import shacl_issues
+from ontolint.reporting import fingerprint, to_sarif
 from ontolint.rules.support import list_items
 
 EX = Namespace("https://example.test/")
@@ -33,11 +35,11 @@ def test_shacl_and_report_serializers_preserve_actionable_information() -> None:
     shapes.add((EX.PropertyShape, SH.minCount, Literal(1)))
     shapes.add((EX.PropertyShape, SH.path, EX.required))
 
-    findings = ontolint_module._shacl_issues(data, shapes)
+    findings = shacl_issues(data, shapes)
 
     assert findings and findings[0].rule == "SHACL001"
     assert fingerprint(findings[0]) == fingerprint(findings[0])
-    sarif = ontolint_module._sarif(findings)
+    sarif = to_sarif(findings)
     assert sarif["runs"][0]["results"][0]["ruleId"] == "SHACL001"
 
 
@@ -50,7 +52,7 @@ def test_findings_are_immutable_and_hashable_value_objects() -> None:
 
 
 def test_shacl_conforming_graph_has_no_validation_findings() -> None:
-    assert ontolint_module._shacl_issues(Graph(), Graph()) == []
+    assert shacl_issues(Graph(), Graph()) == []
 
 
 def test_shacl_adapter_rejects_an_unexpected_report_type(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -59,7 +61,7 @@ def test_shacl_adapter_rejects_an_unexpected_report_type(monkeypatch: pytest.Mon
     )
 
     with pytest.raises(RuntimeError, match="unexpected report type"):
-        ontolint_module._shacl_issues(Graph(), Graph())
+        shacl_issues(Graph(), Graph())
 
 
 def test_shacl_adapter_uses_fixed_validation_options_and_fallback_message(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -70,7 +72,7 @@ def test_shacl_adapter_uses_fixed_validation_options_and_fallback_message(monkey
 
     monkeypatch.setitem(sys.modules, "pyshacl", SimpleNamespace(validate=fake_validate))
 
-    findings = ontolint_module._shacl_issues(Graph(), Graph())
+    findings = shacl_issues(Graph(), Graph())
 
     assert findings[0].focus == "(shapes)"
 
@@ -109,9 +111,9 @@ def test_robot_adapter_returns_no_finding_on_success(tmp_path: Path, monkeypatch
         assert kwargs == {"capture_output": True, "text": True, "timeout": 1, "check": False}
         return SimpleNamespace(returncode=0, stderr="", stdout="")
 
-    monkeypatch.setattr("ontolint.ontolint.subprocess.run", fake_run)
+    monkeypatch.setattr("subprocess.run", fake_run)
 
-    assert ontolint_module._robot_profile_issues(ontology, "EL", "robot:test", 1) == []
+    assert robot_profile_issues(ontology, "EL", "robot:test", 1) == []
 
 
 def test_fingerprint_is_stable_for_unicode_and_changes_with_finding_content() -> None:
@@ -362,7 +364,7 @@ def test_shacl_report_uses_default_message_only_when_none_were_returned(monkeypa
         sys.modules, "pyshacl", SimpleNamespace(validate=lambda *_args, **_kwargs: (False, report, None))
     )
 
-    findings = ontolint_module._shacl_issues(Graph(), Graph())
+    findings = shacl_issues(Graph(), Graph())
 
     assert findings[0].message.startswith("first; second")
 

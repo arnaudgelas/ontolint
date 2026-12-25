@@ -168,7 +168,7 @@ def test_an_unsupported_rule_keeps_its_status(monkeypatch: pytest.MonkeyPatch) -
     monkeypatch.setattr(
         "ontolint.engine.shutil.which", lambda _: "docker" if robot is not None and robot >= 0 else None
     )
-    monkeypatch.setattr("ontolint.ontolint.subprocess.run", _fake_robot(max(robot or 0, 0)))
+    monkeypatch.setattr("subprocess.run", _fake_robot(max(robot or 0, 0)))
     monkeypatch.chdir(FIXTURES)
     out = io.StringIO()
     with contextlib.redirect_stdout(out), contextlib.redirect_stderr(io.StringIO()):

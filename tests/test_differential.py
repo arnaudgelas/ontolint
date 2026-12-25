@@ -210,8 +210,7 @@ from ontolint import Linter, main
 from ontolint._version import package_version
 from ontolint.catalogue import planned_rows
 from ontolint.models import RuleBackend
-from ontolint.ontolint import SEVERITY
-from ontolint.rules.specs import RULE_SPECS
+from ontolint.rules.specs import RULE_SPECS, SEVERITY
 
 ROBOT_REPORT = (
     "OWL 2 DL Profile Report: Ontology and imports closure NOT in profile. The following violations are present:\n"
@@ -384,7 +383,7 @@ def _cli_snapshot(name: str, tmp: Path, capsys: pytest.CaptureFixture[str], monk
     if robot is not None:
         # Pin docker availability so goldens do not depend on the machine running them.
         monkeypatch.setattr("ontolint.engine.shutil.which", lambda _: "docker" if robot >= 0 else None)
-        monkeypatch.setattr("ontolint.ontolint.subprocess.run", _fake_robot(max(robot, 0)))
+        monkeypatch.setattr("subprocess.run", _fake_robot(max(robot, 0)))
     out_file = tmp / "report.out"
     base_file = tmp / "baseline.json"
     results: dict[str, Any] = {}
@@ -444,7 +443,7 @@ def _legacy_cli_view(
     monkeypatch.chdir(FIXTURES)
     if robot is not None:
         monkeypatch.setattr("ontolint.engine.shutil.which", lambda _: "docker" if robot >= 0 else None)
-        monkeypatch.setattr("ontolint.ontolint.subprocess.run", _fake_robot(max(robot, 0)))
+        monkeypatch.setattr("subprocess.run", _fake_robot(max(robot, 0)))
     # Pipeline rules always apply and cannot be ignored; only the newer engine rules are.
     newer = sorted(
         spec.rule_id

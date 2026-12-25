@@ -11,6 +11,7 @@ from hypothesis import strategies as st
 from rdflib import Graph, URIRef
 from rdflib.namespace import OWL, RDF, RDFS
 
+from ontolint import Linter, main
 from ontolint.graph import (
     hierarchy_depths,
     reachable,
@@ -18,8 +19,8 @@ from ontolint.graph import (
     transitively_redundant_edges,
     weakly_connected_components,
 )
-from ontolint.ontolint import FIXES, SEVERITY, Linter, main
 from ontolint.rules import classes as classes_module
+from ontolint.rules.specs import FIXES, SEVERITY
 from ontolint.rules.support import directed_edges
 
 TOOL_FAILURE_EXIT = 2

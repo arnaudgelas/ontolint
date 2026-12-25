@@ -493,7 +493,7 @@ def test_failed_adapter_exits_2_and_is_reported(run: Run, monkeypatch: pytest.Mo
     def boom(*_: Any, **__: Any) -> Any:
         raise OSError("docker daemon unreachable")
 
-    monkeypatch.setattr("ontolint.ontolint.subprocess.run", boom)
+    monkeypatch.setattr("subprocess.run", boom)
     code, out, err = run(KITCHEN, "--owl-profile", "EL", "--format", "sarif")
     invocation = json.loads(out)["runs"][0]["invocations"][0]
     assert (
