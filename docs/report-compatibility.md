@@ -1,6 +1,7 @@
 # Report compatibility policy
 
-What may change in a JSON or SARIF document ontolint writes, in which release, and what a consumer may rely on.
+What may change in a JSON or SARIF document ontolint writes, in which release, and what a consumer may rely on. The same
+rule for the Python API and the command-line options is [its own section](#the-python-api-and-the-command-line-options-issue-498).
 Issue #170; the schemas it constrains are #171 and #172, the first enrichments #173 to #175.
 
 ontolint is Alpha (0.x). This policy is what a consumer can pin against **now**; before 1.0 a breaking change needs a
@@ -73,6 +74,54 @@ that says why the window was impossible.
 A key to be removed or renamed is **kept beside its replacement for at least one minor release** and named in the changelog as deprecated in
 that release; it is removed in a later minor release, named again. A change of type or meaning has no window: it is a new key plus a
 deprecation of the old one.
+
+## The Python API and the command-line options (issue #498)
+
+The rule above, for the names a Python program imports and the options a command line passes.
+
+**What is public.**
+
+- The names `ontolint/__init__.py` exports (its `__all__`), and of each only these members:
+  - `Linter`: its constructor and parameters (`graph`, `shapes`, `base`, `languages`, `depth_limit`, `inheritance_limit`,
+    `soup_limit`, `policy`); the methods `run`, `execute`, `add` and `local`; and, until their removal (#500, #501), the static
+    methods `local_name`, `directed_edges`, `components`, `reachable` and `list_items`. Its instance attributes (`g`, `rule_context`,
+    `context`, `issues`, `seen`, `classes`, ...) hold the engine's state: none is documented, and none is public.
+  - `Finding`: its fields (`rule`, `severity`, `focus`, `message`, `suggestion`, `confidence`, `details`, `related`, `evidence`,
+    `subject`) and `to_dict`.
+  - `main`: its argument list `argv` and the exit status it returns. Its keyword `clock` is for the tests and is not public.
+- The `ontolint` command (`[project.scripts]` in `pyproject.toml`, which runs `ontolint:main`) and `python -m ontolint`
+  (`ontolint/__main__.py`, the same `main`).
+- Every command-line option. `ontolint --help` lists them all: none is hidden.
+
+Every other module path (`ontolint.cli`, `ontolint.linter`, `ontolint.rules.specs`, `ontolint.ontolint`, ...) is internal, and a release may
+change or remove it without notice. A page that names such a path to say where something is implemented (`docs/rules/`,
+`docs/quality-budgets.md`) does not make it public. The rule does not forbid a window for an internal name: 0.21.0 plans one for
+`ontolint.ontolint` (#499), the historical import surface of ontolint. This section does not cover the keys of a
+policy file or the inputs of the GitHub Action. Nor does it yet say how far a type from an internal module is public when a public
+signature uses it: `Linter(policy=...)` takes an `ontolint.policy.Policy`, `Linter.execute` takes an `ontolint.engine.RobotRequest` and
+returns an `ontolint.models.RunResult`, and `Finding.evidence` holds an `ontolint.models.Evidence`.
+
+**A Python name.** A public name to be removed or renamed keeps working for **at least one minor release**, and using it (importing the
+module, calling the function or method, reading the attribute) raises a `DeprecationWarning` that names its replacement. A method
+deprecated with `warnings.deprecated` warns when it is called, not when it is looked up. When there is no public replacement, the
+warning says so and names an alternative (an `rdflib` call, or copying the few lines of the function). The changelog of that release
+names it as deprecated in its upgrade notes, with its replacement or that alternative. It is removed in a later minor release, and named
+again in that release's changelog under Breaking changes (`scripts/bump_version.py` files a commit there when it is a `type!:` commit or
+has a `BREAKING CHANGE` trailer).
+
+**An option.** An option to be removed or renamed is kept as a **deprecated alias for at least one minor release**. The alias does what it
+did (the same report, the same exit status) and prints a warning on stderr that names the replacement; stdout is untouched, so a report
+written there keeps its bytes. The changelog names it as for a Python name.
+
+**Tests.** The gate runs the suite with warnings as errors (`pytest -W error` in `scripts/gate.py`, for the full suite and for the smoke
+suite; a bare `uv run pytest` does not), so a test that uses a deprecated Python name fails. A deprecated name therefore has one test that
+expects its warning (`pytest.deprecated_call` or `pytest.warns`), and nothing else in the repository uses it: no other test, script, workflow or example.
+The stderr warning of an option is not a Python warning and `-W error` does not see it; a deprecated option has one test that reads the
+warning and checks that the alias does what its replacement does, and keeping other uses out is left to review.
+
+The first names deprecated under this rule are planned for 0.21.0: the module `ontolint.ontolint` (#499), with everything it re-exports
+(`SEVERITY` and `FIXES` among them, which stay in `ontolint.rules.specs`, internal), and five static helpers of `Linter` (#500). Their
+removal is planned for 0.22.0 (#501).
 
 ## SARIF
 
