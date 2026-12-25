@@ -17,6 +17,7 @@ import subprocess
 from pathlib import Path
 from typing import Any
 
+import doc_links
 import pytest
 
 from ontolint.cli import main
@@ -131,6 +132,16 @@ def ledger() -> set[tuple[str, str]]:
 def test_the_policy_page_exists_and_the_readme_links_it() -> None:
     assert POLICY.is_file()
     assert "docs/report-compatibility.md" in (ROOT / "README.md").read_text(encoding="utf-8")
+
+
+def test_the_pull_request_template_links_the_deprecation_rule_by_a_heading_of_the_policy() -> None:
+    # The link sits in an HTML comment, which the link check of the docs neither reads nor covers.
+    page = "https://github.com/arnaudgelas/ontolint/blob/main/docs/report-compatibility.md#"
+    template = (ROOT / ".github" / "pull_request_template.md").read_text(encoding="utf-8")
+    linked = re.findall(re.escape(page) + r"([\w-]+)", template)
+
+    assert linked == ["the-python-api-and-the-command-line-options-issue-498"]
+    assert set(linked) <= doc_links.anchors(POLICY.read_text(encoding="utf-8"))
 
 
 def test_the_policy_names_every_document_kind_of_the_samples_and_the_version_keys() -> None:

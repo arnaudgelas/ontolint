@@ -67,7 +67,9 @@ Example:
   - Stream records rather than use a temporary file, because the target may be read-only.
 
   ### For the reviewer
-  - Keep the old flag as a deprecated alias for one release? Recommended: yes, scripts use it.
+  - Keep the old flag past the one minor release the deprecation rule requires
+    (https://github.com/arnaudgelas/ontolint/blob/main/docs/report-compatibility.md#the-python-api-and-the-command-line-options-issue-498)?
+    Recommended: no, nothing in the repository uses it.
   - Read closely: the retry loop in `sync.py`, the only code touching shared state.
 
   ### Open
