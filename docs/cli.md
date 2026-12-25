@@ -53,6 +53,9 @@ graph = Graph().parse("ontology.ttl")
 findings = Linter(graph, base="https://example.org/ont#").run()
 ```
 
+`Linter`, `Finding` and `main` are the public Python names; every other module path is internal. How a public name or an option
+is deprecated before it goes: [the deprecation rule](report-compatibility.md#the-python-api-and-the-command-line-options-issue-498).
+
 The CLI uses the same lint engine. In a development checkout, prefix the commands with `uv run`.
 
 ```bash
