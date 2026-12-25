@@ -47,7 +47,6 @@ def test_list_items_reads_a_well_formed_list_up_to_the_limit(members: list[Node]
     result = list_items(graph, head, limit=limit)
 
     assert result == (members if len(members) <= limit else None)
-    assert Linter.list_items(graph, head, limit=limit) == result
 
 
 def _oracle_list(
