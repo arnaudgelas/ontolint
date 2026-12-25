@@ -8,10 +8,11 @@ below still works until the module is removed.  The implementation lives in :mod
 
 from __future__ import annotations
 
-# Kept while the module is deprecated: code that patches ``ontolint.ontolint.subprocess.run`` reaches the
-# ``subprocess`` module the ROBOT adapter calls, as before.
 import importlib
 import os
+
+# Kept while the module is deprecated: code that patches ``ontolint.ontolint.subprocess.run`` reaches the
+# ``subprocess`` module the ROBOT adapter calls, as before.
 import subprocess  # noqa: F401
 import sys
 import warnings
@@ -37,9 +38,14 @@ __all__ = [
     "main",
 ]
 
+# The policy (docs/report-compatibility.md, #498): the warning names the replacement, and says so where there is none.
 _MESSAGE = (
     "ontolint.ontolint is deprecated and will be removed in a later minor release; import Linter, Finding and main "
-    "from ontolint, and run `ontolint` or `python -m ontolint` instead of `python -m ontolint.ontolint`"
+    "from ontolint, and run `ontolint` or `python -m ontolint` instead of `python -m ontolint.ontolint`. "
+    "Its other names (fingerprint, SEVERITY, FIXES, _sarif, _shacl_issues, _robot_profile_issues) have no public "
+    "replacement: copy what you need, or import it from the internal module that defines it (ontolint.reporting, "
+    "ontolint.rules.specs, ontolint.adapters), which a release may change without notice; patch `subprocess.run` "
+    "itself instead of `ontolint.ontolint.subprocess.run`"
 )
 if __name__ == "__main__":
     # Run as a script, the module is __main__, where Python shows a DeprecationWarning by default.

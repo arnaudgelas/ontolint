@@ -42,9 +42,16 @@ def test_importing_ontolint_ontolint_warns_at_the_importer_and_keeps_its_names(u
         import ontolint.ontolint as module  # noqa: PLC0415 -- the import is what is tested.
 
     [warning] = caught
-    assert "`python -m ontolint`" in str(warning.message)
+    message = str(warning.message)
+    assert "`python -m ontolint`" in message
     assert warning.filename == __file__  # the importing line, not the module itself
-    assert "later minor release" in str(warning.message)
+    assert "later minor release" in message
+    # The policy (#498): a name with no public replacement is named as such in the warning, with an alternative.
+    assert (
+        "Its other names (fingerprint, SEVERITY, FIXES, _sarif, _shacl_issues, _robot_profile_issues) have no public "
+        "replacement: copy what you need, or import it from the internal module that defines it"
+    ) in message
+    assert "patch `subprocess.run` itself" in message
     assert sorted(module.__all__) == sorted(
         [
             "FIXES",
@@ -77,11 +84,32 @@ def test_importing_ontolint_ontolint_through_importlib_warns_at_the_caller(unimp
     assert warning.filename == __file__
 
 
-def _run_module(module: str) -> subprocess.CompletedProcess[str]:
-    """Run ``python -m module --version`` with Python's default warning filters."""
+def test_importing_ontolint_ontolint_from_the_package_warns_at_the_importer(unimported: None) -> None:
+    """``from ontolint import ontolint`` imports it through the frozen ``_handle_fromlist`` frame, which is skipped."""
+    with pytest.warns(DeprecationWarning, match=r"ontolint\.ontolint is deprecated") as caught:
+        from ontolint import ontolint as module  # noqa: PLC0415 -- the import is what is tested.
+
+    [warning] = caught
+    assert warning.filename == __file__
+    assert module.Linter is Linter
+
+
+def test_reloading_ontolint_ontolint_warns_again_at_the_caller(unimported: None) -> None:
+    with pytest.warns(DeprecationWarning):
+        module = importlib.import_module(MODULE)
+
+    with pytest.warns(DeprecationWarning, match=r"ontolint\.ontolint is deprecated") as caught:
+        importlib.reload(module)
+
+    [warning] = caught
+    assert warning.filename == __file__
+
+
+def _run_module(module: str, *options: str) -> subprocess.CompletedProcess[str]:
+    """Run ``python [options] -m module --version`` with Python's default warning filters."""
     env = {key: value for key, value in os.environ.items() if key != "PYTHONWARNINGS"}
     return subprocess.run(  # noqa: S603 -- fixed interpreter and module names.
-        [sys.executable, "-m", module, "--version"], capture_output=True, text=True, check=False, env=env
+        [sys.executable, *options, "-m", module, "--version"], capture_output=True, text=True, check=False, env=env
     )
 
 
@@ -92,3 +120,12 @@ def test_running_python_m_ontolint_ontolint_shows_the_warning_and_still_runs() -
     assert current.returncode == 0 and current.stdout.startswith("ontolint ") and current.stderr == ""
     assert "DeprecationWarning: ontolint.ontolint is deprecated" in historical.stderr
     assert "`python -m ontolint`" in historical.stderr
+
+
+def test_running_python_m_ontolint_ontolint_with_warnings_as_errors_fails_before_it_runs() -> None:
+    """The one behaviour change of the deprecation: ``-W error`` makes the warning an exception, so nothing runs."""
+    historical, current = _run_module(MODULE, "-W", "error"), _run_module("ontolint", "-W", "error")
+
+    assert current.returncode == 0 and current.stdout.startswith("ontolint ")
+    assert historical.returncode == 1 and historical.stdout == ""
+    assert "DeprecationWarning: ontolint.ontolint is deprecated" in historical.stderr
