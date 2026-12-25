@@ -113,7 +113,7 @@ def test_the_engine_does_not_depend_on_the_cli_or_the_linter_facade() -> None:
 
 def test_only_the_entry_points_import_the_command_line() -> None:
     (
-        archrule("the CLI is the top layer", comment="``ontolint.ontolint`` is the historical entry point")
+        archrule("the CLI is the top layer", comment="``ontolint.ontolint`` is the deprecated historical entry point")
         .match("ontolint.*")
         .exclude(*ENTRY_POINTS, "ontolint.ontolint")
         .should_not_import("ontolint.cli")
