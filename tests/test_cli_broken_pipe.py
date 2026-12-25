@@ -191,7 +191,7 @@ def test_in_process_exit_2_outranks_141_and_its_diagnostics_still_reach_stderr(
     def boom(*_: Any, **__: Any) -> Any:
         raise OSError("docker daemon unreachable")
 
-    monkeypatch.setattr("ontolint.ontolint.subprocess.run", boom)
+    monkeypatch.setattr("subprocess.run", boom)
     code, err = lint("write", KITCHEN, "--owl-profile", "EL")
     assert code == TOOL_FAILURE
     assert "SEM001 failed" in err and "Traceback" not in err
@@ -345,7 +345,7 @@ def test_in_process_a_stderr_that_closes_after_the_report_keeps_the_exit_status(
     def boom(*_: Any, **__: Any) -> Any:
         raise OSError("docker daemon unreachable")
 
-    monkeypatch.setattr("ontolint.ontolint.subprocess.run", boom)
+    monkeypatch.setattr("subprocess.run", boom)
     stderr = _Stderr(fail_on="SEM001")
     monkeypatch.setattr(sys, "stderr", stderr)
     code = main([KITCHEN, "--owl-profile", "EL", "--format", "json"])

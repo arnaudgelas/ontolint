@@ -27,12 +27,11 @@ from ontolint.models import (
     RuleSpec,
     Severity,
 )
-from ontolint.ontolint import FIXES, SEVERITY
 from ontolint.policy import Policy
 from ontolint.profiles import is_opt_in
 from ontolint.reporting import render_executions, summarise_executions
 from ontolint.rules.registry import RuleRegistry, UnknownSelectorError, default_registry
-from ontolint.rules.specs import RULE_SPECS
+from ontolint.rules.specs import FIXES, RULE_SPECS, SEVERITY
 
 ROBOT_REPORT = (
     "OWL 2 DL Profile Report: Ontology and imports closure NOT in profile. The following violations are present:\n"

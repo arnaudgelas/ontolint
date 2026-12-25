@@ -173,7 +173,7 @@ def _case(name: str, monkeypatch: pytest.MonkeyPatch) -> list[str]:
     monkeypatch.chdir(FIXTURES)
     if robot is not None:
         monkeypatch.setattr("ontolint.engine.shutil.which", lambda _: "docker" if robot >= 0 else None)
-        monkeypatch.setattr("ontolint.ontolint.subprocess.run", _fake_robot(max(robot, 0)))
+        monkeypatch.setattr("subprocess.run", _fake_robot(max(robot, 0)))
     return argv
 
 
