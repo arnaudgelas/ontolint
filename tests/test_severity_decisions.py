@@ -260,6 +260,17 @@ def test_a_non_concept_pair_fails_only_a_warning_gate(
     assert _skos001(capsys, source, "--format", "json", *options)[0] == code
 
 
+@pytest.mark.parametrize(("options", "code"), [(["--fail-on", "error"], 0), (["--fail-on", "warning"], 1)])
+def test_a_blank_node_typed_concept_fails_only_a_warning_gate(
+    options: list[str], code: int, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """#281 keeps the error to the IRI concepts the rule read before, so a blank-node concept passes an error gate."""
+    source = tmp_path / "blank.ttl"
+    source.write_text(SCHEME_ONLY.replace("ex:s a skos:ConceptScheme", "[] a skos:Concept"), encoding="utf-8")
+
+    assert _skos001(capsys, source, "--format", "json", *options)[0] == code
+
+
 def test_a_severity_override_of_skos001_replaces_both_severities(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:

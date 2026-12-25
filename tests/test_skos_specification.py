@@ -74,6 +74,18 @@ def test_skos001_scope_is_every_owned_resource_with_a_preflabel_and_only_a_conce
     assert _severities(f"ex:c a skos:Concept, skos:ConceptScheme ; {two}") == [("c", "error")]
 
 
+def test_skos001_a_blank_node_typed_concept_is_a_warning_because_no_skos_rule_reads_it_as_a_concept() -> None:
+    # Decided with #281, not an accident of ``ctx.concepts`` holding IRIs only: the error is kept to the resources the
+    # rule read before the widening, so a file that passed ``--fail-on error`` still passes it.  The same blank node is
+    # no concept for SKOS004 (no prefLabel) or SKOS005 (no scheme) either, while the IRI beside it is one for all three.
+    two = 'skos:prefLabel "a"@en, "b"@en .'
+    assert [s for _, s in _severities(f"[] a skos:Concept ; {two}")] == ["warning"]
+    assert _severities(f"ex:c a skos:Concept ; {two}") == [("c", "error")]
+    for rule in ("SKOS004", "SKOS005"):
+        result = Linter(graph("[] a skos:Concept . ex:c a skos:Concept .")).execute([rule])
+        assert [f.focus.removeprefix(NS) for f in result.findings] == ["c"], rule
+
+
 def test_skos001_reads_no_iri_the_file_does_not_own() -> None:
     other = "@prefix o: <http://other.test/> . "
     for kind in ("skos:Concept", "skos:ConceptScheme", "owl:Class", "ex:Thing"):
