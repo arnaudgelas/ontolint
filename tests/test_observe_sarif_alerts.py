@@ -13,7 +13,7 @@ import json
 import subprocess
 import sys
 from collections import Counter
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from pathlib import Path
 from types import ModuleType
 from typing import Any
@@ -103,11 +103,8 @@ class FakeGh:
         fixed: Sequence[dict[str, Any]] = (),
         analyses: Sequence[dict[str, Any]] = (),
         sarif: dict[int, list[dict[str, Any]]] | None = None,
-        default_branch: Sequence[int] = (),
     ) -> None:
         self.open_alerts = list(open_alerts)
-        self.default_branch = list(default_branch)
-        """The numbers of the alerts the default branch lists: those of another ref."""
         self.fixed = list(fixed)
         self.analyses = list(analyses)
         self.sarif = sarif or {}
@@ -117,10 +114,6 @@ class FakeGh:
     def __call__(self, argv: Sequence[str]) -> str:
         self.calls.append(list(argv))
         path = argv[-1]
-        if "sort=created" in path:
-            listed = [a["number"] for a in (*self.open_alerts, *self.fixed)] if "&ref=" in path else self.default_branch
-            numbers = sorted(listed, reverse=True)
-            return json.dumps([{"number": n, "created_at": f"2026-12-01T{n:08d}"} for n in numbers[:100]])
         if "/analyses/" in path:
             assert "Accept: application/sarif+json" in argv
             return json.dumps({"runs": [{"results": self.sarif.get(int(path.rsplit("/", 1)[1]), [])}]})
@@ -155,6 +148,7 @@ class FakeGh:
         return {
             "number": alert["number"],
             "rule": {"id": alert["rule"]},
+            **({"created_at": alert["created_at"]} if "created_at" in alert else {}),
             "most_recent_instance": {}
             if latest is None
             else {
@@ -595,21 +589,28 @@ def _two_stage(
     name: str,
     reports: tuple[list[tuple[str, str]], list[tuple[str, str]]],
     alerts: tuple[Any, Any],
-    highest: int | None = -1,
+    created: Mapping[int, str | None] | None = None,
 ) -> dict[str, list[str]]:
-    """Write a complete two-stage experiment whose alerts after each upload are ``{number: (rule, message)}``.  The
-    highest alert number recorded before the second upload is ``highest``: by default the highest of the first upload,
-    as on a throwaway branch where nothing else runs; ``None`` writes none."""
+    """Write a complete two-stage experiment whose alerts after each upload are ``{number: (rule, message)}``.
+
+    Each upload's analysis is created at ``UPLOADED[stage]``.  An alert is created, as code scanning dates it, with the
+    first upload that holds it.  ``created`` overrides that; ``None`` keeps no creation time, as a snapshot taken before
+    #402 did."""
     cat = f"ontolint-observe-{name}"
     _write(tmp_path, "before.json", _snap())
-    if highest is not None:
-        recorded = max(alerts[0], default=0) if highest == -1 else highest
-        _write(tmp_path, f"{name}-watermark.json", {"highest": recorded})
     for stage, (report, held) in enumerate(zip(reports, alerts, strict=True), 1):
         _write(tmp_path, f"{name}-{('first', 'second')[stage - 1]}.sarif", _reported(*report))
         snap = _snap([_alert(n, rule, cat, message=text) for n, (rule, text) in held.items()])
-        _write(tmp_path, f"{name}-{stage}.json", _bound(snap, name, len(report)))
+        for alert in snap["open"]:
+            born = (created or {}).get(alert["number"], UPLOADED[0 if alert["number"] in alerts[0] else stage - 1])
+            if born is not None:
+                alert["created_at"] = born
+        _write(tmp_path, f"{name}-{stage}.json", _bound(snap, name, len(report), created_at=UPLOADED[stage - 1]))
     return _rows(script.summarize(tmp_path, [name]))
+
+
+UPLOADED = ("2026-12-01T10:00:00Z", "2026-12-01T10:05:00Z")
+"""When the analysis of each upload of :func:`_two_stage` was created."""
 
 
 B, M = ("SHACL001", "TODO b"), ("SHACL001", "TODO m")
@@ -1168,7 +1169,8 @@ def test_a_snapshot_after_an_upload_makes_the_same_calls_however_many_alerts_the
 
 
 def test_a_snapshot_without_the_instances_keeps_each_alert_s_most_recent_one_at_no_cost() -> None:
-    gh = FakeGh([_alert(4, "LEX001", "ontolint-observe-plain", "ontolint-observe-fp", message="TODO a")])
+    alert = _alert(4, "LEX001", "ontolint-observe-plain", "ontolint-observe-fp", message="TODO a")
+    gh = FakeGh([alert | {"created_at": "2026-12-01T10:00:00Z"}])
 
     taken = script.snapshot(gh, REPO, REF, with_instances=False)
 
@@ -1176,6 +1178,7 @@ def test_a_snapshot_without_the_instances_keeps_each_alert_s_most_recent_one_at_
         {
             "number": 4,
             "rule": "LEX001",
+            "created_at": "2026-12-01T10:00:00Z",
             "latest": {
                 "category": "ontolint-observe-plain",
                 "state": "open",
@@ -1240,107 +1243,103 @@ def test_only_the_snapshot_asked_for_them_reads_the_instances(tmp_path: Path) ->
 # --- a number's whole history (#402) ---------------------------------------------------------------------------------
 
 
-@pytest.mark.parametrize("held", [0, 549])
-def test_the_watermark_is_the_highest_number_the_ref_and_the_default_branch_list_in_two_requests(held: int) -> None:
-    """Alert numbers belong to the repository: the default branch can hold a higher one than the ref, and a fixed alert
-    counts as much as an open one.  Two requests, one page each, however many alerts there are."""
+def test_a_snapshot_keeps_when_each_open_alert_was_created_at_no_cost() -> None:
+    """#402: the alert list carries ``created_at``, on every page, so the second snapshot dates the alert behind an
+    added finding without a request of its own."""
     cat = "ontolint-observe-fp"
-    gh = FakeGh(
-        [_alert(n, "R", cat) for n in range(1, held + 1)],
-        fixed=[{"number": held + 5, "category": cat}],
-        default_branch=[7, held + 9],
-    )
+    alerts = [_alert(n, "R", cat) | {"created_at": f"2026-12-01T10:0{n}:00Z"} for n in (1, 2, 3)]
+    gh = FakeGh(alerts)
 
-    taken = script.watermark(gh, REPO, REF)
+    taken = script.snapshot(gh, REPO, REF, with_instances=False)
 
-    assert taken == {"ref_highest": held + 5, "default_branch_highest": held + 9, "highest": held + 9}
-    queries = [call[-1] for call in gh.calls]
-    assert len(gh.calls) == 2 and not any("--paginate" in call for call in gh.calls)
-    assert all("tool_name=ontolint" in q and "sort=created&direction=desc" in q and "state=" not in q for q in queries)
-    assert [f"ref={REF}" in q for q in queries] == [True, False], "the ref's, then the default branch's"
+    assert [a["created_at"] for a in taken["open"]] == [a["created_at"] for a in alerts], "the second page too"
+    assert len(gh.calls) == 3, "the open list, the analyses and the fixed list only"
 
 
-def test_a_repository_without_alerts_has_zero_for_its_highest_number() -> None:
-    assert script.watermark(FakeGh([]), REPO, REF) == {
-        "ref_highest": None,
-        "default_branch_highest": None,
-        "highest": 0,
-    }
-
-
-def test_a_full_page_that_is_not_newest_first_gives_no_highest_number() -> None:
-    """The highest number is read from the first page only, which holds it only when the newest come first."""
-
-    def oldest_first(argv: Sequence[str]) -> str:
-        return json.dumps([{"number": n, "created_at": f"2026-12-01T{n:08d}"} for n in range(1, 101)])
-
-    with pytest.raises(ValueError, match="newest first"):
-        script.watermark(oldest_first, REPO, REF)
-
-    def short(argv: Sequence[str]) -> str:
-        return json.dumps([{"number": n, "created_at": f"2026-12-01T{n:08d}"} for n in (1, 9, 4)])
-
-    assert script.watermark(short, REPO, REF)["highest"] == 9, "a page that is not full holds every alert"
-
-
-def test_an_added_finding_on_a_number_fixed_after_the_first_snapshot_is_not_new(tmp_path: Path) -> None:
-    """#402: another job opened #5 and fixed it after the first snapshot, so it is on none of that snapshot's lists;
-    the second upload reopened it for the added sibling.  It read as *new*; it is not above the highest number recorded
-    just before the second upload."""
-    rows = _two_stage(tmp_path, "handoff-fp", ([M], [B, M]), ({2: M}, {2: M, 5: B}), highest=7)
+def test_an_added_finding_on_an_alert_created_before_the_second_upload_is_not_new(tmp_path: Path) -> None:
+    """#402: another job opened #5 and fixed it after the first snapshot, or #5 is an alert of another ref: either way
+    it is on none of the first snapshot's lists, and it read as *new*.  It was created before the second upload."""
+    rows = _two_stage(tmp_path, "handoff-fp", ([M], [B, M]), ({2: M}, {2: M, 5: B}), {5: "2026-12-01T10:04:59Z"})
 
     assert rows["`handoff-fp`"][-1] == "no (1 of 2)"
     assert (
-        'added SHACL001 "TODO b": existing: #5, not above #7, the highest number before the second upload: an alert '
-        "fixed on the ref since the first upload, or one of another ref (not as expected)"
+        'added SHACL001 "TODO b": existing: #5, created 2026-12-01T10:04:59+00:00, before the second upload\'s '
+        "analysis: an alert fixed on the ref since the first upload, or one of another ref (not as expected)"
     ) in script.summarize(tmp_path, ["handoff-fp"])
 
 
-def test_an_added_finding_on_the_number_of_an_alert_of_the_default_branch_is_not_new(tmp_path: Path) -> None:
-    """#402: the ref's lists are filtered by ref, so an alert of main that the second upload takes for the added
-    sibling is on none of them.  The watermark command reads the default branch too, and the table reads its file."""
-    _two_stage(tmp_path, "handoff-fp", ([M], [B, M]), ({2: M}, {2: M, 5: B}), highest=None)
-    gh = FakeGh([_alert(2, M[0], "ontolint-observe-handoff-fp", message=M[1])], default_branch=[5])
-    env = {"GITHUB_REPOSITORY": REPO, "GITHUB_REF": REF}
-
-    assert script.main(["watermark", "--name", "handoff-fp", "--out", str(tmp_path / "snapshots")], env, gh) == 0
-
-    text = script.summarize(tmp_path, ["handoff-fp"])
-    assert _rows(text)["`handoff-fp`"][-1] == "no (1 of 2)"
-    assert 'added SHACL001 "TODO b": existing: #5, not above #5' in text
-
-
-def test_an_added_finding_on_a_number_above_the_watermark_is_new(tmp_path: Path) -> None:
-    rows = _two_stage(tmp_path, "handoff-fp", ([M], [B, M]), ({2: M}, {2: M, 8: B}), highest=7)
+@pytest.mark.parametrize("number", [1, 8, 900])
+def test_an_added_finding_on_an_alert_the_second_upload_created_is_new_whatever_its_number(
+    tmp_path: Path, number: int
+) -> None:
+    """Code scanning dates an alert with the analysis that first reported it (585 of 585 alerts of a hosted run did).
+    No premise on how numbers are handed out is needed: a number below the first upload's is new too."""
+    rows = _two_stage(tmp_path, "handoff-fp", ([M], [B, M]), ({2: M}, {2: M, number: B}))
 
     assert rows["`handoff-fp`"][-1] == "yes"
-    assert 'added SHACL001 "TODO b": new #8' in script.summarize(tmp_path, ["handoff-fp"])
+    assert f'added SHACL001 "TODO b": new #{number}' in script.summarize(tmp_path, ["handoff-fp"])
 
 
-@pytest.mark.parametrize("watermark", [None, "{not json"], ids=["not recorded", "unreadable"])
-def test_without_a_watermark_an_added_finding_on_an_unlisted_number_is_unconfirmed(
-    tmp_path: Path, watermark: str | None
-) -> None:
-    """Neither *yes* nor a miss: the number may be new, or an alert the ref's lists did not show."""
-    _two_stage(tmp_path, "handoff-fp", ([M], [B, M]), ({2: M}, {2: M, 8: B}), highest=None)
-    if watermark is not None:
-        (tmp_path / "handoff-fp-watermark.json").write_text(watermark, encoding="utf-8")
-
-    text = script.summarize(tmp_path, ["handoff-fp"])
-
-    assert _rows(text)["`handoff-fp`"][-1] == "unconfirmed (1 of 2)"
-    assert 'added SHACL001 "TODO b": unconfirmed: #8, on none of the ref\'s lists' in text
-    assert text.count("(not confirmed)") == 1
-    assert ("`handoff-fp-watermark.json`: not JSON" in text) is (watermark is not None)
-
-
-def test_a_miss_outweighs_an_unconfirmed_number(tmp_path: Path) -> None:
-    rows = _two_stage(tmp_path, "handoff-fp", ([M], [B, M]), ({2: M}, {3: M, 8: B}), highest=None)
+@pytest.mark.parametrize("number", [1, 8, 900])
+def test_an_added_finding_on_an_older_alert_is_not_new_whatever_its_number(tmp_path: Path, number: int) -> None:
+    """The other way round: a number above every number the run saw is not new when its alert is older."""
+    created = {number: "2026-11-01T00:00:00Z"}
+    rows = _two_stage(tmp_path, "handoff-fp", ([M], [B, M]), ({2: M}, {2: M, number: B}), created)
 
     assert rows["`handoff-fp`"][-1] == "no (1 of 2)"
 
 
-# --- the hosted reports against the pinned findings (#402) -------------------------------------------------------
+def test_an_alert_created_after_the_second_upload_s_analysis_is_not_one_that_existed_before(tmp_path: Path) -> None:
+    rows = _two_stage(tmp_path, "handoff-fp", ([M], [B, M]), ({2: M}, {2: M, 8: B}), {8: "2026-12-01T10:05:01Z"})
+
+    assert rows["`handoff-fp`"][-1] == "yes"
+
+
+@pytest.mark.parametrize(
+    "created", [None, "yesterday", "2026-12-01T10:05:00"], ids=["not kept", "not a time", "no zone"]
+)
+def test_an_added_finding_on_an_undated_alert_is_unconfirmed(tmp_path: Path, created: str | None) -> None:
+    """Neither *yes* nor a miss: the alert may be new, or one the ref's lists did not show."""
+    rows = _two_stage(tmp_path, "handoff-fp", ([M], [B, M]), ({2: M}, {2: M, 8: B}), {8: created})
+
+    text = script.summarize(tmp_path, ["handoff-fp"])
+    assert rows["`handoff-fp`"][-1] == "unconfirmed (1 of 2)"
+    assert 'added SHACL001 "TODO b": unconfirmed: #8, on none of the ref\'s lists' in text
+    assert text.count("(not confirmed)") == 1
+
+
+def test_an_added_finding_is_unconfirmed_when_the_second_upload_s_analysis_is_undated(tmp_path: Path) -> None:
+    _two_stage(tmp_path, "handoff-fp", ([M], [B, M]), ({2: M}, {2: M, 8: B}))
+    two = json.loads((tmp_path / "handoff-fp-2.json").read_text(encoding="utf-8"))
+    two["upload"]["analyses"][0]["created_at"] = ""
+    _write(tmp_path, "handoff-fp-2.json", two)
+
+    assert _rows(script.summarize(tmp_path, ["handoff-fp"]))["`handoff-fp`"][-1] == "unconfirmed (1 of 2)"
+
+
+def test_a_miss_outweighs_an_unconfirmed_number(tmp_path: Path) -> None:
+    rows = _two_stage(tmp_path, "handoff-fp", ([M], [B, M]), ({2: M}, {3: M, 8: B}), {8: None})
+
+    assert rows["`handoff-fp`"][-1] == "no (1 of 2)"
+
+
+def test_the_table_says_above_it_how_many_rows_read_yes_alone(tmp_path: Path) -> None:
+    """A run that settled nothing must not look like one that found nothing wrong (#402)."""
+    _two_stage(tmp_path, "move-fp", ([M], [M]), ({1: M}, {1: M}))
+    _two_stage(tmp_path, "handoff-fp", ([M], [B, M]), ({2: M}, {2: M, 8: B}), {8: None})
+
+    settled, unsettled = script.summarize(tmp_path, ["move-fp"]), script.summarize(tmp_path, ["move-fp", "handoff-fp"])
+
+    assert "**As expected reads `yes` alone on all 1 two-stage experiments.**" in settled
+    assert (
+        "**Inconclusive or not as expected: As expected reads `yes` alone on 1 of 2 two-stage experiments.** "
+        "The others: `handoff-fp` (unconfirmed (1 of 2))."
+    ) in unsettled
+    assert unsettled.index("Inconclusive") < unsettled.index("| Experiment |")
+    assert "alone on" not in script.summarize(tmp_path, ["plain"]), "no two-stage experiment, no verdict"
+
+
+# --- the hosted reports' rule counts against the pinned ones (#402) ---------------------------------------------------
 
 
 def _pin(tmp_path: Path, **pins: dict[str, dict[str, int]]) -> Path:
@@ -1358,7 +1357,7 @@ def test_hosted_reports_that_change_the_pinned_rules_are_as_pinned(tmp_path: Pat
     text = script.summarize(tmp_path, ["handoff-fp"], pinned)
 
     assert _rows(text)["`handoff-fp`"][-1] == "yes"
-    assert "### The hosted reports against the pinned findings\n\nAs pinned." in text
+    assert "### The hosted reports' rule counts against the pinned ones\n\nRule counts as pinned." in text
 
 
 def test_hosted_reports_that_change_other_rules_than_the_pinned_ones_mark_the_row_drifted(tmp_path: Path) -> None:
@@ -1369,7 +1368,7 @@ def test_hosted_reports_that_change_other_rules_than_the_pinned_ones_mark_the_ro
 
     text = script.summarize(tmp_path, ["handoff-fp"], pinned)
 
-    assert _rows(text)["`handoff-fp`"][-1] == "yes, inputs drifted"
+    assert _rows(text)["`handoff-fp`"][-1] == "yes, rule counts drifted"
     assert "* `handoff-fp` drifted, added: SHACL001 0 hosted, 1 pinned" in text
 
 
@@ -1378,7 +1377,8 @@ def test_the_drift_is_marked_when_the_uploads_were_not_read(tmp_path: Path) -> N
     _write(tmp_path, "handoff-fp-2.json", _bound(_snap(), "handoff-fp", 1, outcome="failure"))
     pinned = _pin(tmp_path, **{"handoff-fp": {"retained": {"SHACL001": 1}, "added": {"SHACL001": 1}}})
 
-    assert _rows(script.summarize(tmp_path, ["handoff-fp"], pinned))["`handoff-fp`"][-1] == "not read, inputs drifted"
+    rows = _rows(script.summarize(tmp_path, ["handoff-fp"], pinned))
+    assert rows["`handoff-fp`"][-1] == "not read, rule counts drifted"
 
 
 def test_a_row_without_a_pin_or_with_reports_that_cannot_be_compared_says_so(tmp_path: Path) -> None:
@@ -1401,9 +1401,10 @@ def test_pinned_findings_that_are_unreadable_or_not_given_are_not_compared(tmp_p
     unreadable, none = script.summarize(tmp_path, ["move-fp"], pinned), script.summarize(tmp_path, ["move-fp"])
 
     assert "* `pinned.json`: not pinned findings" in unreadable
-    assert "pinned findings\n\nNot compared: unreadable." in unreadable
-    assert "pinned findings\n\nNot compared: none given." in none
-    assert _rows(none)["`move-fp`"][-1] == _rows(unreadable)["`move-fp`"][-1] == "yes"
+    assert "pinned ones\n\nNot compared: unreadable." in unreadable
+    assert "pinned ones\n\nNot compared: none given." in none
+    assert _rows(none)["`move-fp`"][-1] == "yes"
+    assert _rows(unreadable)["`move-fp`"][-1] == "yes, inputs not compared", "given, so a plain yes would overclaim"
 
 
 def test_summarize_reads_the_pinned_findings_it_is_given(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:

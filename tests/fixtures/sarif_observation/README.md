@@ -15,5 +15,5 @@ The `adopt` experiment uploads `tests/fixtures/kitchen_sink.ttl` once without th
 
 `expected.json` counts, by rule, the findings each two-stage experiment is expected to retain, remove and add, as this
 checkout's ontolint reports them (`fp` is the kitchen sink and its re-serialization). The workflow lints with the release
-`pyproject.toml` names, so its summary compares the hosted reports with these counts and marks a row whose inputs drifted
-(#402); `test_the_pinned_findings_are_those_this_checkout_reports` keeps the file true of this checkout.
+`pyproject.toml` names, so its summary compares the hosted reports with these counts and marks a row whose rule counts
+drifted (#402); `test_the_pinned_findings_are_those_this_checkout_reports` keeps the file true of this checkout.

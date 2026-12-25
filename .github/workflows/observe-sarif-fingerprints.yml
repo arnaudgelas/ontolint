@@ -281,14 +281,6 @@ jobs:
           sarif-file: fp-second.sarif
           sarif-fingerprints: "true"
           summary: "false"
-      - name: Record the highest alert number before the upload
-        # Two requests (#402): the alert numbers are the repository's, the lists of the snapshots the ref's, so an added
-        # finding is on a new number only above this one.  Its failure costs the upload nothing: the table then reads
-        # an added finding on a number no list showed as unconfirmed.
-        continue-on-error: true
-        run: |
-          set -euo pipefail
-          python3 scripts/observe_sarif_alerts.py watermark --name fp --out snapshots
       - name: Upload the re-serialized file
         id: upload
         uses: github/codeql-action/upload-sarif@33d7b85da1a04171e211befe2c739303b9a4c066 # v4.39.3
@@ -313,7 +305,6 @@ jobs:
           path: |
             fp-second.sarif
             snapshots/fp-2.json
-            snapshots/fp-watermark.json
           retention-days: 30
 
   pair:
@@ -562,14 +553,6 @@ jobs:
           sarif-fingerprints: ${{ matrix.flag }}
           args: ${{ matrix.args }}
           summary: "false"
-      - name: Record the highest alert number before the upload
-        # Two requests (#402): the alert numbers are the repository's, the lists of the snapshots the ref's, so an added
-        # finding is on a new number only above this one.  Its failure costs the upload nothing: the table then reads
-        # an added finding on a number no list showed as unconfirmed.
-        continue-on-error: true
-        run: |
-          set -euo pipefail
-          python3 scripts/observe_sarif_alerts.py watermark --name "$NAME" --out snapshots
       - name: Upload the second version
         id: upload
         uses: github/codeql-action/upload-sarif@33d7b85da1a04171e211befe2c739303b9a4c066 # v4.39.3
@@ -594,7 +577,6 @@ jobs:
           path: |
             ${{ matrix.name }}-second.sarif
             snapshots/${{ matrix.name }}-2.json
-            snapshots/${{ matrix.name }}-watermark.json
           retention-days: 30
 
   summarize:

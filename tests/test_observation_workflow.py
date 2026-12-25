@@ -502,49 +502,7 @@ def test_the_observation_page_names_the_workflow_and_the_reports_guide_points_to
         assert category in set(_opened()), category
 
 
-# --- a number's whole history, and the inputs the run linted (#402) --------------------------------------------------
-
-
-def _second_uploads() -> list[tuple[str, dict[str, str]]]:
-    """The jobs and matrix entries that upload an experiment a second time (their snapshot is stage 2)."""
-    found = []
-    for job in UPLOADING:
-        for entry in _entries(job):
-            _, record, _ = _recording(job, entry)
-            words = _words(record["run"], entry)
-            if dict(zip(words[3::2], words[4::2], strict=False))["--stage"] == "2":
-                found.append((job, entry))
-    return found
-
-
-def test_the_highest_alert_number_is_recorded_just_before_each_second_upload_and_kept(tmp_path: Path) -> None:
-    """The step right before each second upload records the highest number, and the job keeps the file it writes; its
-    failure stops nothing (the table reads the numbers it would have settled as unconfirmed).  Two requests each, so a
-    run makes two per two-stage experiment, whatever the ref holds: run 51367090830 ran out of its token's budget."""
-    calls: list[str] = []
-
-    def answer(argv: Sequence[str]) -> str:
-        calls.append(argv[-1])
-        return '[{"number": 3, "created_at": "2026-12-01T00:00:00Z"}]'
-
-    seconds, named = _second_uploads(), []
-    for job, entry in seconds:
-        steps = _steps(job, entry)
-        [index] = [i for i, step in enumerate(steps) if _is_upload(step)]
-        mark, keep = steps[index - 1], _recording(job, entry)[2]
-        assert mark["continue-on-error"] is True and "if" not in mark, job
-        words = _words(mark["run"], entry)
-        assert words[:3] == ["python3", "scripts/observe_sarif_alerts.py", "watermark"], job
-        name = dict(zip(words[3::2], words[4::2], strict=False))["--name"]
-        named.append(name)
-        assert script.category(name) == steps[index]["with"]["category"], job
-        work = tmp_path / job / name
-        words[words.index("--out") + 1] = str(work / "snapshots")
-        assert script.main(words[2:], CHECKOUT_ENV, answer) == 0
-        assert f"snapshots/{name}-watermark.json" in _lines(keep["with"]["path"]), job
-        assert (work / "snapshots" / f"{name}-watermark.json").is_file(), job
-    assert sorted(named) == sorted(name for name in _experiments() if name not in script.ONCE)
-    assert len(calls) == 2 * len(seconds) == 20
+# --- the inputs the run linted (#402) ---------------------------------------------------------------------------------
 
 
 def test_the_summary_compares_the_hosted_reports_with_the_findings_pinned_for_every_two_stage_experiment() -> None:
