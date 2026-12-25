@@ -1,4 +1,4 @@
-"""Which test modules would fail to import on Windows: a source-level check that runs on any system (#378).
+"""Known ways a test module fails to import on Windows, caught by reading the source on any system (#378).
 
 The smoke workflow runs ``pytest -m smoke`` on Windows, and pytest imports every test module to find the smoke tests.
 A module that imports ``fcntl`` (or another module CPython does not ship on Windows) while it is being imported
@@ -21,9 +21,16 @@ that it decides), ``if TYPE_CHECKING:``, ``if __name__ == "__main__":``, the bod
 ``try`` whose ``except`` catches ``ImportError``, and what follows ``pytest.importorskip`` of a POSIX-only module.
 A ``skipif`` marker is no guard: the module is imported before any marker is read.
 
-A load whose path cannot be read this way is reported too, since the check cannot vouch for it.  Not seen: an import
-through ``importlib.import_module`` of a computed name, ``exec``, a method or attribute call on another module, a
-function defined inside another one, and ``from os import fork`` and other names a module lacks on Windows.
+What it cannot read is reported too, since it cannot vouch for it: a load whose path it cannot build, an
+``import_module`` or ``__import__`` of a computed name (except ``f"{__name__}.{x}"`` in a package's ``__init__.py``,
+read as any of the package's modules), ``exec`` and ``eval``.
+
+This is a fast local net for these forms, not a proof that a module imports on Windows.  The authority is the Windows
+smoke job, which imports every test module on each pull request.  Not seen, so they pass here and fail there: a call
+through an attribute (``helper.setup()``, ``os.fork``, ``Thing().method()``), a function defined inside another one,
+``from os import fork`` and the other names a module lacks on Windows, ``pytest_plugins``, and a POSIX-only module
+missing from :data:`POSIX_ONLY`.  Refused although Windows imports it (rewrite it in a form read here): a platform test
+through a name (``WINDOWS = sys.platform == "win32"``), and code after a module-level ``pytest.skip`` on Windows.
 """
 
 from __future__ import annotations
@@ -355,11 +362,24 @@ class WindowsImports:
             files = self._files(source, imported.module or "", imported.level)
             if files and attribute in self._source(files[-1]).functions:
                 yield self._step(source, node, f"calls {called}()"), (files[-1], attribute)
-        elif called.rsplit(".", 1)[-1] == "import_module" and node.args and isinstance(node.args[0], ast.Constant):
-            name = str(node.args[0].value)
-            yield from self._import(source, node, name, self._files(source, name, 0))
+        elif called.rsplit(".", 1)[-1] in {"import_module", "__import__"}:
+            yield from self._dynamic_import(source, node)
+        elif called in {"exec", "eval"}:
+            yield self._step(source, node, f"runs code through {called}(), which this check cannot read"), None
         elif called.rsplit(".", 1)[-1] in LOADERS:
             yield from self._load(source, node, names)
+
+    def _dynamic_import(self, source: _Source, node: ast.Call) -> Iterator[Edge]:
+        """``import_module(name)`` or ``__import__(name)``: a literal name, a package's own module, or unreadable."""
+        name = node.args[0] if node.args else None
+        if isinstance(name, ast.Constant):
+            yield from self._import(source, node, str(name.value), self._files(source, str(name.value), 0))
+        elif name is not None and _submodule_of_package(source, name):
+            folder = source.path.parent
+            for path in sorted({*folder.glob("*.py"), *folder.glob("*/__init__.py")} - {source.path}):
+                yield self._step(source, node, f"may import {path.relative_to(self.repo).as_posix()}"), (path, "")
+        else:
+            yield self._step(source, node, "imports a module whose name this check cannot read"), None
 
     def _load(self, source: _Source, node: ast.Call, names: dict[str, ast.expr]) -> Iterator[Edge]:
         """``spec_from_file_location(name, location)`` or ``run_path(path_name)``: the file runs (or will)."""
@@ -389,6 +409,19 @@ class WindowsImports:
             return None if built is None or inner is None else built[1](inner)
         except (IndexError, ValueError):  # ``parents[9]``, ``with_suffix("x")``
             return None
+
+
+def _submodule_of_package(source: _Source, name: ast.expr) -> bool:
+    """``f"{__name__}.{x}"`` in a package's ``__init__.py``: one of the package's own modules, whichever it is."""
+    if source.path.name != "__init__.py" or not isinstance(name, ast.JoinedStr):
+        return False
+    first, dot = (*name.values[:2], None, None)[:2]
+    return (
+        isinstance(first, ast.FormattedValue)
+        and _dotted(first.value) == "__name__"
+        and isinstance(dot, ast.Constant)
+        and dot.value == "."
+    )
 
 
 def _parts(node: ast.AST) -> Iterator[ast.stmt | ast.expr]:

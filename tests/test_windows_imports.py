@@ -1,8 +1,9 @@
-"""No test module fails to import on Windows because of a POSIX-only module, and the check would see one if it did.
+"""No test module reaches a POSIX-only import on Windows in a form the check reads, and the check sees those forms.
 
 pytest imports every test module on the Windows smoke jobs, smoke tests or not, so a module-level ``import fcntl``, or
 a script loaded at module scope that imports one, fails both jobs before a test runs (#360, #378).  The local gate runs
 on macOS or Linux, where such an import works; ``windows_imports.py`` reads the code instead, as Windows would run it.
+It does not read every form (its docstring lists what it misses); the Windows smoke job remains the authority.
 """
 
 from __future__ import annotations
@@ -45,6 +46,13 @@ SUPPORT = {
     "src/pkg/posix_part.py": "if True:\n    import resource\n",
     "src/plainpkg/__init__.py": "",
     "src/plainpkg/posix_part.py": "import syslog\n",
+    "src/cases/__init__.py": "import importlib\nimport pkgutil\n\ndef load():\n"
+    "    return [importlib.import_module(f'{__name__}.{info.name}') for info in pkgutil.iter_modules(__path__)]\n",
+    "src/cases/plain_case.py": "import json\n",
+    "src/cases/nested/__init__.py": "import pty\n",
+    "src/plaincases/__init__.py": "import importlib\nimport pkgutil\n\n"
+    "MODULES = [importlib.import_module(f'{__name__}.{info.name}') for info in pkgutil.iter_modules(__path__)]\n",
+    "src/plaincases/plain_case.py": "import json\n",
 }
 
 
@@ -112,6 +120,14 @@ def test_the_check_refuses_the_form_of_360_on_the_real_supervisor() -> None:
             "watchdog.py:2 imports fcntl",
         ),
         ("import importlib\nfcntl = importlib.import_module('fcntl')\n", "test_case.py:2 imports fcntl"),
+        ("import importlib\nNAME = 'fc' + 'ntl'\nimportlib.import_module(NAME)\n", "test_case.py:3 imports a module"),
+        ("import importlib\nX = 'a'\nimportlib.import_module(f'{__name__}.{X}')\n", "test_case.py:3 imports a module"),
+        ("import importlib\nimportlib.import_module(f'')\n", "test_case.py:2 imports a module"),
+        ("__import__('fcntl')\n", "test_case.py:1 imports fcntl"),
+        ("NAME = 'fcntl'\n__import__(NAME)\n", "test_case.py:2 imports a module whose name this check cannot read"),
+        ("exec('import fcntl')\n", "test_case.py:1 runs code through exec(), which this check cannot read"),
+        ("VALUE = eval('1')\n", "test_case.py:1 runs code through eval(), which this check cannot read"),
+        ("from cases import load\nCASES = load()\n", "nested/__init__.py:1 imports pty"),
         ("def _posix():\n    import pty\n    return pty\n\nPTY = _posix()\n", "test_case.py:2 imports pty"),
         (
             "import pytest\nfrom lazy_helper import cases\n\n"
@@ -157,6 +173,8 @@ def test_the_check_refuses_a_posix_only_import_that_runs_on_windows(tmp_path: Pa
         "try:\n    import pwd, grp\nexcept (ModuleNotFoundError, KeyError):\n    pwd = grp = None\n",
         "import pytest\nfcntl = pytest.importorskip('fcntl')\nimport termios\n",
         "from importlib import resources\nimport json\nimport lazy_helper\n",
+        "import plaincases\n",
+        "import importlib\n\ndef later(name):\n    return importlib.import_module(name)\n",
         "def main():\n    import resource\n\nif __name__ == '__main__':\n    main()\n",
         "import importlib.util\nfrom pathlib import Path\nROOT = Path(__file__).parent.parent\n"
         "spec = importlib.util.spec_from_file_location('plain', ROOT / 'scripts' / 'plain.py')\n",
