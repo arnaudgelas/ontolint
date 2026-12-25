@@ -20,6 +20,7 @@ from ontolint.graph import (
 )
 from ontolint.ontolint import FIXES, SEVERITY, Linter, main
 from ontolint.rules import classes as classes_module
+from ontolint.rules.support import directed_edges
 
 TOOL_FAILURE_EXIT = 2
 PROPERTY_TEST_SETTINGS = settings(max_examples=150, deadline=None, print_blob=True)
@@ -62,7 +63,7 @@ def test_components_matches_mutual_reachability(
     """Tarjan output partitions every node exactly by mutual reachability."""
     nodes, edges = graph
 
-    components = Linter.components(nodes, edges)
+    components = strongly_connected_components(nodes, edges)
 
     assert set().union(*components) == set(nodes)
     assert sum(map(len, components)) == len(nodes)
@@ -112,16 +113,16 @@ def test_directed_edges_only_returns_allowed_rdf_edges(
         rdf_graph.add((source, RDFS.subClassOf, target))
     rdf_graph.add((EXTERNAL_NODE, RDFS.subClassOf, nodes[0] if nodes else EXTERNAL_NODE))
 
-    assert Linter.directed_edges(rdf_graph, RDFS.subClassOf, set(nodes)) == edges
+    assert directed_edges(rdf_graph, RDFS.subClassOf, set(nodes)) == edges
 
 
 def test_reachable_distinguishes_direct_paths_ignored_edges_and_missing_targets() -> None:
     left, middle, right = (URIRef(f"https://example.test/{name}") for name in ("left", "middle", "right"))
     adjacency = {left: {middle}, middle: {right}}
 
-    assert Linter.reachable(adjacency, left, right)
-    assert not Linter.reachable(adjacency, left, right, ignore=(middle, right))
-    assert not Linter.reachable(adjacency, right, left)
+    assert reachable(adjacency, left, right)
+    assert not reachable(adjacency, left, right, ignore=(middle, right))
+    assert not reachable(adjacency, right, left)
 
 
 @pytest.mark.parametrize(
@@ -174,7 +175,7 @@ def _reference_depths(nodes: list[URIRef], edges: set[tuple[URIRef, URIRef]]) ->
     children: dict[URIRef, set[URIRef]] = defaultdict(set)
     for child, parent in edges:
         children[parent].add(child)
-    cyclic = {n for comp in Linter.components(nodes, edges) if len(comp) > 1 for n in comp}
+    cyclic = {n for comp in strongly_connected_components(nodes, edges) if len(comp) > 1 for n in comp}
     memo: dict[URIRef, int] = {}
     processing: set[URIRef] = set()
 

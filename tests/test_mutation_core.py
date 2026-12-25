@@ -15,12 +15,12 @@ from rdflib import URIRef
 
 from ontolint import cli, engine
 from ontolint.adapters import robot as robot_adapter
-from ontolint.linter import Linter
 from ontolint.models import ExecutionStatus, Finding, RuleBackend, RuleExecution, RuleScope, RuleSpec, Severity
 from ontolint.paths import InputFile
 from ontolint.policy import Policy
 from ontolint.reporting import FileReport, Location, RunReport, exit_code, fingerprint, identity, render_report
 from ontolint.rules import builtin
+from ontolint.rules.support import local_name
 
 ROBOT_REPORT = (
     "OWL 2 DL Profile Report: Ontology and imports closure NOT in profile. The following violations are present:\n"
@@ -164,12 +164,12 @@ def test_run_adapter_dispatches_on_backend(
     assert [f.rule for f in found] == [expected.upper()]
 
 
-# --- linter -------------------------------------------------------------------------------------
+# --- rules.support ------------------------------------------------------------------------------
 
 
-def test_linter_local_name_returns_the_fragment() -> None:
-    assert Linter.local_name(URIRef("http://example.org/ns#Thing")) == "Thing"
-    assert Linter.local_name(URIRef("http://example.org/ns/Other")) == "Other"
+def test_local_name_returns_the_fragment() -> None:
+    assert local_name(URIRef("http://example.org/ns#Thing")) == "Thing"
+    assert local_name(URIRef("http://example.org/ns/Other")) == "Other"
 
 
 # --- reporting ----------------------------------------------------------------------------------

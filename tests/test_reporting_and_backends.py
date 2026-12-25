@@ -15,6 +15,7 @@ from rdflib.namespace import OWL, RDF, RDFS, SH, SKOS
 
 from ontolint import ontolint as ontolint_module
 from ontolint.ontolint import Finding, Linter, fingerprint, main
+from ontolint.rules.support import list_items
 
 EX = Namespace("https://example.test/")
 TOOL_FAILURE_EXIT = 2
@@ -127,7 +128,7 @@ def test_helpers_and_owl_edge_cases_have_safe_negative_outcomes() -> None:
     graph, shapes = Graph(), Graph()
     invalid_list = BNode()
     graph.add((invalid_list, RDF.first, EX.item))
-    assert Linter.list_items(graph, invalid_list) is None
+    assert list_items(graph, invalid_list) is None
     assert Linter(Graph()).local(BNode()) is False
     assert Finding("ONT001", "warning", "focus", "message", "fix").to_dict()["rule"] == "ONT001"
 
@@ -310,7 +311,7 @@ def test_equivalent_classes_and_valid_rdf_list_cover_hierarchy_edges() -> None:
     graph.add((head, RDF.first, left))
     graph.add((head, RDF.rest, RDF.nil))
 
-    assert Linter.list_items(graph, head) == [left]
+    assert list_items(graph, head) == [left]
     assert "CLS009" in {finding.rule for finding in Linter(graph).run()}
 
 
