@@ -1,5 +1,5 @@
 {
-  "description": "The findings each two-stage experiment of observe-sarif-fingerprints.yml is expected to retain, remove and add, counted by rule, as the ontolint of this checkout reports them (issue #402). The workflow lints with the release pyproject.toml names, so the summary compares the hosted reports with these counts and marks a row whose inputs drifted. tests/test_observe_sarif_alerts.py checks them against this checkout.",
+  "description": "The findings each two-stage experiment of observe-sarif-fingerprints.yml is expected to retain, remove and add, counted by rule, as the ontolint of this checkout reports them (issue #402). The workflow lints with the release pyproject.toml names, so the summary compares the hosted reports with these counts and marks a row whose rule counts drifted. tests/test_observe_sarif_alerts.py checks them against this checkout.",
   "inputs": {
     "kitchen-sink": {
       "experiments": [
