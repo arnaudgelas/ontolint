@@ -17,7 +17,11 @@ subclass typing, ``RuleContext.concepts``).  Specifications:
   collection, a class, a resource of another type, an untyped resource, a blank node, a resource typed with a
   subclass of ``skos:Concept``), through the per-finding severity (D2), decided by the maintainer on 2026-12-24
   (#281): S14 binds them all, but reporting them at error would fail ``--fail-on error`` on files it passed, for a
-  benefit the count of #195 did not measure (13 vocabularies, 180 labelled non-concepts, none with a pair).
+  benefit the counts of #195 and #282 did not measure (17 vocabularies, 6,100 labelled non-concepts, none with a
+  pair).  The error is kept to the resources the rule read before #281, the concepts of this module, so a blank
+  node typed ``skos:Concept`` is a warning too: it is not a concept for any SKOS rule (SKOS004 and SKOS005 do not
+  read it either), and an error would fail ``--fail-on error`` on a file that passed.  ``severity_overrides``
+  replaces both severities: it cannot keep the concepts at error and lower the others.
   Confidence certain, category deterministic: the triples violate integrity condition S14 ("A resource has no more
   than one value of skos:prefLabel per language tag").  Fixtures: tests/test_skos_specification.py,
   tests/test_spec_skos_errors.py and tests/fixtures/skos_nonconcept_preflabels.ttl.
