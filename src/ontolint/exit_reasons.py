@@ -20,11 +20,12 @@ from __future__ import annotations
 
 import argparse
 import sys
+from collections.abc import Iterable
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any, NoReturn
 
 from .escaping import one_line
-from .models import ExecutionStatus, RuleExecution
+from .models import ExecutionStatus, RuleExecution, RuleSpec
 from .redaction import redact_userinfo
 from .rules.registry import default_registry
 
@@ -128,8 +129,15 @@ def refuse(reason: ExitReason, *, announce: bool = True) -> int:
     return TOOL_FAILURE_EXIT
 
 
-def _evaluates_budgets(rule_id: str) -> bool:
-    """Whether the catalogue's rule ``rule_id`` checks the quality budgets (:attr:`RuleSpec.evaluates_budgets`)."""
+def _evaluates_budgets(rule_id: str, rules: Iterable[RuleSpec]) -> bool:
+    """Whether the rule ``rule_id`` checks the quality budgets (:attr:`RuleSpec.evaluates_budgets`).
+
+    Read from ``rules``, the specs of the registry the run used (:attr:`~ontolint.reporting.RunReport.rules`); from the
+    built-in catalogue only for a rule they do not hold (a report built by hand without its rules).
+    """
+    for spec in rules:
+        if spec.rule_id == rule_id:
+            return spec.evaluates_budgets
     registry = default_registry()
     return rule_id in registry and registry.get(rule_id).evaluates_budgets
 
@@ -141,8 +149,10 @@ def _timed_out(execution: RuleExecution) -> bool:
     return any(marker in execution.detail for marker in _TIMEOUT_MARKERS)
 
 
-def execution_reason(path: str, execution: RuleExecution) -> ExitReason:
+def execution_reason(path: str, execution: RuleExecution, rules: Iterable[RuleSpec] = ()) -> ExitReason:
     """The reason a rule execution that delivered no verdict gives (status ``failed`` or ``unsupported``).
+
+    ``rules`` are the specs of the registry the run used; whether the rule checks the budgets is read there first.
 
     The kind is the best the tool can say about the cause; the exit status does not depend on it.  A rule that checks
     the quality budgets gives ``budget_unmeasured``, whatever stopped it.  A timeout is one the backend raised as one
@@ -151,7 +161,7 @@ def execution_reason(path: str, execution: RuleExecution) -> ExitReason:
     """
     if execution.status is ExecutionStatus.UNSUPPORTED:
         kind = RULE_UNSUPPORTED
-    elif _evaluates_budgets(execution.rule_id):
+    elif _evaluates_budgets(execution.rule_id, rules):
         kind = BUDGET_UNMEASURED
     elif _timed_out(execution):
         kind = RULE_TIMEOUT
@@ -167,7 +177,7 @@ def report_reasons(report: RunReport) -> tuple[ExitReason, ...]:
     so the list is the same for the same run.  ``()`` for a run that exits 0 or 1.
     """
     return (
-        *(execution_reason(path, x) for path, x in report.broken),
+        *(execution_reason(path, x, report.rules) for path, x in report.broken),
         *(
             ExitReason(MEASUREMENT_FAILED, one_line(reason), path=one_line(path), measurement=one_line(measurement_id))
             for path, measurement_id, reason in report.failed_measurements

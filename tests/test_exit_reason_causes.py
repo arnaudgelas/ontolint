@@ -26,7 +26,7 @@ from test_validation_budget import SLOW_DATA, SLOW_SHAPES
 from ontolint import engine, exit_reasons, worker
 from ontolint.adapters import shacl
 from ontolint.cli import main
-from ontolint.exit_reasons import TOOL_FAILURE_EXIT, execution_reason
+from ontolint.exit_reasons import TOOL_FAILURE_EXIT, execution_reason, report_reasons
 from ontolint.models import ExecutionStatus, RuleExecution
 from ontolint.policy import Policy
 from ontolint.reporting import FileReport, RunReport, render_report, run_exit_code, to_json, to_sarif_report
@@ -234,11 +234,30 @@ def test_a_failed_budget_rule_is_budget_unmeasured_whatever_stopped_it() -> None
 
 
 def test_budget_unmeasured_follows_the_attribute_not_the_rule_id(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Without the run's rules (a record classified on its own), the built-in catalogue says."""
     moved = [replace(s, evaluates_budgets=s.rule_id == "LEX004") for s in default_registry().all()]
     monkeypatch.setattr(exit_reasons, "default_registry", lambda: RuleRegistry(moved))
     assert _kind(RuleExecution("LEX004", FAILED, "ValueError: x", timed_out=False)) == "budget_unmeasured"
     assert _kind(RuleExecution("METRIC014", FAILED, "ValueError: x", timed_out=False)) == "rule_failed"
     assert _kind(RuleExecution("NOT001", FAILED, "ValueError: x", timed_out=False)) == "rule_failed"
+
+
+def test_budget_unmeasured_comes_from_the_registry_the_run_used(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A run on a registry of its own is classified from that registry's specs, which the report carries, not from
+    the built-in catalogue: there, LEX004 does not evaluate the budgets and METRIC014 does."""
+
+    def boom(_ctx: Any) -> None:
+        raise ValueError("it broke")
+
+    custom = RuleRegistry(replace(s, evaluates_budgets=s.rule_id == "LEX004") for s in default_registry().all())
+    for rule in ("LEX004", "METRIC014"):
+        use_family_runner(monkeypatch, custom.get(rule).module, boom)
+    selected = custom.select(["LEX004", "METRIC014"])
+    ctx = engine.build_context(Graph(), None, Policy())
+    result = engine.execute(ctx, ["LEX004", "METRIC014"], registry=custom)
+    report = RunReport((FileReport("a.ttl", "a.ttl", result.findings, result.executions),), selected)
+    kinds = {r.rule: r.kind for r in report_reasons(report)}
+    assert kinds == {"LEX004": "budget_unmeasured", "METRIC014": "rule_failed"}
 
 
 def test_exit_reasons_names_no_rule_in_its_code() -> None:
