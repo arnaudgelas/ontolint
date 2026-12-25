@@ -84,7 +84,7 @@ jobs:
           <http://example.org/o> a owl:Ontology .
           <http://example.org/A> a owl:Class .
           TTL
-            uv run python -m ontolint.ontolint validation-logs/smoke.ttl \
+            uv run python -m ontolint validation-logs/smoke.ttl \
               --owl-profile DL --robot-image "$ROBOT_IMAGE"
           } 2>&1 | tee validation-logs/docker-smoke.log
 
