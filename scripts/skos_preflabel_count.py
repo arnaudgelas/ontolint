@@ -169,7 +169,8 @@ def render(results: dict[str, Any]) -> str:
         "",
         "| Repository | RDF files parsed (not parsed, skipped) | Files with a preferred label | Labelled concepts "
         "| Labelled non-concepts | Concept pairs with several labels in one language | SKOS001 errors "
-        "| Non-concept pairs (owned ones are SKOS001 warnings since #281) | Files that newly fail a warning gate |",
+        "| Non-concept pairs (SKOS001 warnings since #281, unless of another namespace) "
+        "| Files that newly fail a warning gate |",
         "| --- " * 9 + "|",
     ]
     for name, t, (ok, bad, skipped) in rows:

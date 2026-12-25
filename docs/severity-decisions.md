@@ -408,6 +408,12 @@ SHQ003 1,244 / 412.
   stays error, so `--list-rules`, SARIF `defaultConfiguration` and `severity_overrides` act on error. The 17-vocabulary `check` gives
   the same counts after the change: 0 findings added. Commit: `fix: apply SKOS001 to every resource with a skos:prefLabel,
   non-concepts as warnings (#281)`.
+  * *A blank node typed `skos:Concept` is a warning.* The error is kept to the resources SKOS001 read before, the owned IRIs typed
+    `skos:Concept` that SKOS004 and SKOS005 also read; no SKOS rule takes a blank node for a concept, and an error would fail
+    `--fail-on error` on a file that passed. So `--fail-on error` can pass a blank-node concept and fail the same pair on an IRI
+    (pinned in `tests/test_skos_specification.py` and `tests/test_severity_decisions.py`).
+  * *The override is per rule.* `severity_overrides: {"SKOS001": ...}` sets both severities; a user who wants the old exit code of a
+    warning gate on a non-concept pair uses a baseline entry or `ignore`, not an override.
 
 ## Approval checklist for the specifications
 

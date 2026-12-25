@@ -41,7 +41,7 @@ at error and the six others at warning, one finding each (flipped on purpose by 
 
 ### Per repository
 
-| Repository | RDF files parsed (not parsed, skipped) | Files with a preferred label | Labelled concepts | Labelled non-concepts | Concept pairs with several labels in one language | SKOS001 errors | Non-concept pairs (owned ones are SKOS001 warnings since #281) | Files that newly fail a warning gate |
+| Repository | RDF files parsed (not parsed, skipped) | Files with a preferred label | Labelled concepts | Labelled non-concepts | Concept pairs with several labels in one language | SKOS001 errors | Non-concept pairs (SKOS001 warnings since #281, unless of another namespace) | Files that newly fail a warning gate |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | skosify | 4 (1, 0) | 3 | 18 | 0 | 0 | 0 | 0 | 0 |
 | skohub-vocabs | 11 (0, 0) | 9 | 707 | 4 | 0 | 0 | 0 | 0 |
