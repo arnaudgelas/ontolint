@@ -143,8 +143,13 @@ def run_bounded(task: WorkerTask, seconds: float, *, name: str) -> dict[str, Any
         _stop(process)
     reply = _json_object(raw, name)
     if "worker_error" in reply:
-        cause_type, detail, timed_out = reply["worker_error"]
-        raise WorkerFailed(str(cause_type), str(detail), timed_out=timed_out is True)
+        # The parent and its worker run the same code, so the shape never varies; a reply of another shape is a
+        # broken worker, said as one, not an unpacking error of the parent's.
+        match reply["worker_error"]:
+            case [cause_type, detail, bool(timed_out)]:
+                raise WorkerFailed(str(cause_type), str(detail), timed_out=timed_out)
+            case _:
+                raise WorkerGone(f"the {name} worker sent an error that is not [type, detail, timed out]")
     return reply
 
 

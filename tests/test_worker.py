@@ -199,6 +199,25 @@ def test_a_reply_that_is_not_a_json_object_is_gone(raw: bytes) -> None:
         run_bounded(RawTask(raw), GENEROUS, name="x")
 
 
+@pytest.mark.parametrize(
+    "error",
+    [["ValueError", "bad input"], ["ValueError", "bad input", "true"], ["ValueError", "bad input", False, 1], "boom"],
+)
+def test_an_error_reply_of_another_shape_is_a_broken_worker(error: object) -> None:
+    """Not an unpacking error of the parent's, nor a timeout read from a truthy value that is not ``true``."""
+    raw = json.dumps({"worker_error": error}).encode()
+    with pytest.raises(WorkerGone, match=r"^the x worker sent an error that is not \[type, detail, timed out\]$"):
+        run_bounded(RawTask(raw), GENEROUS, name="x")
+
+
+@pytest.mark.parametrize("timed_out", [True, False])
+def test_an_error_reply_carries_the_worker_s_timeout_flag(timed_out: bool) -> None:
+    raw = json.dumps({"worker_error": ["Halted", "gave up", timed_out]}).encode()
+    with pytest.raises(WorkerFailed) as info:
+        run_bounded(RawTask(raw), GENEROUS, name="x")
+    assert (info.value.cause_type, info.value.detail, info.value.timed_out) == ("Halted", "gave up", timed_out)
+
+
 # --- the worker's entry point, in this process --------------------------------------------------------------------
 
 
