@@ -16,6 +16,8 @@ from __future__ import annotations
 import contextlib
 import io
 import json
+import os
+import subprocess
 import sys
 from collections.abc import Callable
 from importlib import resources
@@ -257,28 +259,50 @@ def test_a_timing_no_report_holds_changes_nothing_but_a_warning_on_stderr(
     assert added[0].endswith("a later release refuses it (exit 2)")
 
 
+def _holds_timing(fmt: str, text: str) -> bool:
+    """Whether a report of format ``fmt`` holds the timing, where that format puts it."""
+    if fmt == "json":
+        return "timing" in json.loads(text)
+    if fmt == "sarif":
+        return "ontolintTiming" in json.loads(text)["runs"][0]["invocations"][0]["properties"]
+    return any(line.startswith("Timing: total ") for line in text.splitlines())  # the text footer
+
+
 @pytest.mark.parametrize(
-    "extra",
+    ("primary", "secondary"),
     [
-        [],
-        ["--format", "json"],
-        ["--format", "sarif"],
-        ["--format", "markdown", "--also-write", "json={dir}/run.json"],
-        ["--format", "markdown", "--also-write", "sarif={dir}/run.sarif"],
-        ["--format", "markdown", "--also-write", "text={dir}/run.txt"],
-        ["--format", "json", "--also-write", "markdown={dir}/summary.md"],
+        ("text", None),
+        ("json", None),
+        ("sarif", None),
+        ("markdown", "json"),
+        ("markdown", "sarif"),
+        ("markdown", "text"),
+        ("json", "markdown"),
     ],
     ids=["text", "json", "sarif", "markdown-beside-json", "markdown-beside-sarif", "markdown-beside-text", "json-md"],
 )
-def test_a_timing_some_report_holds_gives_no_warning(
-    extra: list[str], monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+def test_a_timing_some_report_holds_gives_no_warning_and_every_report_but_markdown_holds_it(
+    primary: str, secondary: str | None, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
-    argv = ["clean.ttl", "--fail-on", "never", "--timing", *(a.replace("{dir}", str(tmp_path)) for a in extra)]
-    code, _out, err = _streams(argv, monkeypatch)
-    assert code == 0
-    assert "TOOL002" not in err
-    if extra[-1:] == ["json={dir}/run.json"]:  # the timing went to the file beside the Markdown summary
-        assert "timing" in json.loads((tmp_path / "run.json").read_text(encoding="utf-8"))
+    second = tmp_path / "second"
+    also = ["--also-write", f"{secondary}={second}"] if secondary else []
+
+    def run(timing: bool) -> tuple[int, str, str, str]:
+        second.unlink(missing_ok=True)
+        argv = ["clean.ttl", "--fail-on", "never", "--format", primary, *also, *(["--timing"] if timing else [])]
+        code, out, err = _streams(argv, monkeypatch)
+        return code, out, err, second.read_text(encoding="utf-8") if secondary else ""
+
+    plain, timed = run(False), run(True)
+    assert timed[0] == 0
+    assert "TOOL002" not in timed[2]
+    reports = [(primary, timed[1], plain[1]), *([(secondary, timed[3], plain[3])] if secondary else [])]
+    for fmt, with_timing, without in reports:
+        if fmt == "markdown":  # never holds it: byte for byte the run without --timing
+            assert with_timing == without
+        else:
+            assert _holds_timing(fmt, with_timing), fmt
+            assert not _holds_timing(fmt, without), fmt
 
 
 def test_with_no_stderr_the_warning_is_dropped_and_stdout_keeps_its_bytes(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -288,6 +312,58 @@ def test_with_no_stderr_the_warning_is_dropped_and_stdout_keeps_its_bytes(monkey
     with contextlib.redirect_stdout(out):
         code = main(["clean.ttl", "--format", "markdown", "--timing"], clock=FakeClock())
     assert (code, out.getvalue()) == plain[:2]
+
+
+def _markdown_run(
+    *, timing: bool, stderr: int | None = None, redirect: str | None = None, extra: tuple[str, ...] = ()
+) -> tuple[int, bytes]:
+    """Exit status and stdout bytes of ``python -m ontolint clean.ttl --format markdown [--timing]`` in a process."""
+    command = [sys.executable, "-m", "ontolint", str(FIXTURES / "clean.ttl"), "--format", "markdown", *extra]
+    command += ["--timing"] if timing else []
+    if redirect is not None:  # run it through a POSIX shell redirection, exactly as a user types it
+        command = ["/bin/sh", "-c", f'exec "$@" {redirect}', "sh", *command]
+    done = subprocess.run(command, stdout=subprocess.PIPE, stderr=stderr, check=False)  # noqa: S603
+    return done.returncode, done.stdout
+
+
+posix_only = pytest.mark.skipif(
+    sys.platform == "win32", reason="needs /bin/sh for `2>&-`, and Windows reports a closed pipe as OSError (EINVAL)"
+)
+
+
+@posix_only
+def test_with_stderr_closed_by_the_shell_stdout_and_the_exit_status_are_those_of_the_run_without_timing() -> None:
+    """``ontolint clean.ttl --format markdown --timing 2>&-``: Python starts with no ``sys.stderr``."""
+    plain = _markdown_run(timing=False, redirect="2>&-")
+    assert plain[0] == 0 and plain[1].startswith(b"## ")
+    assert _markdown_run(timing=True, redirect="2>&-") == plain
+
+
+PIPE_CLOSED = 141  # what a diagnostic of the run written to a stderr with no reader gives (test_cli_broken_pipe.py)
+
+
+@posix_only
+@pytest.mark.parametrize(
+    ("extra", "expected"),
+    [((), 0), (("--base", "https://nowhere.example/"), PIPE_CLOSED)],
+    ids=["no-other-diagnostic", "a-later-diagnostic-still-gives-141"],
+)
+def test_with_no_reader_on_stderr_stdout_and_the_exit_status_are_those_of_the_run_without_timing(
+    extra: tuple[str, ...], expected: int
+) -> None:
+    """``2>&1 | head``-like: the warning finds no reader and changes nothing; a diagnostic of the run still is 141."""
+
+    def run(timing: bool) -> tuple[int, bytes]:
+        read_end, write_end = os.pipe()
+        os.close(read_end)  # before the run starts, so the warning's write fails whatever the timing
+        try:
+            return _markdown_run(timing=timing, stderr=write_end, extra=extra)
+        finally:
+            os.close(write_end)
+
+    plain = run(False)
+    assert plain[0] == expected
+    assert run(True) == plain
 
 
 def test_without_the_flag_markdown_and_a_comparison_give_no_warning(
