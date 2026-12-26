@@ -150,8 +150,42 @@ rule (exit 2), several files, module grouping, a profile), the rule listing, the
 
 The same samples also validate against the shipped JSON Schema of the lint report, `ontolint/schemas/lint-report.v1.schema.json`
 (`tests/test_report_schema.py`, issue #171); the other documents have their own (issue #172): `rule-listing.v1`, `rule-detail.v1`, `quality-snapshot.v1` (closed to unknown keys where its reader is,
-since ontolint itself reads it; the reader also checks cross-field invariants a schema cannot express) and `baseline.v2` (open: its reader ignores sections it does not know; a writer-only schema, see the next section), all in `ontolint/schemas/`
-(`tests/test_document_schemas.py`).
+since ontolint itself reads it; the reader also checks cross-field invariants a schema cannot express) and `baseline.v2` (open: its reader ignores sections it does not know; a writer-only schema, see [the two documents ontolint reads](#the-two-documents-ontolint-reads-issue-265)), all in `ontolint/schemas/`
+(`tests/test_document_schemas.py`). `tests/test_report_schema_policy.py` validates every sample of every manifest against the schema of its
+document (SARIF against the OASIS schema), so a sample set or a document kind added later is covered without a new test.
+
+## What the schemas leave open (issue #264)
+
+**No object of an open document is closed, on documents.** For the lint report, the rule listing, the rule detail and the baseline file,
+`tests/test_report_schema_policy.py` adds a key the schema does not know to every object of every frozen sample (and of the current
+outputs that carry the objects added since 0.16.0: `exit`, `catalogue`, `rule_counts`, `timing`, `measurement_partitions`), and each
+document still validates. The same test closes each object definition of each schema in turn (`additionalProperties: false`) and requires
+that a sample then fails, so no definition escapes the check. Two kinds of object are left out, because their key names are not field
+names: maps whose keys are data (the hashes of a baseline, the times under `timing`, the evidence of a finding, whose keys are its backend's) and objects keyed by a
+closed enumeration (`summary`, the entries of `module_summary`, `execution_summary`), where a new key is a new value of that enumeration,
+which is breaking (table above). The quality snapshot is closed where its reader is and is not part of this check.
+
+**`findings[].evidence` is not a typed contract.** One rule writes it today, `SHACL001` (family `SHACL`); no other family writes one.
+Its keys are pySHACL's result properties under their SHACL names ([validation guide](validation.md)): that page describes what the current
+release writes, not a promise. They follow the backend (a pySHACL that writes result annotations adds keys, which a canary test is waiting
+for), the lint report's schema types `evidence` only as an object, and the compatibility check above compares it as a map (`{*}`). A
+consumer may display it, must not rely on its inner shape, and must expect another rule to write an `evidence` of another shape; a change
+of its inner keys is not a breaking change of the lint report and bumps no version. Rejected: a typed `evidence` schema per rule family (one
+family writes it, no known consumer parses it: GitHub code scanning ignores SARIF property bags, see the [Action guide](github-action.md);
+and it would make the backend's vocabulary part of the report version). Revisit when a second family writes evidence or a consumer needs
+to parse it.
+
+**The `before` and `after` of a quality comparison are typed by the measurement.** Each is the measurement as `files[].measurements[]` writes
+it, without the identity the comparison entry already carries (`id`, `definition_version`, `kind`, `population`): `numerator` and
+`denominator` (and `by_namespace` when written) for a ratio, `value` for a count, `buckets` for a histogram. A consumer may rely on that
+shape under the same rules as the measurement's own keys. The schema types the two only as objects, because the kind that decides their
+keys is one level up; `tests/test_report_schema_policy.py` puts the identity back and validates each side as a measurement, and the key
+paths of the samples are pinned by `tests/test_report_compatibility.py` like any other.
+
+**A version bump is a new schema file.** A schema is named `<document>.v<N>.schema.json`, and `N` is the version its `const` pins. A
+release that bumps a document's version key ships the new version under the new name (`lint-report.v2.schema.json`): the tests fail when the
+code writes a version with no file of that name, and when a file pins a version its name does not say, so the `const` of
+`lint-report.v1.schema.json` cannot be edited to 2 instead.
 
 ## The two documents ontolint reads (issue #265)
 

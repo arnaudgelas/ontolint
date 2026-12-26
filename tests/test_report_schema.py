@@ -243,18 +243,6 @@ def test_a_measurement_must_match_its_kind_and_a_reason_excludes_a_value(monkeyp
         assert _invalid(copied)
 
 
-def test_an_unknown_key_is_accepted_at_every_level(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Additive evolution: a consumer's schema check must not break when a later release adds a key."""
-    document = _document(monkeypatch, "--measurements")
-    document["forecast"] = {"rule_count": 1}
-    document["findings"][0]["tags"] = ["x"]
-    document["rules"][0]["owner"] = "y"
-    document["files"][0]["timing"] = {"seconds": 0.1}
-    document["files"][0]["executions"][0]["seconds"] = 0.1
-    document["files"][0]["measurements"][0]["unit"] = "terms"
-    assert not _invalid(document)
-
-
 def _sample(name: str) -> dict[str, Any]:
     return json.loads((SAMPLES / name).read_text(encoding="utf-8"))
 
