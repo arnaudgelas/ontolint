@@ -92,11 +92,16 @@ def sha256(data: bytes) -> str:
 def materialise(source: Path, target: Path) -> dict[str, Any]:
     """Option F's step: write ``source`` without its ``owl:imports`` to ``target``; say what went in and what came out.
 
-    The copy is the remaining triples as sorted N-Triples, so the same original always gives the same bytes.
+    The copy is the remaining triples as sorted N-Triples, so the same original always gives the same bytes.  A blank
+    node would be written under a label rdflib draws at random, so a root that has one is refused rather than recorded
+    under a SHA-256 that the next run cannot repeat.
     """
-    from rdflib import Graph, URIRef  # noqa: PLC0415 -- only this step needs it
+    from rdflib import BNode, Graph, URIRef  # noqa: PLC0415 -- only this step needs it
 
     graph = Graph().parse(source, format="turtle")
+    if any(isinstance(term, BNode) for triple in graph for term in triple):
+        msg = f"{source.name}: a blank node has no stable N-Triples label, so its copy would not repeat"
+        raise ValueError(msg)
     imports = URIRef(OWL_IMPORTS)
     dropped = sorted(str(iri) for iri in graph.objects(None, imports))
     graph.remove((None, imports, None))
@@ -116,6 +121,10 @@ def observe_materialised(image: str, name: str) -> dict[str, Any]:
         entry["commands"] = {
             label: reduce(command, measure.run_once(directory, copy.name, command)) for label, command in COMMANDS
         }
+        after = sha256(copy.read_bytes())
+    if after != entry["copy_sha256"]:  # ADR 0001 section 4, point 3: every run read the bytes hashed before the first
+        msg = f"{name}: the materialised copy changed during the runs ({entry['copy_sha256']} before, {after} after)"
+        raise RuntimeError(msg)
     return entry
 
 
