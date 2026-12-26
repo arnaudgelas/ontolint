@@ -392,5 +392,5 @@ each of `handoff-fp` and `handback-fp`, in both runs. Condition 2 reads *no* (`f
 makes that row evidence of nothing. For condition 6, the three results without a region (ONT002, LEX007, SEC007) were
 on an alert after every kitchen-sink upload, with and without the flag. The analysis names no line for them, and those
 numbers were also taken over from the 2026-12-23 run. **Conditions 2 and 6 are therefore still to be read, and only a
-run on a ref whose uploads cannot meet another ref's alerts can read them (#TBD).** Neither run does that, and a new
+run on a ref whose uploads cannot meet another ref's alerts can read them (#534).** Neither run does that, and a new
 branch alone does not either. The flag stays opt-in.
