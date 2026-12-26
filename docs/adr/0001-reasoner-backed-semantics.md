@@ -1,23 +1,27 @@
 # ADR 0001: Reasoner-backed semantics (SEM\*)
 
-- **Status:** Accepted (issue #176). The maintainer answered every open question on 2026-12-26 and accepted the ADR
-  in the change that records those answers and removes the options not picked ("Rejected options"). Two points decided
-  earlier stand: a disagreement between the image labels and `robot --version` refuses a verdict (2026-12-24, issue
-  #370) and every check pays for the profile run (2026-12-26, issue #369, PR #519). Accepted binds an implementation
-  that does not exist yet: nothing below is implemented unless the text says so.
+- **Status:** Accepted (issue #176): the design is approved, nothing of it is implemented. The maintainer answered the
+  questions this ADR put on 2026-12-26 (questions 1 to 4, 6, 7a, 7b, 8, 9a, 9b) and accepted the ADR in the change that
+  records the answers and removes the options not picked ("Rejected options"). Two points decided earlier stand: a
+  disagreement between the image labels and `robot --version` refuses a verdict (2026-12-24, issue #370) and every check
+  pays for the profile run (2026-12-26, issue #369, PR #519). No open question remains. "Accepted" says what the
+  SEM002 and SEM003 adapter must do; it is not evidence that anything does it.
 - **Binds:** SEM002 and SEM003, the adapter that runs them, and the rules that consume its classification (COMP016,
-  COMP017, ALIGN010). It does not change SEM001, which keeps the contract of `docs/rules/sem.md`; section 7 lists where
-  SEM001 differs from the rules below and why that is a decision of its own.
+  COMP017, ALIGN010). It does not change SEM001's own contract (`docs/rules/sem.md`: when it runs, on which graph, with
+  which profile, and that it gives its verdict on any image), and a SEM002 or SEM003 check never reports SEM001
+  (question 9a, section 5); section 7 lists where SEM001 differs from the rules below.
 - **Question:** which reasoners and profiles, who owns the container image, what a report records, the budgets and failure
   classes, the separation of profile and consistency checks, and what COMP016, COMP017 and ALIGN010 may expect.
 - **Not in scope:** the wording, severity or category of SEM002 to SEM007 (each gets its own specification when it is
   implemented), or any other decision gate (#33 and the rest stay closed to work, as #35 says).
-- **How to read this document:** the Context section (observations, with their limits) is evidence. "Decision" is
-  normative. Only the points marked "maintainer, 2026-12-26, question N" (Q1 to Q4, Q6, Q7a, Q7b) and the two marked
-  with issue #369 or #370 are the maintainer's own answers. A point marked "consequence of question N" follows from such
-  an answer and adds no choice. Every other point, marked "adopted with the ADR" or not marked, was proposed in this ADR
-  before acceptance without being put as a question, and accepting the ADR makes it binding. "Rejected options" records
-  what was not picked and why. The acceptance table is normative (see there).
+- **How to read this document:** only the "Decision" section (sections 1 to 7) and the "Acceptance table" are
+  normative. The Context (observations, with their limits), "Rejected options", "Consequences" and "Risks and limits"
+  are not: an observation is evidence and never becomes a rule by acceptance. Inside "Decision", the points marked
+  "maintainer, 2026-12-26, question N" (Q1 to Q4, Q6, Q7a, Q7b, Q8, Q9a, Q9b) and the two marked with issue #369 or #370
+  are the maintainer's own answers. A point marked "consequence of question N" follows from such an answer and adds no
+  choice. Every other point of "Decision", marked "adopted with the ADR" or not marked, was proposed in this ADR before
+  acceptance without being put as a question, and accepting the ADR makes it binding, as accepting any ADR makes its
+  decision binding. "Rejected options" records what was not picked and why.
 
 ## Context
 
@@ -130,7 +134,7 @@ Consequences that shape the decision:
 
 - **HermiT is the default; ELK runs only on request** (maintainer, 2026-12-26, question 1). SEM002 and SEM003 run HermiT
   unless the user asks for ELK (`--reasoner ELK`). HermiT's profile run is `--profile DL`, ELK's `--profile EL`, so ELK
-  gives a verdict only on input the EL profile run accepts; on any other input its check is `unsupported` (input), never
+  gives a verdict only on input the EL profile run accepts; on any other input its check is `unsupported` (`unsupported_kind`: `input`), never
   a pass or a finding (row 7 of section 4). Evidence (#348): both are far inside the budget, so speed did not decide;
   the DL gate accepts 9 of the 21 corpus files, the EL gate 2.
 - No automatic fallback from one reasoner to the other, because the two give different completeness and a fallback
@@ -143,14 +147,15 @@ graph first. There is no route to a pass without it.
 
 **Every check pays for the profile run (maintainer, issue #369, question 5).** SEM002 and SEM003 have no
 findings-only mode that skips it. Each check makes two container runs on the same graph, the profile run and then the
-reasoner run (besides the `robot --version` run of section 3, which reads no input), and a semantic outcome of the reasoner run (rows 9 and 10 of section 4) counts only when the profile run
+reasoner run (besides the `robot --version` run of section 3, which reads no input), and a semantic outcome of the
+reasoner run (rows 9 and 10 of section 4) counts only when the profile run
 accepted the input (rows 7 and 8 come first). So a finding, like a pass, is only ever about input that the profile run
 accepted, and a check that finds nothing is either a `pass` or not `executed`; there is no third result. The reasons:
 
 - The run is cheap: 0.8 to 1.3 s on the corpus, 10 to 70 % on top of `reason` (#348, Context).
 - A findings-only mode would need a status contract of its own that the profile run otherwise gives for free: a
   coherent file with no finding would have no row in the outcome table (not `pass`, which needs the profile run; not
-  `unsupported` (input), which only the profile run can establish), the dependent rules of section 6 could consume none
+  `unsupported` (`unsupported_kind`: `input`), which only the profile run can establish), the dependent rules of section 6 could consume none
   of its results, and its findings would be about input no run had checked against the profile, which observation 2 (ELK
   on the EL part of a non-EL file) and observation 3 (silence on OWL Full) show is not the same evidence.
 - On input the profile run accepts, a findings-only mode gives the same findings; the only ones it would add are
@@ -186,15 +191,17 @@ accepted, and a check that finds nothing is either a `pass` or not `executed`; t
   2. they agree, but on a version other than the one the parser is pinned for (maintainer, 2026-12-26, question 7a);
   3. the image has no provenance labels, so a label reads `unknown` (maintainer, 2026-12-26, question 7b). Either label
      read `unknown` counts (consequence of question 7b: an image with one label is not one the Dockerfile built). A
-     label that is absent is not filled from the Dockerfile or from `robot --version`.
+     label that is absent is not filled from the Dockerfile or from `robot --version`;
+  4. the version label is the pinned one, but the `robot.jar` SHA-256 label is not the Dockerfile's `ROBOT_SHA256`
+     (maintainer, 2026-12-26, question 8): another binary under the same version. The reason names both SHA-256 values.
 
-  The reason is the same for all three: the strict message parser of section 4 is written for one ROBOT version, so a
+  The reason is the same for all four: the strict message parser of section 4 is written for one ROBOT version, so a
   binary that is not shown to be that version is not read, and neither value is corrected to match the other. The
   pinned version is the `ROBOT_VERSION` of `docker/robot/Dockerfile`, the only version ontolint pins today; the parser
   carries it, and a test ties the two, as `tests/test_robot_image.py` ties the labels to the build arguments (adopted
   with the ADR). The `robot --version` run is a container the check starts, so it counts against the check's one budget
-  (consequence of question 6). Whether reading the labels (`docker image inspect`, not a container run) counts too is
-  not decided; it is short and bounded by its own timeout today.
+  (consequence of question 6). Reading the labels (`docker image inspect`, not a container run) counts against the same
+  budget (maintainer, 2026-12-26, question 9b), so no part of the check runs outside it.
 - Findings are sorted by IRI. ROBOT's own order is not trusted.
 - A reasoner result that depends on time or on a random seed is a failure of this requirement and is reported as `failed`.
   (Neither HermiT nor ELK is known to be nondeterministic. Measured: `reason` repeats exactly on EMMO and CCO, see the
@@ -208,7 +215,8 @@ accepted, and a check that finds nothing is either a `pass` or not `executed`; t
   Reasoning may need more than conversion does; raising a default is a separate decision and needs a measurement on the
   corpus (`docs/validation/`), not a guess.
 - **One budget for the whole check** (maintainer, 2026-12-26, question 6): every container the check starts (the
-  profile run and the reasoner run, and the `robot --version` run as a consequence) counts against one `--robot-timeout`, so the
+  profile run and the reasoner run, and the `robot --version` run as a consequence), and the label read (question 9b),
+  count against one `--robot-timeout`, so the
   precondition cannot double the time a user asked for. Exceeding it is `failed` (timeout).
 - A pass is never inferred from exit status or silence alone. It is built from two positive records, both read back and
   parsed by the adapter: the profile report that accepts the input (`[Ontology and imports closure in profile]`, measured
@@ -256,13 +264,13 @@ accepted, and a check that finds nothing is either a `pass` or not `executed`; t
 
   | Order | Condition | Status | Outcome |
   |---|---|---|---|
-  | 1 | Docker or the requested reasoner is not available | `unsupported` (environment) | none |
+  | 1 | Docker or the requested reasoner is not available | `unsupported` (`unsupported_kind`: `environment`) | none |
   | 2 | the one budget of the check exceeded | `failed` (timeout) | none |
   | 3 | evidence of an abnormal end: image missing, an exit other than 0 or 1, a Java exception, a stack trace or `OutOfMemoryError` on either stream, even next to a known message | `failed` | none |
-  | 4 | the image's provenance does not agree with the parser (section 3: labels absent, labels and `robot --version` disagree, or both name a version other than the pinned one); the reason names the values read | `failed` | none |
+  | 4 | the image's provenance does not agree with the parser (section 3: labels absent, labels and `robot --version` disagree, both name a version other than the pinned one, or the jar SHA-256 label is not the pinned one); the reason names the values read | `failed` | none |
   | 5 | the binding of the runs is broken: an output directory not empty before a run, or the SHA-256 of the input copy after the last run differs from the one recorded before the first (points 1 and 3 above) | `failed` | none |
   | 6 | the input cannot be loaded: `INVALID ONTOLOGY FILE`, `UnloadableImportException` | `failed` | none |
-  | 7 | profile run exits 1 with a report for the requested profile that says `NOT in profile` and lists violations | `unsupported` (input) | none |
+  | 7 | profile run exits 1 with a report for the requested profile that says `NOT in profile` and lists violations | `unsupported` (`unsupported_kind`: `input`) | none |
   | 8 | profile run gives anything but exit 0 with the accepting report for the requested profile (`OWL 2 DL Profile Report: [Ontology and imports closure in profile]` for HermiT, `OWL 2 EL Profile Report: ...` for ELK; point 2 above) | `failed` | none |
   | 9 | reasoner run is a complete adverse verdict (above) | `executed` | SEM002 or SEM003 findings |
   | 10 | reasoner run exits 0, prints nothing, and the ontology it wrote to its fresh output path is read back and parsed | `executed` | `pass` |
@@ -276,7 +284,9 @@ accepted, and a check that finds nothing is either a `pass` or not `executed`; t
   if it appears anyway, the run did not load the graph it was given (consequence of question 4).
 - Two kinds of `unsupported` are kept apart in the report, because they differ in what the user can do: the environment
   cannot run the check (row 1, fix the environment) and the input is outside the reasoner's profile (row 7, change the
-  input or the reasoner) (adopted with the ADR; the record's shape is #372).
+  input or the reasoner) (adopted with the ADR). The report records them as `unsupported_kind`, `environment` or
+  `input` (SARIF `ontolintUnsupportedKind`), which exists on `main` since #372; only the `input` kind waits for this
+  adapter.
 - **A run that asked for a reasoner fails when the check gives no verdict** (maintainer, 2026-12-26, question 3):
   `unsupported` of either kind and `failed`, a timeout included, are gated alike and exit 2 for a requested rule, as
   every requested rule that is `unsupported` or `failed` does today. The same request therefore never gates differently
@@ -287,9 +297,19 @@ accepted, and a check that finds nothing is either a `pass` or not `executed`; t
 ### 5. Profile compliance and consistency stay apart
 
 SEM001 says whether the file is inside a profile. SEM002 and SEM003 say what a reasoner concludes. They are separate rules
-with separate switches (`--owl-profile`, `--reasoner`), and one never implies the other (adopted with the ADR). Whether
-the profile run inside a SEM002 or SEM003 check may also report SEM001 when `--owl-profile` was not given is not
-decided; the implementing change states its choice for review. The README
+with separate switches (`--owl-profile`, `--reasoner`), and one never implies the other (adopted with the ADR).
+
+**The profile run inside a SEM002 or SEM003 check does not report SEM001** (maintainer, 2026-12-26, question 9a,
+revised the same day: the first answer, report SEM001, conflicts with SEM001's contract on input graph, profile,
+trigger and provenance; see section 7). That run reads the materialised copy without imports, where SEM001 reads the
+original file with the imports ROBOT resolves beside it (measured: `import-el-outside-root.ttl` is rejected for EL as
+given and accepted as a copy); its profile is the reasoner's (DL or EL), not the user's `--owl-profile`; it runs
+without `--owl-profile`, under which SEM001 is `skipped`; and it refuses an image SEM001 accepts (section 3). Its
+rejection is reported as SEM002 or SEM003 `unsupported` (`unsupported_kind`: `input`), with the profile report in its
+detail. SEM001's contract, trigger and fingerprints are unchanged, and a SEM001 the user excluded (`--ignore`, a
+`--select` without it, `ignored_rules`) stays excluded.
+
+The README
 already says the two are separate questions; when `--reasoner` ships, it also says, in one sentence, that a file can be
 inside OWL 2 DL and inconsistent, and consistent and outside DL.
 
@@ -312,7 +332,8 @@ the run (both measured above, and committed as fixtures). So:
   fresh output directory, and checks that the copy's SHA-256 after the last run is the one taken when it was written. On
   every copy both profile runs accept and HermiT and ELK exit 0 silently, writing the reasoned ontology. On the originals
   the same commands fail (`import-unresolvable.ttl`, `import-remote.ttl`), or HermiT and ELK report `The ontology is
-  inconsistent` (`import-inconsistent-root.ttl`), or the EL profile run rejects the root (`import-el-outside-root.ttl`) for an axiom of its import, while ELK on the
+  inconsistent` (`import-inconsistent-root.ttl`), or the EL profile run rejects the root
+  (`import-el-outside-root.ttl`) for an axiom of its import, while ELK on the
   same root, with the import loaded, exits 0 silently and writes its output (observation 2 on the closure).
   The same original file therefore gets two verdicts, one per scope; this ADR adopts the copy's. The copy in the fixtures
   is made by the fixture script, a stand-in: ontolint has no materialisation step yet.
@@ -352,7 +373,10 @@ four ways:
 
 SEM001 is left out because its contract is released behaviour that users gate on: applying 1 and 2 would turn runs that
 pass today into exit 2 for every user whose image predates #373, which needs its own decision and release note. Whether
-SEM001 adopts any of the four is a separate decision, not part of this acceptance.
+SEM001 adopts any of the four is a separate decision, not part of this acceptance. So the same unlabelled image is
+accepted by SEM001 and refused by SEM002 and SEM003 on purpose: SEM001 shipped accepting any image and users rely on it,
+while SEM002 and SEM003 have no users yet, so the strict rule takes no passing run from anyone. The two would agree only
+after that separate decision.
 
 ## Rejected options
 
@@ -381,10 +405,12 @@ Kept so that a later reader does not reopen them without new evidence:
 
 ## Acceptance table (normative)
 
-This table is normative (adopted with the ADR): it is the acceptance criterion of the SEM002 and SEM003 adapter, which is not done until every
-row is a test that gives the expected status and outcome. It was non-normative while the options it depended on were open
-and while the ROBOT behaviour behind its rows was observation only; the options are now chosen and that behaviour is
-committed as fixtures (#177, #371). It does not fix message wording, report key names (#372) or severity.
+**This table is the definition of done for an adapter that does not exist yet; it is not evidence that anything passes
+it.** It is normative (adopted with the ADR): the SEM002 and SEM003 adapter is not done until every row is a test that
+gives the expected status and outcome. No row is tested today at the adapter, record or command-line level. What is
+recorded today is only ROBOT's own behaviour on the fixtures (#177, #371), cited in a row where it exists. The table was
+non-normative while the options it depended on were open; they are now chosen. It does not fix message wording or
+severity.
 
 The status column is the execution status of section 4; the outcome column is filled only when the status is `executed`.
 "HermiT" rows hold for ELK too when the input is inside EL. Every row whose status is `unsupported` or `failed` also exits
@@ -395,16 +421,17 @@ The status column is the execution status of section 4; the outcome column is fi
 | unsatisfiable class in a consistent ontology (`unsatisfiable.ttl`) | HermiT; ELK on an EL file | `executed` | SEM003, one finding per class; no classification |
 | inconsistent ontology (`inconsistent.ttl`) | HermiT; ELK on an EL file | `executed` | SEM002, one finding (read from the message, not the exit code) |
 | consistent and coherent, in the profile (`consistent-dl.ttl`) | HermiT; ELK on an EL file | `executed` | `pass`; classification available |
-| input outside EL (`el-outside.ttl`: the EL profile run rejects it, ELK exits 0 silently; the 2026-11-29 finding on similar input is not reproduced, #445) | ELK | `unsupported` (input), row 7 before rows 9 and 10 | none |
-| input outside OWL 2 DL (`owl-full.ttl`: reasoner exits 0, silent) | any | `unsupported` (input), row 7 before row 10: never `pass` | none |
+| input outside EL (`el-outside.ttl`: the EL profile run rejects it, ELK exits 0 silently; the 2026-11-29 finding on similar input is not reproduced, #445) | ELK | `unsupported` (`unsupported_kind`: `input`), row 7 before rows 9 and 10 | none |
+| input outside OWL 2 DL (`owl-full.ttl`: reasoner exits 0, silent) | any | `unsupported` (`unsupported_kind`: `input`), row 7 before row 10: never `pass` | none |
 | a known SEM002 or SEM003 message with a stack trace, an extra line or a miscounted class list | any | `failed` | none |
-| a root that declares imports (`import-inconsistent-root.ttl`, `import-unresolvable.ttl`, `import-remote.ttl`, `import-el-outside-root.ttl`): the check runs on the materialised copy (the materialised runs of `expected.json`) | any | `executed` | `pass` for the file alone, naming the dropped import IRIs and the copy's SHA-256 |
-| Docker absent | any | `unsupported` (environment) | none |
+| a root that declares imports (`import-inconsistent-root.ttl`, `import-unresolvable.ttl`, `import-remote.ttl`, `import-el-outside-root.ttl`): the check runs on the materialised copy. Expected, to verify when the adapter exists; recorded today: ROBOT on the fixture script's copy (the `materialised` entries of `expected.json`): both profile runs accept, HermiT and ELK exit 0 with an empty log and write their output | any | `executed` (expected) | `pass` for the file alone, naming the dropped import IRIs and the copy's SHA-256 (expected) |
+| Docker absent | any | `unsupported` (`unsupported_kind`: `environment`) | none |
 | image missing | any | `failed` | none |
 | malformed input (`malformed.ttl`, `truncated.ttl`) | any | `failed` | none |
 | Java process crashed (killed, non-zero, no message) | any | `failed` | none |
 | timeout: one run alone exceeds `--robot-timeout` | any | `failed` (timeout) | none |
 | timeout: the runs of one check together exceed `--robot-timeout`, though each alone is within it (question 6) | any | `failed` (timeout) | none |
+| timeout: the label read (`docker image inspect`) takes the rest of the budget, so the runs after it exceed `--robot-timeout` (question 9b) | any | `failed` (timeout) | none |
 | unknown ROBOT message with a non-zero exit | any | `failed` | none |
 | fake runner: the reasoner run exits 0, prints nothing and writes nothing, while a valid ontology from an earlier run sits in the output path it is given (#370, point 1) | any | `failed` (row 5 when the earlier ontology is in the path before the run; row 11 when the run's fresh path holds nothing), never `pass` | none |
 | fake runner: the profile run exits 0 with a report accepting another profile than the one requested (an EL report for HermiT, a DL report for ELK) (#370, point 2) | HermiT; ELK | `failed` (row 8) | none |
@@ -413,7 +440,7 @@ The status column is the execution status of section 4; the outcome column is fi
 | fake image: the labels say one ROBOT version and `robot --version` prints another (#370) | any | `failed` (row 4), the reason naming both values | none |
 | fake image: labels and `robot --version` agree on a version other than the pinned one (question 7a) | any | `failed` (row 4), the reason naming it and the pinned version | none |
 | fake image: no provenance labels, each read `unknown` (question 7b); and one label only | any | `failed` (row 4) | none |
-| fake image: version label the pinned one, jar SHA-256 label not the Dockerfile's `ROBOT_SHA256` (question 8) | any | **pending** question 8 | pending |
+| fake image: version label the pinned one, jar SHA-256 label not the Dockerfile's `ROBOT_SHA256` (question 8) | any | `failed` (row 4), the reason naming both SHA-256 values | none |
 
 The `fake runner` and `fake image` rows test the adapter, not ROBOT: no ROBOT release behaves that way on demand, so
 they replace the container run with a stand-in that does, as do the crash and timeout rows. What #177 committed
@@ -430,10 +457,10 @@ tests compare parsed verdicts, not log bytes.
 - No reasoning is run by default; SEM rules are opt-in, as SEM001 is.
 - Every SEM002 or SEM003 check runs three containers within one budget, `robot --version`, the profile run and the
   reasoner run: about a second more per file on the corpus for the profile run (#348), plus one JVM start. A file the
-  profile run rejects gets no finding and no pass, only `unsupported` (input); one it cannot load is `failed`; both exit 2
-  when requested. With HermiT on the files as given (#348), 8 of the 21 single files and both closures are `unsupported`;
-  the 4 that failed to load for an import are expected to load as materialised copies, but that, and how they then
-  fare, is not measured.
+  profile run rejects gets no finding and no pass, only `unsupported` (`unsupported_kind`: `input`); one it cannot load is `failed`; both exit 2
+  when requested. With HermiT on the files as given (#348), 8 of the 21 single files and both closures are `unsupported`.
+  Expectation, not measured: the 4 that failed to load for an import load as materialised copies; how they then fare
+  is unknown until the adapter (or a census on copies) runs on them.
 - Reasoning needs Docker and an image built from `docker/robot/Dockerfile` at the pinned version, labels included.
   Without Docker the rule is `unsupported` and a run that asked for it exits 2; with an older or foreign image it is
   `failed`, also exit 2.
@@ -456,13 +483,4 @@ tests compare parsed verdicts, not log bytes.
 
 ## Open questions
 
-The seven questions this ADR put are answered: 1 and 5 in section 1, 2 in section 2, 7 in section 3, 3 and 6 in
-section 4, 4 in section 6. Two points the answers leave open:
-
-8. A jar SHA-256 label that differs from the Dockerfile's `ROBOT_SHA256`, with a version label that is the pinned one
-   (another binary under the same version). The options: `failed`, as for question 7a; or recorded and the verdict
-   given. Not decided; its acceptance row is pending, so the adapter is not done until it is answered. On an image built
-   from the unmodified Dockerfile the two cannot differ: the build checks `robot.jar` against the same SHA-256 it writes
-   to the label.
-9. Whether the profile run inside a SEM002 or SEM003 check also reports SEM001 (section 5), and whether reading the
-   image labels counts against the check's budget (section 3). Neither changes an outcome of the table.
+None remain: every question this ADR put is answered (questions 1 to 9b, sections 1 to 6).
