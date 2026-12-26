@@ -202,6 +202,47 @@ def test_the_materialised_copy_is_made_from_the_committed_original_without_its_i
     assert set(given) == set(written)  # only the declarations are dropped
 
 
+def test_a_root_with_a_blank_node_is_refused_because_its_copy_would_not_repeat(tmp_path: Path) -> None:
+    source = tmp_path / "root.ttl"
+    source.write_text("<urn:a> <urn:p> [ <urn:q> <urn:b> ] .\n", encoding="utf-8")
+    with pytest.raises(ValueError, match="blank node"):
+        fixtures.materialise(source, tmp_path / "copy.nt")
+    assert not (tmp_path / "copy.nt").exists()
+
+
+def _fake_runs(monkeypatch: pytest.MonkeyPatch, change: bool) -> list[tuple[list[str], str, list[str]]]:
+    """Replace the container run: record what each run was given, and, if asked, change the copy during the runs."""
+    seen: list[tuple[list[str], str, list[str]]] = []
+
+    def run_once(directory: Path, source: str, command: list[str]) -> dict[str, Any]:
+        seen.append((sorted(path.name for path in directory.iterdir()), source, command))
+        if change and len(seen) == 2:
+            (directory / source).write_bytes(b"<urn:x> <urn:y> <urn:z> .\n")
+        return {"exit": 0, "log": []}
+
+    monkeypatch.setattr(fixtures.measure, "run_once", run_once)
+    monkeypatch.setattr(fixtures.measure, "IMAGE", fixtures.measure.IMAGE)
+    return seen
+
+
+def test_every_command_runs_on_the_copy_alone_in_its_own_directory(monkeypatch: pytest.MonkeyPatch) -> None:
+    seen = _fake_runs(monkeypatch, change=False)
+    entry = fixtures.observe_materialised("an-image", "import-inconsistent-root.ttl")
+    copy = "import-inconsistent-root.materialised.nt"
+    assert seen == [([copy], copy, command) for _label, command in fixtures.COMMANDS]
+    assert set(entry["commands"]) == set(LABELS)
+    assert {key: value for key, value in entry.items() if key != "commands"} == {
+        key: value for key, value in MATERIALISED["import-inconsistent-root.ttl"].items() if key != "commands"
+    }
+
+
+def test_a_copy_changed_between_the_runs_is_not_recorded(monkeypatch: pytest.MonkeyPatch) -> None:
+    # ADR 0001 section 4, point 3: the bytes every run read are the ones hashed when the copy was written
+    _fake_runs(monkeypatch, change=True)
+    with pytest.raises(RuntimeError, match="changed during the runs"):
+        fixtures.observe_materialised("an-image", "import-remote.ttl")
+
+
 @pytest.mark.parametrize("name", fixtures.MATERIALISED)
 def test_every_command_on_the_materialised_copy_passes_for_the_file_alone(name: str) -> None:
     commands = MATERIALISED[name]["commands"]
