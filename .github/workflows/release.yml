@@ -199,6 +199,9 @@ jobs:
 
   # Proves the Action as a user gets it: resolved from the tag, installing the release just published. The pin
   # below must be the version being released; scripts/bump_version.py rewrites it, and a test checks it.
+  # Then the same run from the checkout of the tag (`uses: ./`, how this repository's own workflows use the Action),
+  # which reads the checkout's pyproject.toml and installs the same published wheel (#363). Each run has its own
+  # SARIF file, so a check cannot pass on the report of the other run, and the two checks are the same script.
   action:
     name: Run the Action at the release tag
     needs: verify
@@ -223,6 +226,33 @@ jobs:
           SARIF: ${{ steps.ontolint.outputs.sarif-file }}
           SUMMARY: ${{ steps.ontolint.outputs.summary-file }}
           EXIT_CODE: ${{ steps.ontolint.outputs.exit-code }}
+        run: |
+          python3 - <<'PY'
+          import json, os
+          assert os.environ["EXIT_CODE"] == "0", os.environ["EXIT_CODE"]
+          sarif = json.load(open(os.environ["SARIF"]))
+          assert sarif["version"] == "2.1.0"
+          results = sarif["runs"][0]["results"]
+          assert results, "no SARIF results"
+          summary = open(os.environ["SUMMARY"]).read()
+          assert summary.startswith("## ontolint "), summary[:80]
+          print(len(results), "SARIF results;", len(summary), "bytes of summary")
+          PY
+
+      - name: Lint the fixture with the Action of the checkout
+        id: checkout
+        uses: ./
+        with:
+          files: tests/fixtures/kitchen_sink.ttl
+          fail-on: never
+          sarif-file: ontolint-checkout.sarif
+          summary: "true"
+
+      - name: Check what the Action of the checkout produced
+        env:
+          SARIF: ${{ steps.checkout.outputs.sarif-file }}
+          SUMMARY: ${{ steps.checkout.outputs.summary-file }}
+          EXIT_CODE: ${{ steps.checkout.outputs.exit-code }}
         run: |
           python3 - <<'PY'
           import json, os
