@@ -1,9 +1,10 @@
 # ADR 0001: Reasoner-backed semantics (SEM\*)
 
-- **Status:** Proposed (issue #176). Non-binding: nothing below is implemented, and #176 stays open. One point is
-  decided by the maintainer (2026-12-24, issue #370): a disagreement between the image labels and `robot --version`
-  refuses a verdict (section 3). Nothing else is decided. The ADR becomes Accepted only when the maintainer says so, in a
-  change that also removes the options the maintainer did not pick.
+- **Status:** Proposed (issue #176). Non-binding: nothing below is implemented, and #176 stays open. Two points are
+  decided by the maintainer: a disagreement between the image labels and `robot --version` refuses a verdict (2026-12-24,
+  issue #370; section 3), and every check pays for the profile run, so there is no findings-only mode (issue #369, by
+  merging the change that states it; section 1 and question 5). Nothing else is decided. The ADR becomes Accepted only
+  when the maintainer says so, in a change that also removes the options the maintainer did not pick.
 - **Question:** which reasoners and profiles, who owns the container image, what a report records, the budgets and failure
   classes, the separation of profile and consistency checks, and what COMP016, COMP017 and ALIGN010 may expect.
 - **Not in scope:** the wording, severity or category of SEM002 to SEM007 (each gets its own specification when it is
@@ -127,9 +128,23 @@ fixture says what they return.
 
 **Profile precondition (an invariant of a pass, supported by measurement):** HermiT and ELK exit 0 and print nothing on an
 OWL Full file, so no pass is reported unless `robot validate-profile --profile DL` (or `EL` for ELK) accepted the same
-graph first. This is not one of the options: there is no route to a pass without it. What stays open (question 5) is only
-whether ontolint pays for the second container run per file, not yet measured on a corpus, or offers no pass at all, so
-that SEM002 and SEM003 can only report findings.
+graph first. This is not one of the options: there is no route to a pass without it.
+
+**Maintainer decision (issue #369, question 5): every check pays for the profile run.** SEM002 and SEM003 have no
+findings-only mode that skips it. Each check makes two container runs on the same graph, the profile run and then the
+reasoner run, and a semantic outcome of the reasoner run (rows 9 and 10 of section 4) counts only when the profile run
+accepted the input (rows 7 and 8 come first). So a finding, like a pass, is only ever about input that the profile run
+accepted, and a check that finds nothing is either a `pass` or not `executed`; there is no third result. The reasons:
+
+- The run is cheap: 0.8 to 1.3 s on the corpus, 10 to 70 % on top of `reason` (#348, Context).
+- A findings-only mode would need a status contract of its own that the profile run otherwise gives for free: a
+  coherent file with no finding would have no row in the outcome table (not `pass`, which needs the profile run; not
+  `unsupported` (input), which only the profile run can establish), the dependent rules of section 6 could consume none
+  of its results, and its findings would be about input no run had checked against the profile, which observation 2 (ELK
+  on the EL part of a non-EL file) and observation 3 (silence on OWL Full) show is not the same evidence.
+- On input the profile run accepts, a findings-only mode gives the same findings; the only ones it would add are
+  findings on input the profile run rejects. Reporting those is the separate alternative named under the outcome table
+  (section 4), and this decision does not take it.
 
 ### 2. Who owns the image (open: question 2)
 
@@ -177,8 +192,9 @@ Proposed, author recommendation unless stated:
   back and parsed by the adapter: the profile report that accepts the input (`[Ontology and imports closure in profile]`,
   measured above) and the reasoned ontology that `reason --output` writes to a writable output mount, as `robot_convert`
   already does. Both runs must load the same graph (section 6), each must exit 0 inside the budget, and the reasoner run
-  must print nothing. The written ontology is also the classification the dependent rules of section 6 consume. If the
-  profile run is not paid for (question 5), the adapter returns no pass at all, whatever the reasoner prints.
+  must print nothing. The written ontology is also the classification the dependent rules of section 6 consume. The
+  profile run is part of every check (maintainer decision, question 5), so no check is `executed`, with findings or a
+  pass, unless its profile run accepted the input.
 - Proposed (issue #370, from the PR #336 review): the two records are bound to one invocation and one set of input
   bytes, because a parseable file alone does not prove that this check produced it from this input. Each of these is a
   requirement of the adapter, checked by it, not a property of today's code that it relies on:
@@ -200,8 +216,8 @@ Proposed, author recommendation unless stated:
      the SHA-256 of each file of the copy before the first run and again after the last; a difference is `failed`. A
      change to the user's file between the runs then has no effect on the verdict, because no run reads it.
 
-  If question 5 is answered "findings only", there is no pass to forge and no second run to bind; whether points 1 and 3
-  still apply to the single reasoner run is then part of that answer, not decided here.
+  Every check makes both runs (question 5), so points 1 to 3 apply to every check, a finding included: there is no
+  single-run mode to which they would not apply.
 - The contract of #177 says "a verdict only from a parsed report". Under this proposal a pass comes from the two parsed
   records above, and a finding comes from parsed log lines, because ROBOT writes no report file for an unsatisfiable class
   or an inconsistent ontology. That is a deliberate change of #177's wording, not an exception to it: #177 should be
@@ -314,8 +330,8 @@ The status column is the execution status of section 4; the outcome column is fi
 | unsatisfiable class in a consistent ontology | HermiT; ELK on an EL file | `executed` | SEM003, one finding per class; no classification |
 | inconsistent ontology | HermiT; ELK on an EL file | `executed` | SEM002, one finding (read from the message, not the exit code) |
 | consistent and coherent, in the profile | HermiT; ELK on an EL file | `executed` | `pass`; classification available |
-| input outside the reasoner's profile (ELK with `owl:unionOf`) | ELK | `unsupported` (input) | none |
-| input outside OWL 2 DL (reasoner exits 0, silent; measured) | any | `unsupported` (input), or no pass at all if the profile run is not paid for (question 5) | none |
+| input outside the reasoner's profile (ELK with `owl:unionOf`; measured: ELK still reports the unsatisfiable class `D`) | ELK | `unsupported` (input), row 7 before row 9: the finding is not reported (question 5) | none |
+| input outside OWL 2 DL (reasoner exits 0, silent; measured) | any | `unsupported` (input), row 7 before row 10: never `pass` (question 5) | none |
 | a known SEM002 or SEM003 message with a stack trace, an extra line or a miscounted class list | any | `failed` | none |
 | a declared import that holds an inconsistency, loaded (measured) | any | `executed` | SEM002, one finding; the import graph is part of the input |
 | a declared import that ROBOT cannot resolve, run on the original file (measured: `UnloadableImportException`, exit 1, `reason` and `validate-profile`) | any | `failed` | none |
@@ -345,6 +361,10 @@ failures contain timestamps, so the fixtures compare parsed verdicts, not log by
 ## Consequences if the proposal is adopted
 
 - No reasoning is run by default; SEM rules are opt-in, as SEM001 is.
+- Every SEM002 or SEM003 check runs two containers, the profile run and the reasoner run (question 5, decided): about a
+  second more per file on the corpus (#348). A file the profile run rejects gets no finding and no pass, only
+  `unsupported` (input); one it cannot load is `failed`. With HermiT on the files as given (#348), that is 8 of the 21
+  single files and both closures `unsupported`, and 4 files `failed`.
 - Reasoning needs Docker. Without it the rule is `unsupported`; whether a run that asked for it can pass is question 3.
 - ROBOT is pinned by checksum, so an upgrade is one reviewed change to the Dockerfile together with the parser and its
   fixtures.
@@ -364,7 +384,7 @@ failures contain timestamps, so the fixtures compare parsed verdicts, not log by
 
 ## Open questions for the maintainer
 
-Each is open; the options are in the sections cited.
+Each is open except question 5, which the maintainer decided (issue #369); the options are in the sections cited.
 
 1. Default reasoner: HermiT, or ELK only first (section 1)?
    Evidence (#348): both are far inside the budget, so speed does not decide. ELK's EL gate accepts 2 of 21 corpus files and
@@ -379,10 +399,10 @@ Each is open; the options are in the sections cited.
 4. Scope: single file or import closure (section 6)?
    Evidence (#348): on the original files, 4 of 21 fail to load for a declared import, and neither closure is accepted for DL.
    Option F removes the load failures and not the declaration violations.
-5. Does ontolint pay for the profile run, an extra container run per file (section 1), or do SEM002 and SEM003 report
-   findings only, with no pass? A pass without the profile run is not an option.
+5. Decided by the maintainer (issue #369): ontolint pays for the profile run on every check, and SEM002 and SEM003 have
+   no findings-only mode (section 1). A pass without the profile run was never an option.
    Evidence (#348): the run costs about a second. A pass stays attainable (9 of 21 files accepted for DL, including
-   `cco-merged.ttl`); only 2 of 21 for EL. Author's recommendation: pay for it.
+   `cco-merged.ttl`); only 2 of 21 for EL.
 6. Is the timeout one budget for the whole check or one per container (section 4)?
    Evidence (#348): the longest check measured (profile plus reason, HermiT on EMMO) is under 15 s of a 120 s budget; the two
    choices differ only on inputs the corpus does not contain. Author's recommendation: one budget, as proposed.
