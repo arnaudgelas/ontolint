@@ -327,13 +327,17 @@ stay, the answer to "should it be the default?" is no.
 
 ### The first runs of the repaired workflow (#401, 2026-12-26)
 
-Two runs of the workflow as #388, #389 and #390 left it, on main `14dc203`, which names 0.20.0. Each ran from a new
-throwaway branch, deleted afterwards:
+Two runs of the workflow as #388, #389 and #390 left it, on main `14dc203`. Each ran from a new throwaway branch,
+deleted afterwards. Both runs installed `ontolint==0.20.0` (the release that `pyproject.toml` names) and uploaded with
+`github/codeql-action/upload-sarif` at `33d7b85da1a04171e211befe2c739303b9a4c066` (v4.39.3), both read from the job
+logs. What follows is what GitHub code scanning did with those uploads on 2026-12-26. It says nothing about other SARIF
+consumers, and code scanning may change its matching later.
 
 * [run 51972897532](https://github.com/arnaudgelas/ontolint/actions/runs/51972897532), branch
   `observe-sarif-fingerprints-401a` at `14dc203`: every job green. All 24 uploads read *complete*: each analysis kept
   as many results as its report held, with no error and no warning. Every result of every upload's analysis carried
-  `github/alertNumber` (24 of 24 snapshots), so each upload's alerts were read from that upload's own analysis. The
+  `github/alertNumber`: 923 results across the 24 snapshots, 923 with a number. So each upload's alerts were read from
+  that upload's own analysis. The
   evidence artifact `sarif-fingerprints-observation` holds `evidence/<name>-first|second.sarif`,
   `evidence/snapshots/<name>-<stage>.json`, `evidence/before.json`, `evidence/after.json` and `summary.md`. The
   `before` and `after` snapshots sit beside `snapshots/`, not in it. The cleanup left no open alert on the branch.
@@ -342,10 +346,20 @@ throwaway branch, deleted afterwards:
   result of the `pair` report. `upload-sarif` refused it ("instance.runs[0].results[0].level is not one of enum values").
   The `pair` row reads *rejected* (its snapshot holds `"sarif_id": ""` and `"outcome": "failure"`, and the alert cells
   read *not read*). Every job after `pair` ran, `summarize` wrote the table, the evidence artifact was kept, and the
-  cleanup closed every category. Only the refusal by `upload-sarif` before the upload was tried. An analysis that code
+  cleanup closed every category. The other 23 snapshots hold 908 results, all 908 with `github/alertNumber` (923
+  less the 15 of `pair`). Only the refusal by `upload-sarif` before the upload was tried. An analysis that code
   scanning accepts and then marks with an `error` was not.
 
-The table of run 51972897532 (run 51991807160 read the same on every row it shares, except as noted below):
+The evidence artifact of each run, `sarif-fingerprints-observation`, expires 30 days after the run:
+
+| Run | Artifact id | Digest | Expires |
+| --- | --- | --- | --- |
+| 51972897532 | 17922241441 | `sha256:2c1d44b3688bb6af9a06b34112fb58f4cec9574be3524f01bc55134fcdb98065` | 2027-01-25 |
+| 51991807160 | 17929920382 | `sha256:de7f28a96da01ee739afe6fd4fab06d354aa1b56fd1169b252b6d6025ba6bb09` | 2027-01-25 |
+
+After that, the tables on this page are the durable record. The artifacts are not kept in the repository.
+
+The table of run 51972897532 alone:
 
 | Experiment | Kept | Other finding | New | No longer open | As expected |
 | --- | --- | --- | --- | --- | --- |
@@ -353,7 +367,7 @@ The table of run 51972897532 (run 51991807160 read the same on every row it shar
 | `pair` | 15 alerts for 15 results | | | | |
 | `line-plain` / `line-fp` | 14 / 14 alerts for 14 results | | | | |
 | `sibling-plain` | 0 of 11 | 0 | 14 | 11 | no (11 of 14) |
-| `sibling-fp` | 11 of 11 | 0 | 3 | 0 | yes (run 51991807160: no, 3 of 14, see below) |
+| `sibling-fp` | 11 of 11 | 0 | 3 | 0 | yes |
 | `move-plain` | 9 of 14 | 0 | 5 | 5 | no (5 of 14) |
 | `move-fp` | 14 of 14 | 0 | 0 | 0 | yes |
 | `handoff-plain` | 2 of 10 | 0 | 9 | 8 | no (8 of 11) |
@@ -361,6 +375,17 @@ The table of run 51972897532 (run 51991807160 read the same on every row it shar
 | `handback-plain` | 2 of 11 | 0 | 8 | 9 | no (8 of 11) |
 | `handback-fp` | 10 of 11 | 1 | 0 | 1 | no (2 of 11) |
 | `adopt` | 0 of 138 | 0 | 138 | 138 | no (138 of 138) |
+
+Run 51991807160 read the same *Kept*, *Other finding*, *New* and *No longer open* on every row, including the kept
+numbers #716 and #737 below. Its job summary differs only on:
+
+* `pair`: *rejected*, alerts *not read* (on purpose);
+* `sibling-plain`: as expected *no (14 of 14)*, against *no (11 of 14)*;
+* `sibling-fp`: as expected *no (3 of 14)*, against *yes*;
+* `handoff-plain`: as expected *no (9 of 11)*, against *no (8 of 11)*.
+
+The added findings explain the last three: in run 51991807160 they went to alerts that run 51972897532 had created,
+not to new ones (see the last point below).
 
 What they show:
 
