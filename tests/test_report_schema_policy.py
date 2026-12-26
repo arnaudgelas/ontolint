@@ -23,6 +23,7 @@ from typing import Any
 import pytest
 from jsonschema.exceptions import ValidationError
 from jsonschema.validators import validator_for
+from test_differential import _fake_robot
 from test_report_compatibility import CLOSED_PLACES, ENTRIES, FOLDER_OF, MAPS, current_document
 
 from ontolint.cli import main
@@ -51,13 +52,15 @@ NOT_RECORDS = MAPS | {path for place in CLOSED_PLACES.values() for path in place
 
 # Current outputs that reach the objects the 0.16.0 samples do not have: the run that exits 2 carries ``exit``,
 # ``catalogue`` and ``rule_counts`` and, with ``--timing``, ``timing``; measurements with modules carry
-# ``measurement_partitions``; a reference to another namespace fills ``by_namespace``, empty in every sample.
+# ``measurement_partitions``; a reference to another namespace fills ``by_namespace``, empty in every sample; an
+# executed SEM001 (``--owl-profile``, ROBOT faked as in test_differential) carries ``image`` (0.21.0, #373).
 FOREIGN = "foreign.ttl"
 CURRENT_LINT_RUNS = [
     ["clean.ttl", "--shapes", "reports/inputs/illformed_shapes.ttl", "--timing"],
     ["populated.ttl", "--module-by", "namespace", "--measurements"],
     [FOREIGN, "--measurements"],
 ]
+ROBOT_RUN = ["kitchen_sink.ttl", "--owl-profile", "DL"]
 FOREIGN_TTL = """@prefix owl: <http://www.w3.org/2002/07/owl#> .
 @prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
 <https://example.test/o> a owl:Ontology .
@@ -104,7 +107,13 @@ def _documents(name: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> li
     foreign = tmp_path / FOREIGN
     foreign.write_text(FOREIGN_TTL, encoding="utf-8")
     runs = [[str(foreign) if arg == FOREIGN else arg for arg in argv] for argv in CURRENT_LINT_RUNS]
-    return [*_samples(name), *(_run(argv, monkeypatch) for argv in runs)]
+    current = [_run(argv, monkeypatch) for argv in runs]
+    with monkeypatch.context() as robot:
+        robot.setattr("ontolint.engine.shutil.which", lambda _: "docker")
+        robot.setattr("subprocess.run", _fake_robot(0))
+        executed = _run(ROBOT_RUN, robot)
+    assert any("image" in execution for file in executed["files"] for execution in file["executions"])
+    return [*_samples(name), *current, executed]
 
 
 def _with_unknown_keys(document: Any) -> Any:
