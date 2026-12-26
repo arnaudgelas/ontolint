@@ -437,7 +437,23 @@ def _capped(lines: list[str]) -> tuple[str, ...]:
     return tuple(lines)
 
 
-def _metashacl_verdict(sg: Graph) -> ShapesNotWellFormed | None:
+def _meta_validate() -> Callable[..., Any] | None:
+    """pySHACL's ``meta_validate``; ``None`` when this pySHACL does not export it or it does not take the arguments
+    :func:`_metashacl_verdict` passes, and only then: the caller has ``meta_shacl=True`` instead.  Nothing runs here,
+    so a fault raised while ``meta_validate`` runs, an ``ImportError`` included, is never taken for a missing entry
+    point (#505)."""
+    try:
+        from pyshacl.entrypoints import meta_validate  # noqa: PLC0415 -- the same module as ``validate``.
+    except ImportError:  # a pySHACL that does not export it
+        return None
+    try:
+        inspect.signature(meta_validate).bind(None, inference="none", advanced=True, abort_on_first=False)
+    except TypeError:  # a changed signature is a missing entry point, not a fault to report
+        return None
+    return meta_validate
+
+
+def _metashacl_verdict(meta_validate: Callable[..., Any], sg: Graph) -> ShapesNotWellFormed | None:
     """:class:`ShapesNotWellFormed` when ``sg`` does not conform to SHACL-SHACL, ``None`` when it does.
 
     The one MetaSHACL run of a validation (issue 97).  ``pyshacl.validate(meta_shacl=True)`` runs the same
@@ -450,15 +466,9 @@ def _metashacl_verdict(sg: Graph) -> ShapesNotWellFormed | None:
     still refuses the shapes graph, with the summary only.  The price is an import
     from ``pyshacl.entrypoints`` (``meta_validate`` is not in ``pyshacl.__all__``), which is why pyproject bounds
     pySHACL to the series it was verified on (``>=0.40.2,<0.41``) and ``tests/test_metashacl_once.py`` fails when an
-    upgrade moves it or changes what it judges.  A missing entry point or one whose signature does not take our
-    arguments raises :class:`ImportError` and the caller has ``meta_shacl=True``; any other fault is not caught here.
+    upgrade moves it or changes what it judges.  :func:`_meta_validate` gives the entry point; any fault raised while
+    it runs is not caught here.
     """
-    from pyshacl.entrypoints import meta_validate  # noqa: PLC0415 -- the same module as ``validate``.
-
-    try:
-        inspect.signature(meta_validate).bind(sg, inference="none", advanced=True, abort_on_first=False)
-    except TypeError as exc:  # a changed signature is a missing entry point, not a fault to report
-        raise ImportError("pyshacl.entrypoints.meta_validate no longer takes the arguments ontolint passes") from exc
     conforms, report, _ = meta_validate(sg, inference="none", advanced=True, abort_on_first=False)
     if conforms:
         return None
@@ -541,11 +551,10 @@ def _pyshacl(validate: Callable[..., Any], g: Graph, sg: Graph) -> tuple[bool, o
     not_well_formed: ShapesNotWellFormed | None = None
     with network_disabled() as attempts:
         try:
-            try:
-                not_well_formed = _metashacl_verdict(sg)
-                meta_shacl = False
-            except ImportError:  # a pySHACL that does not export it: its own check, with its own text
-                meta_shacl = True
+            meta_validate = _meta_validate()
+            meta_shacl = meta_validate is None  # a pySHACL without it: its own check, with its own text
+            if meta_validate is not None:
+                not_well_formed = _metashacl_verdict(meta_validate, sg)
             if not_well_formed is None:
                 conforms, report, _ = validate(
                     g, shacl_graph=sg, inference="none", advanced=True, meta_shacl=meta_shacl, abort_on_first=False
