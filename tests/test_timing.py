@@ -7,7 +7,8 @@ not add them up); ``total_ms`` is the wall time from the start of loading to the
 report and comparing the baselines and the quality excluded; it is at least ``load_ms`` plus the sum of ``units_ms``,
 not equal to it.  All integers, milliseconds, rounded to the nearest.  The flag is off by default and the output
 without it is byte for byte what it was; the timing is in no baseline, fingerprint, quality snapshot, DQV file or
-Markdown summary.  The clock is a parameter (``main(argv, clock=...)``), so these tests are deterministic.
+Markdown summary; where no report of the run holds it (Markdown only, ``--compare-quality``), the run is unchanged
+and stderr says so (#267).  The clock is a parameter (``main(argv, clock=...)``), so these tests are deterministic.
 """
 
 from __future__ import annotations
@@ -202,6 +203,89 @@ def test_the_timing_is_in_no_baseline_snapshot_dqv_or_markdown_file(
     assert plain[1] == timed[1]  # the file, when the option writes one
     if "markdown" in extra[-1]:
         assert plain[0] == timed[0]  # the Markdown summary
+
+
+# --- a --timing that no report holds does nothing and says so on stderr (#267) ---
+
+MARKDOWN_ONLY = "TOOL002: warning: --timing does nothing here: the Markdown summary never holds the timing"
+COMPARISON = "TOOL002: warning: --timing does nothing with --compare-quality, which lints nothing"
+
+
+def _streams(argv: list[str], monkeypatch: pytest.MonkeyPatch) -> tuple[int, str, str]:
+    """Exit status, stdout and stderr of one run in the fixtures directory."""
+    monkeypatch.chdir(FIXTURES)
+    out, err = io.StringIO(), io.StringIO()
+    with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+        code = main(argv, clock=FakeClock())
+    return code, out.getvalue(), err.getvalue()
+
+
+def _snapshots(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> list[str]:
+    paths = [str(tmp_path / "old.json"), str(tmp_path / "new.json")]
+    for name, path in zip(("clean.ttl", "kitchen_sink.ttl"), paths, strict=True):
+        assert _streams([name, "--fail-on", "never", "--write-quality-snapshot", path], monkeypatch)[0] == 0
+    return paths
+
+
+@pytest.mark.parametrize(
+    ("argv", "warning"),
+    [
+        (["kitchen_sink.ttl", "--format", "markdown"], MARKDOWN_ONLY),
+        (["kitchen_sink.ttl", "--format", "markdown", "--also-write", "markdown={dir}/second.md"], MARKDOWN_ONLY),
+        (["--compare-quality", "{old}", "{new}"], COMPARISON),
+        (["--compare-quality", "{old}", "{new}", "--format", "json"], COMPARISON),
+        (["--compare-quality", "{old}", "{new}", "--format", "markdown"], COMPARISON),
+    ],
+    ids=["markdown", "markdown-twice", "compare-quality", "compare-quality-json", "compare-quality-markdown"],
+)
+def test_a_timing_no_report_holds_changes_nothing_but_a_warning_on_stderr(
+    argv: list[str], warning: str, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    old, new = _snapshots(tmp_path, monkeypatch)
+    argv = [a.replace("{dir}", str(tmp_path)).replace("{old}", old).replace("{new}", new) for a in argv]
+    plain = _streams(argv, monkeypatch)
+    second = tmp_path / "second.md"
+    written = second.read_text(encoding="utf-8") if second.exists() else None
+    timed = _streams([*argv, "--timing"], monkeypatch)
+    assert timed[0] == plain[0]  # the exit status: findings still gate (1) where they did
+    assert timed[1] == plain[1]  # stdout keeps its bytes
+    assert (second.read_text(encoding="utf-8") if second.exists() else None) == written
+    added = [line for line in timed[2].splitlines() if line not in plain[2].splitlines()]
+    assert len(added) == 1
+    assert added[0].startswith(warning)
+    assert added[0].endswith("a later release refuses it (exit 2)")
+
+
+@pytest.mark.parametrize(
+    "extra",
+    [
+        [],
+        ["--format", "json"],
+        ["--format", "sarif"],
+        ["--format", "markdown", "--also-write", "json={dir}/run.json"],
+        ["--format", "markdown", "--also-write", "sarif={dir}/run.sarif"],
+        ["--format", "markdown", "--also-write", "text={dir}/run.txt"],
+        ["--format", "json", "--also-write", "markdown={dir}/summary.md"],
+    ],
+    ids=["text", "json", "sarif", "markdown-beside-json", "markdown-beside-sarif", "markdown-beside-text", "json-md"],
+)
+def test_a_timing_some_report_holds_gives_no_warning(
+    extra: list[str], monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    argv = ["clean.ttl", "--fail-on", "never", "--timing", *(a.replace("{dir}", str(tmp_path)) for a in extra)]
+    code, _out, err = _streams(argv, monkeypatch)
+    assert code == 0
+    assert "TOOL002" not in err
+    if extra[-1:] == ["json={dir}/run.json"]:  # the timing went to the file beside the Markdown summary
+        assert "timing" in json.loads((tmp_path / "run.json").read_text(encoding="utf-8"))
+
+
+def test_without_the_flag_markdown_and_a_comparison_give_no_warning(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    old, new = _snapshots(tmp_path, monkeypatch)
+    assert "TOOL002" not in _streams(["clean.ttl", "--format", "markdown"], monkeypatch)[2]
+    assert "TOOL002" not in _streams(["--compare-quality", old, new], monkeypatch)[2]
 
 
 # --- failures still have a time ---
