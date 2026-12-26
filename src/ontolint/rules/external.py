@@ -22,7 +22,11 @@ in ``--select`` or ``--ignore`` (by id, or as the ``INPUT`` or ``TOOL`` family) 
   ``sh:ValidationReport`` node at all, per typed ``sh:ValidationResult`` (a report that has one and lists no result
   gives the ``(shapes)`` error below), focused on
   its ``sh:focusNode`` (a blank node by its content-stable id), with the result messages joined by ``; `` and
-  ``[shape: <source shape>]``.  The severity is that result's, so for an ``sh:node`` violation its referencing
+  ``[shape: <source shape>]``.  A blank node inside a message (``More than 1 values on [ ex:p [ ... ] ]``) is
+  spelled as pySHACL spells it without its memo, which served a text cut at its depth limit (a cycle, or six blank
+  nodes deep) at another depth, in an order that changed from run to run (#400); a nested blank node whose text
+  reaches that limit and is longer than 16,384 characters is written ``<http://recursion.too.deep>``, as pySHACL
+  writes what it does not unroll.  The severity is that result's, so for an ``sh:node`` violation its referencing
   shape's: ``sh:Violation`` error, ``sh:Warning`` warning,
   ``sh:Info`` info, any other value error with ``(severity <value>)`` appended; the spec's ``error`` is only the
   default shown in rule listings.  Each finding's ``evidence`` (JSON ``evidence``, SARIF ``properties.evidence``)
