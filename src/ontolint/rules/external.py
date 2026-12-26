@@ -134,10 +134,12 @@ in ``--select`` or ``--ignore`` (by id, or as the ``INPUT`` or ``TOOL`` family) 
   absent record.  Policy files with an unknown rule or ``policy_version`` are GOV020, not TOOL001.
   Why error: the run cannot vouch for a result.
 * **SEM001.** Only with ``--owl-profile EL|QL|RL|DL|Full`` and ``docker`` on ``PATH`` (``unsupported``
-  otherwise).  For each ontology argument, the original file (not an ``owl:imports`` closure) is run through
-  ``robot validate-profile`` in ``--robot-image`` (default ``ontolint-robot:1.9.11``), with ``--network none``,
-  its directory mounted read-only, 2 GB memory, 256 processes, 2 CPUs, no capabilities and ``--robot-timeout``
-  seconds (default 120).  Exit ``0`` is no finding.  Any other exit with a profile report that lists
+  otherwise).  For each ontology argument, the original file (not the closure ``--follow-imports`` loads) is
+  run through ``robot validate-profile`` in ``--robot-image`` (default ``ontolint-robot:1.9.11``), with
+  ``--network none``, its directory mounted read-only, 2 GB memory, 256 processes, 2 CPUs, no capabilities and
+  ``--robot-timeout`` seconds (default 120).  ROBOT itself loads every import it can resolve from that directory
+  (a ``catalog-v001.xml`` there included) and judges the file with them; an import it cannot load is a Java error
+  below.  Exit ``0`` is no finding.  Any other exit with a profile report that lists
   violations gives exactly one finding focused on ``(ontology)`` (the report path names the file): the
   message groups the violations by kind and subject (at most 10 kinds, 5 subjects each) and the full report
   goes in ``details``.  Any other exit without such a list (a missing image, a Docker, Java or permission
