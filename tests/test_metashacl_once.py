@@ -261,10 +261,7 @@ def _meta_shacl_arguments(monkeypatch: pytest.MonkeyPatch) -> list[Any]:
 
 
 def test_a_missing_meta_validate_falls_back_to_pyshacls_own_meta_shacl(monkeypatch: pytest.MonkeyPatch) -> None:
-    def missing(sg: Graph) -> None:
-        raise ImportError("cannot import name 'meta_validate' from 'pyshacl.entrypoints'")
-
-    monkeypatch.setattr(shacl, "_metashacl_verdict", missing)
+    monkeypatch.setattr(shacl, "_meta_validate", lambda: None)  # what a pySHACL without it gives
     seen = _meta_shacl_arguments(monkeypatch)
 
     shacl_issues(_graph(DATA), _graph(WELL_FORMED))
@@ -296,6 +293,25 @@ def test_any_other_fault_of_meta_validate_is_not_swallowed_by_the_fallback(monke
     seen = _meta_shacl_arguments(monkeypatch)
 
     with pytest.raises(TypeError, match="a fault inside pySHACL"):
+        shacl_issues(_graph(DATA), _graph(WELL_FORMED))
+
+    assert seen == []
+
+
+def test_an_import_error_raised_while_meta_validate_runs_is_a_fault_not_a_missing_entry_point(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Only importing ``meta_validate`` and binding its arguments may fall back (#505).  An ``ImportError`` from inside
+    the run (a lazy import of a broken install) used to be taken for a missing entry point, and the shapes graph was
+    meta-validated a second time through ``validate(meta_shacl=True)``."""
+
+    def broken(*args: Any, **kwargs: Any) -> Any:
+        raise ModuleNotFoundError("No module named 'a_dependency_of_pyshacl'")
+
+    monkeypatch.setattr(entrypoints, "meta_validate", broken)
+    seen = _meta_shacl_arguments(monkeypatch)
+
+    with pytest.raises(ModuleNotFoundError, match="a_dependency_of_pyshacl"):
         shacl_issues(_graph(DATA), _graph(WELL_FORMED))
 
     assert seen == []
