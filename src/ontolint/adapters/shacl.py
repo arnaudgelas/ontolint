@@ -4,7 +4,8 @@ Validation runs under :func:`ontolint.loader.network_disabled`, which patches pr
 under a lock: validations from several threads of one process are serialised, as parses are.  With a time budget
 (:func:`bounded_shacl_issues`) it runs in a :mod:`ontolint.worker` process that is stopped when the budget is
 exhausted; the worker answers with finished findings as JSON, which equal the in-process ones because blank nodes
-are named by their content, never by their label.
+are named by their content, never by their label, and pySHACL's text for a blank node in a message depends on the graph
+alone (:mod:`ontolint.adapters.blank_node_text`).
 """
 
 from __future__ import annotations
@@ -22,6 +23,7 @@ from rdflib.extras.shacl import SHACLPathError, parse_shacl_path
 from rdflib.namespace import RDF, SH
 from rdflib.term import Node
 
+from ontolint.adapters.blank_node_text import blank_node_text_by_content
 from ontolint.loader import network_disabled
 from ontolint.models import Evidence, EvidenceValue, Finding, plain_evidence
 from ontolint.redaction import clip, redact_userinfo
@@ -539,7 +541,7 @@ def _pyshacl(validate: Callable[..., Any], g: Graph, sg: Graph) -> tuple[bool, o
     """
     failure: Exception | None = None
     not_well_formed: ShapesNotWellFormed | None = None
-    with network_disabled() as attempts:
+    with network_disabled() as attempts, blank_node_text_by_content():
         try:
             try:
                 not_well_formed = _metashacl_verdict(sg)
