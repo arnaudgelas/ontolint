@@ -79,11 +79,23 @@ A smoke job that ends `cancelled` with no step recorded and `runner_id` 0 never 
 job's annotation: `The job was not acquired by Runner of type hosted even after multiple attempts`, next to the notice
 that macOS arm64 runners (`macos-latest`) may queue longer. It is the macOS job each time so far: run 47881083477 on
 pull request #393 (issue #399, 19 min 36 s after the job was queued), and nine of the forty smoke runs listed on
-2026-12-24, each cut 15 min 1 to 2 s after the job was queued. The workflow run then ends `failure`, so the pull request
-shows a red check, but no branch rule requires the smoke checks: nothing but the reader stops the merge.
+2026-12-24, each cut 15 min 1 to 2 s after the job was queued. Over the hundred smoke runs of 2026-12-20 to 2026-12-26
+it was 46 of the 123 macOS job attempts, cut 15 to 31 min after they were queued; of the 23 that were re-run by hand, 14
+then passed and 8 got no runner again. The workflow run then ends `failure`, so the pull request shows a red check, but
+no branch rule requires the smoke checks: nothing but the reader stops the merge.
 
-Such a job is not green and is not a failure of the change. Re-run it (`gh run rerun RUN_ID --failed`, or "Re-run
-failed jobs"), and merge only once the three smoke jobs passed on the head commit of the pull request.
+Such a job is not green and is not a failure of the change. [`smoke-rerun.yml`](../.github/workflows/smoke-rerun.yml)
+re-runs it: when a smoke run ends `failure` and every red job in it is a job that got no runner (cancelled, no step,
+GitHub's annotation above), `scripts/rerun_starved_smoke.py` re-runs the failed jobs of the run, up to attempt 3 of the
+run. It leaves the run red when any job failed for another reason, when someone already re-ran it, and when a newer
+smoke run of the same branch and event exists: a re-run joins the concurrency group below and would cancel the newer
+run. That check and the re-run are two calls, so a push in the seconds between them can still be cancelled by the
+re-run; its own smoke run then shows cancelled, and is re-run by hand. The workflow holds `actions: write` and reads
+checks (the annotation) and contents on its one job, nothing at the top; it runs from the default branch and never
+checks out the code of the run.
+
+After attempt 3, or when the re-run workflow did not run, re-run it by hand (`gh run rerun RUN_ID --failed`, or
+"Re-run failed jobs"), and merge only once the three smoke jobs passed on the head commit of the pull request.
 
 A job cancelled with `Canceling since a higher priority waiting request for Cross-platform smoke-<ref> exists` is
 something else: a newer push to the same branch or pull request started another smoke run, and `concurrency` with
@@ -92,5 +104,6 @@ something else: a newer push to the same branch or pull request started another 
 The job has `timeout-minutes: 15`, and its steps take about one minute (0.5 to 1.1 min over the twenty-eight macOS,
 thirty-nine Windows and forty Linux jobs above that passed). GitHub documents the limit as one on the running time;
 those runs do not show whether it also sets when GitHub stops looking for a runner (the nine gave up at 15 min, the #399
-one at 19 min 36 s with the same limit). The workflow does not rely on it for that, and GitHub has no setting that
-bounds or reports the wait in the queue: the cancelled job and its annotation are what makes a starved runner visible.
+one at 19 min 36 s and others up to 31 min with the same limit). The workflow does not rely on it for that, and GitHub
+has no setting that bounds or reports the wait in the queue: the cancelled job and its annotation are what makes a
+starved runner visible, and what the re-run workflow reads.
