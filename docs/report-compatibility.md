@@ -156,11 +156,12 @@ document (SARIF against the OASIS schema), so a sample set or a document kind ad
 
 ## What the schemas leave open (issue #264)
 
-**No object of an open document is closed, on documents.** For the lint report, the rule listing, the rule detail and the baseline file,
-`tests/test_report_schema_policy.py` adds a key the schema does not know to every object of every frozen sample (and of the current
-outputs that carry the objects added since 0.16.0: `exit`, `catalogue`, `rule_counts`, `timing`, `measurement_partitions`), and each
-document still validates. The same test closes each object definition of each schema in turn (`additionalProperties: false`) and requires
-that a sample then fails, so no definition escapes the check. Two kinds of object are left out, because their key names are not field
+**Every object of an open document accepts a key it does not know, checked on documents.** For the lint report, the rule listing, the rule
+detail and the baseline file, `tests/test_report_schema_policy.py` adds a key the schema does not know to every object of every frozen sample
+(and of the current outputs that carry the objects added since 0.16.0: `exit`, `catalogue`, `rule_counts`, `timing`, `measurement_partitions`,
+and the `image` of an executed SEM001), and each document still validates. The same test closes each object definition of each schema in turn
+(`additionalProperties: false`) and requires that one of those documents then fails, so an object definition added later, and reached by no
+document, fails the test until a document reaches it. Two kinds of object are left out, because their key names are not field
 names: maps whose keys are data (the hashes of a baseline, the times under `timing`, the evidence of a finding, whose keys are its backend's) and objects keyed by a
 closed enumeration (`summary`, the entries of `module_summary`, `execution_summary`), where a new key is a new value of that enumeration,
 which is breaking (table above). The quality snapshot is closed where its reader is and is not part of this check.
