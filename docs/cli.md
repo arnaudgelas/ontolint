@@ -102,7 +102,8 @@ pass, even with `--fail-on never`. The report is still written so you can see wh
 are `skipped` (no shapes supplied, no OWL profile requested, ignored) never change the exit code.
 
 Advisory messages go to stderr and leave the exit code and report unchanged.
-`TOOL002` warns that `--base` selects none of the declared terms, and `TOOL003` notes that a
+`TOOL002` warns that `--base` selects none of the declared terms, or that `--timing` does nothing
+(a Markdown-only run, `--compare-quality`: see [Timing](reports.md#timing)), and `TOOL003` notes that a
 linted file looks like a SHACL shapes graph (more shapes than declared terms), which should
 probably be passed with `--shapes` instead. With `--follow-imports`, `TOOL004` notes a catalog
 entry that names a missing file. `TOOL005` notes when most terms without a definition (`LEX002`)

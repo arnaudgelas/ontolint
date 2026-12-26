@@ -7,7 +7,8 @@ not add them up); ``total_ms`` is the wall time from the start of loading to the
 report and comparing the baselines and the quality excluded; it is at least ``load_ms`` plus the sum of ``units_ms``,
 not equal to it.  All integers, milliseconds, rounded to the nearest.  The flag is off by default and the output
 without it is byte for byte what it was; the timing is in no baseline, fingerprint, quality snapshot, DQV file or
-Markdown summary.  The clock is a parameter (``main(argv, clock=...)``), so these tests are deterministic.
+Markdown summary; where no report of the run holds it (Markdown only, ``--compare-quality``), the run is unchanged
+and stderr says so (#267).  The clock is a parameter (``main(argv, clock=...)``), so these tests are deterministic.
 """
 
 from __future__ import annotations
@@ -15,6 +16,9 @@ from __future__ import annotations
 import contextlib
 import io
 import json
+import os
+import subprocess
+import sys
 from collections.abc import Callable
 from importlib import resources
 from pathlib import Path
@@ -202,6 +206,172 @@ def test_the_timing_is_in_no_baseline_snapshot_dqv_or_markdown_file(
     assert plain[1] == timed[1]  # the file, when the option writes one
     if "markdown" in extra[-1]:
         assert plain[0] == timed[0]  # the Markdown summary
+
+
+# --- a --timing that no report holds does nothing and says so on stderr (#267) ---
+
+MARKDOWN_ONLY = "TOOL002: warning: --timing does nothing here: the Markdown summary never holds the timing"
+COMPARISON = "TOOL002: warning: --timing does nothing with --compare-quality, which lints nothing"
+
+
+def _streams(argv: list[str], monkeypatch: pytest.MonkeyPatch) -> tuple[int, str, str]:
+    """Exit status, stdout and stderr of one run in the fixtures directory."""
+    monkeypatch.chdir(FIXTURES)
+    out, err = io.StringIO(), io.StringIO()
+    with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+        code = main(argv, clock=FakeClock())
+    return code, out.getvalue(), err.getvalue()
+
+
+def _snapshots(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> list[str]:
+    paths = [str(tmp_path / "old.json"), str(tmp_path / "new.json")]
+    for name, path in zip(("clean.ttl", "kitchen_sink.ttl"), paths, strict=True):
+        assert _streams([name, "--fail-on", "never", "--write-quality-snapshot", path], monkeypatch)[0] == 0
+    return paths
+
+
+@pytest.mark.parametrize(
+    ("argv", "warning"),
+    [
+        (["kitchen_sink.ttl", "--format", "markdown"], MARKDOWN_ONLY),
+        (["kitchen_sink.ttl", "--format", "markdown", "--also-write", "markdown={dir}/second.md"], MARKDOWN_ONLY),
+        (["--compare-quality", "{old}", "{new}"], COMPARISON),
+        (["--compare-quality", "{old}", "{new}", "--format", "json"], COMPARISON),
+        (["--compare-quality", "{old}", "{new}", "--format", "markdown"], COMPARISON),
+    ],
+    ids=["markdown", "markdown-twice", "compare-quality", "compare-quality-json", "compare-quality-markdown"],
+)
+def test_a_timing_no_report_holds_changes_nothing_but_a_warning_on_stderr(
+    argv: list[str], warning: str, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    old, new = _snapshots(tmp_path, monkeypatch)
+    argv = [a.replace("{dir}", str(tmp_path)).replace("{old}", old).replace("{new}", new) for a in argv]
+    plain = _streams(argv, monkeypatch)
+    second = tmp_path / "second.md"
+    written = second.read_text(encoding="utf-8") if second.exists() else None
+    timed = _streams([*argv, "--timing"], monkeypatch)
+    assert timed[0] == plain[0]  # the exit status: findings still gate (1) where they did
+    assert timed[1] == plain[1]  # stdout keeps its bytes
+    assert (second.read_text(encoding="utf-8") if second.exists() else None) == written
+    added = [line for line in timed[2].splitlines() if line not in plain[2].splitlines()]
+    assert len(added) == 1
+    assert added[0].startswith(warning)
+    assert added[0].endswith("a later release refuses it (exit 2)")
+
+
+def _holds_timing(fmt: str, text: str) -> bool:
+    """Whether a report of format ``fmt`` holds the timing, where that format puts it."""
+    if fmt == "json":
+        return "timing" in json.loads(text)
+    if fmt == "sarif":
+        return "ontolintTiming" in json.loads(text)["runs"][0]["invocations"][0]["properties"]
+    return any(line.startswith("Timing: total ") for line in text.splitlines())  # the text footer
+
+
+@pytest.mark.parametrize(
+    ("primary", "secondary"),
+    [
+        ("text", None),
+        ("json", None),
+        ("sarif", None),
+        ("markdown", "json"),
+        ("markdown", "sarif"),
+        ("markdown", "text"),
+        ("json", "markdown"),
+    ],
+    ids=["text", "json", "sarif", "markdown-beside-json", "markdown-beside-sarif", "markdown-beside-text", "json-md"],
+)
+def test_a_timing_some_report_holds_gives_no_warning_and_every_report_but_markdown_holds_it(
+    primary: str, secondary: str | None, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    second = tmp_path / "second"
+    also = ["--also-write", f"{secondary}={second}"] if secondary else []
+
+    def run(timing: bool) -> tuple[int, str, str, str]:
+        second.unlink(missing_ok=True)
+        argv = ["clean.ttl", "--fail-on", "never", "--format", primary, *also, *(["--timing"] if timing else [])]
+        code, out, err = _streams(argv, monkeypatch)
+        return code, out, err, second.read_text(encoding="utf-8") if secondary else ""
+
+    plain, timed = run(False), run(True)
+    assert timed[0] == 0
+    assert "TOOL002" not in timed[2]
+    reports = [(primary, timed[1], plain[1]), *([(secondary, timed[3], plain[3])] if secondary else [])]
+    for fmt, with_timing, without in reports:
+        if fmt == "markdown":  # never holds it: byte for byte the run without --timing
+            assert with_timing == without
+        else:
+            assert _holds_timing(fmt, with_timing), fmt
+            assert not _holds_timing(fmt, without), fmt
+
+
+def test_with_no_stderr_the_warning_is_dropped_and_stdout_keeps_its_bytes(monkeypatch: pytest.MonkeyPatch) -> None:
+    plain = _streams(["clean.ttl", "--format", "markdown"], monkeypatch)
+    monkeypatch.setattr(sys, "stderr", None)  # as Python sets it when the descriptor is closed (`2>&-`)
+    out = io.StringIO()
+    with contextlib.redirect_stdout(out):
+        code = main(["clean.ttl", "--format", "markdown", "--timing"], clock=FakeClock())
+    assert (code, out.getvalue()) == plain[:2]
+
+
+def _markdown_run(
+    *, timing: bool, stderr: int | None = None, redirect: str | None = None, extra: tuple[str, ...] = ()
+) -> tuple[int, bytes]:
+    """Exit status and stdout bytes of ``python -m ontolint clean.ttl --format markdown [--timing]`` in a process."""
+    command = [sys.executable, "-m", "ontolint", str(FIXTURES / "clean.ttl"), "--format", "markdown", *extra]
+    command += ["--timing"] if timing else []
+    if redirect is not None:  # run it through a POSIX shell redirection, exactly as a user types it
+        command = ["/bin/sh", "-c", f'exec "$@" {redirect}', "sh", *command]
+    done = subprocess.run(command, stdout=subprocess.PIPE, stderr=stderr, check=False)  # noqa: S603
+    return done.returncode, done.stdout
+
+
+posix_only = pytest.mark.skipif(
+    sys.platform == "win32", reason="needs /bin/sh for `2>&-`, and Windows reports a closed pipe as OSError (EINVAL)"
+)
+
+
+@posix_only
+def test_with_stderr_closed_by_the_shell_stdout_and_the_exit_status_are_those_of_the_run_without_timing() -> None:
+    """``ontolint clean.ttl --format markdown --timing 2>&-``: Python starts with no ``sys.stderr``."""
+    plain = _markdown_run(timing=False, redirect="2>&-")
+    assert plain[0] == 0 and plain[1].startswith(b"## ")
+    assert _markdown_run(timing=True, redirect="2>&-") == plain
+
+
+PIPE_CLOSED = 141  # what a diagnostic of the run written to a stderr with no reader gives (test_cli_broken_pipe.py)
+
+
+@posix_only
+@pytest.mark.parametrize(
+    ("extra", "expected"),
+    [((), 0), (("--base", "https://nowhere.example/"), PIPE_CLOSED)],
+    ids=["no-other-diagnostic", "a-later-diagnostic-still-gives-141"],
+)
+def test_with_no_reader_on_stderr_stdout_and_the_exit_status_are_those_of_the_run_without_timing(
+    extra: tuple[str, ...], expected: int
+) -> None:
+    """``2>&1 | head``-like: the warning finds no reader and changes nothing; a diagnostic of the run still is 141."""
+
+    def run(timing: bool) -> tuple[int, bytes]:
+        read_end, write_end = os.pipe()
+        os.close(read_end)  # before the run starts, so the warning's write fails whatever the timing
+        try:
+            return _markdown_run(timing=timing, stderr=write_end, extra=extra)
+        finally:
+            os.close(write_end)
+
+    plain = run(False)
+    assert plain[0] == expected
+    assert run(True) == plain
+
+
+def test_without_the_flag_markdown_and_a_comparison_give_no_warning(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    old, new = _snapshots(tmp_path, monkeypatch)
+    assert "TOOL002" not in _streams(["clean.ttl", "--format", "markdown"], monkeypatch)[2]
+    assert "TOOL002" not in _streams(["--compare-quality", old, new], monkeypatch)[2]
 
 
 # --- failures still have a time ---

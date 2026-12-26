@@ -134,6 +134,11 @@ The first names deprecated under this rule are planned for 0.21.0: the module `o
 (`SEVERITY` and `FIXES` among them, which stay in `ontolint.rules.specs`, internal), and five static helpers of `Linter` (#500). Their
 removal is planned for 0.22.0 (#501).
 
+Refusing a combination of options that a release accepted changes the exit status of a command line that worked, so it gets the
+same window: the release that decides it warns on stderr and keeps the report and the exit status, and a later minor release refuses
+it. The first is `--timing` with no report that holds it, or with `--compare-quality` (#267): 0.21.0 warns
+([Timing](reports.md#timing)).
+
 ## SARIF
 
 SARIF 2.1.0 fields keep their standard meaning: ontolint never changes the meaning of a standard field. It extends the report only
