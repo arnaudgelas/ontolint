@@ -44,48 +44,51 @@ decision, not an announcement.
    exits 0 (Docker is needed for automatce). If the rules or the ontolint version have moved, update the version and the
    counts in the draft first.
 3. Run the request's command on a clone of the upstream's **default branch** too, and take out of the draft what is no
-   longer reported there: step 2 checks the pinned commit only. On 2026-12-24 automatce's `main` (`c6a6eeb`) was 4
-   commits ahead of the pin ("cleaning up hierarchy to match up pmdco 3.1.2"). They change four components
-   (`dismantling_information`, `engineering_data`, `material_data`, `transactional_data`) and `imports/pmdco_import.owl`,
-   but not `automatce-edit.owl`, `product_data`, `sustainability_data` or `usage_data`. The same command on `c6a6eeb`
-   reports 93 findings, not 109: GOV001 27 to 14 and LEX020 15 to 12. LEX002 (56), LEX015 (2) and LEX016 (1), the
-   findings asked about, are unchanged. CCO's `develop` (8 commits ahead) and EMMO's `master` (3 ahead) changed none of
-   the findings cited.
+   longer reported there: step 2 checks the pinned commit only. On 2026-12-26 automatce's `main` (`c6a6eeb`) was 4
+   commits ahead of the pin ("cleaning up hierarchy to match up pmdco 3.1.2"). Besides the release files, they change
+   four components (`dismantling_information`, `engineering_data`, `material_data`, `transactional_data`) and two
+   imports (`imports/pmdco_import.owl`, `imports/logo_import.owl`), but not `automatce-edit.owl`, `product_data`,
+   `sustainability_data` or `usage_data`. The same command on `c6a6eeb` reports 93 findings, not 109: GOV001 27 to 14
+   and LEX020 15 to 12. LEX002 (56), LEX015 (2) and LEX016 (1), the findings asked about, are unchanged. On CCO's
+   `develop` (`be687ae`, 8 commits ahead) and EMMO's `master` (`0ed082b`, 3 ahead) the command reports the same
+   findings as at the pin, every one of them.
 4. Post it from the maintainer's own account. Copy the link of the issue or discussion into the table at the end of this
    page, with the date, in the same commit as any other change to this page.
 5. When the upstream answers, write the answer in the table (a link and one line, not a copy) and what was done in
    ontolint, if anything.
 6. After 30 days without an answer, write "no answer" and the date. The request blocks nothing.
 
-The version to name in a request is the one that holds the counts below: they need the fixes of #339, #340 and #341, which
-the 0.19.0 release does not have (it has the ownership fix of #328). Run on the same pinned commits, 0.19.0 reports 340
-findings on CCO (one more, IRI004) and 594 on EMMO, not 339 and 379. Until a release carries them, the drafts install
-ontolint from the commit that was measured, which still prints `ontolint 0.19.0`; the drafts say so.
+The version the drafts name is 0.20.0, the release on PyPI. The counts below need the fixes of #339, #340 and #341, which
+0.19.0 does not have: on the same pinned commits 0.19.0 reports 340 findings on CCO (one more, IRI004) and 594 on EMMO,
+not 339 and 379. `rule-counts.json` was recorded at `3cf1407`, which still printed 0.19.0. On 2026-12-26 the three
+commands gave the same findings, every one of them and on both the pins and the default branches, with ontolint at
+`3cf1407`, with the 0.20.0 release (`uvx ontolint==0.20.0`) and with `main` at `14dc203`. A later release that changes
+them changes the drafts first (step 2).
 
 ## CCO: `CommonCoreOntology/CommonCoreOntologies`
 
-Venue: a **GitHub Discussion**, in the category "Ontology Terms and Class Schema". CCO's contribution guide (`documentation/contributing/README.md`, "Forums") keeps the issue
-tracker for "specific, targeted suggestions" with a proposed solution, sends "open-ended comments or questions" to the
-discussion board, and says that posts which do not follow this "will be removed or converted to a discussion". This
-request is a question. If it is posted as an issue instead, use the "CCO issue" form (added on 2026-12-22) and give a
-proposed change for each item. Default branch `develop`, licence BSD-3-Clause.
+Venue: a **GitHub Discussion**, in the category "Ontology Terms and Class Schema". CCO's contribution guide
+(`documentation/contributing/README.md`, "Forums") keeps the issue tracker for "specific, targeted suggestions" with a
+proposed solution, sends "open-ended comments or questions" to the discussion board, and says that posts which do not
+follow this "will be removed or converted to a discussion". This request is a question. If it is posted as an issue
+instead, use the "CCO issue" form (added on 2026-12-22) and give a proposed change for each item. Default branch
+`develop`, licence BSD-3-Clause.
 
 > **Title:** Review request: 31 findings from an offline linter run on `AllCoreOntology.ttl`
 >
 > Hello, and thank you for CCO. I maintain an open-source ontology linter, [ontolint](https://github.com/arnaudgelas/ontolint),
 > and I use CCO as one of the pinned ontologies I check it against. Each finding below was checked against the merged
-> graph of the closure ([the review, as recorded at the measured ontolint commit](https://github.com/arnaudgelas/ontolint/blob/3cf1407456af4f91ffabbdfa9ce2f8d6b14a067d/docs/validation/closure-review.md)),
+> graph of the closure ([the review, as released in ontolint 0.20.0](https://github.com/arnaudgelas/ontolint/blob/v0.20.0/docs/validation/closure-review.md)),
 > and I am not asking you to fix anything. I would like to know which of the findings below you would call correct, so that
 > I know what the linter should and should not say about an ontology like yours.
 >
 > Measured at commit `662f3a6fbb4de40804f970863e0ac0dbd2153460`, which is older than `develop`: please ignore what is fixed.
-> ontolint is installed from commit `3cf1407`, which comes after the 0.19.0 release and still prints 0.19.0; the release
-> itself gives one more finding.
+> ontolint is the 0.20.0 release, from PyPI.
 >
 > ```
 > git clone https://github.com/CommonCoreOntology/CommonCoreOntologies && cd CommonCoreOntologies
 > git checkout 662f3a6fbb4de40804f970863e0ac0dbd2153460
-> uvx --from "git+https://github.com/arnaudgelas/ontolint@3cf1407456af4f91ffabbdfa9ce2f8d6b14a067d" ontolint \
+> uvx ontolint==0.20.0 \
 >   src/cco-merged/AllCoreOntology.ttl --follow-imports --import-root . \
 >   --catalog src/cco-merged/catalog-v001.xml --fail-on never
 > ```
@@ -118,18 +121,17 @@ Discussions are also on. Default branch `master`, licence CC-BY-4.0.
 >
 > Hello, and thank you for EMMO. I maintain an open-source ontology linter, [ontolint](https://github.com/arnaudgelas/ontolint),
 > and EMMO is one of the pinned ontologies I check it against (the closure of `emmo.ttl`, 43 files). Each finding below was
-> checked against the merged graph of the closure ([the review, as recorded at the measured ontolint commit](https://github.com/arnaudgelas/ontolint/blob/3cf1407456af4f91ffabbdfa9ce2f8d6b14a067d/docs/validation/closure-review.md)),
+> checked against the merged graph of the closure ([the review, as released in ontolint 0.20.0](https://github.com/arnaudgelas/ontolint/blob/v0.20.0/docs/validation/closure-review.md)),
 > and I am not asking for any change. I would like to know which of the ones below you would call correct, so that the
 > linter says only what is useful about an ontology built the way EMMO is.
 >
 > Measured at commit `ad9b707c2e368aaa9f5b90da83818d6fcf6a661c`, which is older than `master`: please ignore what is fixed.
-> ontolint is installed from commit `3cf1407`, which comes after the 0.19.0 release and still prints 0.19.0; the release
-> itself gives different counts on EMMO.
+> ontolint is the 0.20.0 release, from PyPI.
 >
 > ```
 > git clone https://github.com/emmo-repo/EMMO && cd EMMO
 > git checkout ad9b707c2e368aaa9f5b90da83818d6fcf6a661c
-> uvx --from "git+https://github.com/arnaudgelas/ontolint@3cf1407456af4f91ffabbdfa9ce2f8d6b14a067d" ontolint \
+> uvx ontolint==0.20.0 \
 >   emmo.ttl --follow-imports --import-root . --catalog catalog-v001.xml --fail-on never
 > ```
 >
@@ -176,17 +178,17 @@ about with the same counts.
 >
 > Hello, and thank you for AUTOMATCE. I maintain an open-source ontology linter, [ontolint](https://github.com/arnaudgelas/ontolint),
 > and the AUTOMATCE edit file is one of the pinned ontologies I check it against. Each finding below was checked against the
-> merged graph of the closure ([the review, as recorded at the measured ontolint commit](https://github.com/arnaudgelas/ontolint/blob/3cf1407456af4f91ffabbdfa9ce2f8d6b14a067d/docs/validation/closure-review.md)),
+> merged graph of the closure ([the review, as released in ontolint 0.20.0](https://github.com/arnaudgelas/ontolint/blob/v0.20.0/docs/validation/closure-review.md)),
 > and I am not asking for any change. I would like to know which of the findings below you would call correct.
 >
 > Measured at commit `7b9e9880ff22ed86e076c505ee22c02a19873508`, which is older than `main`: please ignore what is fixed.
-> ontolint is installed from commit `3cf1407`, which comes after the 0.19.0 release and still prints 0.19.0. The edit file
-> is in OWL Functional Syntax, so the run needs Docker for ROBOT:
+> ontolint is the 0.20.0 release, from PyPI. The edit file is in OWL Functional Syntax, so the run needs Docker for
+> ROBOT:
 >
 > ```
 > git clone https://github.com/materialdigital/automatce && cd automatce
 > git checkout 7b9e9880ff22ed86e076c505ee22c02a19873508
-> uvx --from "git+https://github.com/arnaudgelas/ontolint@3cf1407456af4f91ffabbdfa9ce2f8d6b14a067d" ontolint \
+> uvx ontolint==0.20.0 \
 >   src/ontology/automatce-edit.owl --follow-imports --convert-with-robot --import-root . \
 >   --catalog src/ontology/catalog-v001.xml --fail-on never
 > ```

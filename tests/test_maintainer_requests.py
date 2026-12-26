@@ -5,8 +5,8 @@ quoted ``>`` lines of its section) states exact:
 
 * the total of its run, its title's count, and every ``(RULE, n)`` it cites are those of ``rule-counts.json``; a rule
   named without a count is one of a short list per draft, and a count written another way (``LEX020: 15``) fails;
-* every commit it names is the upstream pin of ``metric-corpus.json`` or the one ontolint commit the drafts install
-  (the ``uvx`` pin, the review links and the short form in the prose);
+* every commit it names is the upstream pin of ``metric-corpus.json``, and ontolint is one release on PyPI, the same in
+  the ``uvx`` command, the prose and the review link (the release's tag);
 * the command it runs is the manifest's run;
 * its venue is the one its upstream's guidance names, and a rule the page excludes for it is not asked and is
   named, with its reason, under "What is asked, and what is not".
@@ -55,9 +55,9 @@ RULE = re.compile(r"\b[A-Z]{3,6}\d{3}\b")
 CITED = re.compile(r"\((?P<rule>[A-Z]{3,6}\d{3}), (?P<count>\d+)[):]")
 NUMBERED = re.compile(r"\b(?P<rule>[A-Z]{3,6}\d{3})\b\W{0,3}\d")  # a rule ID followed by a number, in any form
 ONTOLINT = "arnaudgelas/ontolint"
-ONTOLINT_PIN = re.compile(rf"git\+https://github\.com/{ONTOLINT}@(?P<sha>[0-9a-f]{{40}})")
+ONTOLINT_PIN = re.compile(r"^uvx ontolint==(?P<version>\d+\.\d+\.\d+) \\$", re.MULTILINE)
 SHA = re.compile(r"\b[0-9a-f]{40}\b")
-REVIEW_LINK = re.compile(rf"https://github\.com/{ONTOLINT}/blob/([0-9a-f]+)/docs/validation/closure-review\.md")
+REVIEW_LINK = re.compile(rf"https://github\.com/{ONTOLINT}/blob/([^/]+)/docs/validation/closure-review\.md")
 SHORT_SHA = re.compile(r"`(?P<sha>[0-9a-f]{7,12})`")
 
 
@@ -85,11 +85,13 @@ def _command(draft: str) -> list[str]:
     block = re.search(r"^```\n(?P<code>.*?)^```", draft, re.MULTILINE | re.DOTALL)
     assert block, "no command block"
     words = shlex.split(block["code"].replace("\\\n", " "))
-    return words[words.index("ontolint") + 1 :]
+    (program,) = (i for i, word in enumerate(words) if word.startswith("ontolint=="))
+    return words[program + 1 :]
 
 
 def _ontolint_pin() -> str:
-    (pin,) = {m["sha"] for m in ONTOLINT_PIN.finditer(PAGE)}
+    """The one ontolint release every draft installs."""
+    (pin,) = {m["version"] for m in ONTOLINT_PIN.finditer("\n".join(map(_draft, REQUESTS)))}
     return pin
 
 
@@ -146,20 +148,21 @@ def test_a_request_checks_out_the_pinned_commit_and_runs_the_manifest_command(na
 
 
 @pytest.mark.parametrize("name", REQUESTS)
-def test_every_commit_a_request_names_is_its_upstream_pin_or_the_ontolint_pin(name: str) -> None:
+def test_every_commit_a_request_names_is_its_upstream_pin_and_ontolint_is_the_pinned_release(name: str) -> None:
     draft = _draft(name)
     upstream = SOURCES[REQUESTS[name][0]]["commit"]
     pin = _ontolint_pin()
 
-    assert set(SHA.findall(draft)) == {upstream, pin}
-    assert {m["sha"] for m in SHORT_SHA.finditer(draft) if not pin.startswith(m["sha"])} == set()
-    reviews = REVIEW_LINK.findall(draft)
-    assert reviews == [pin]
+    assert set(SHA.findall(draft)) == {upstream}
+    assert SHORT_SHA.findall(draft) == []
+    assert REVIEW_LINK.findall(draft) == [f"v{pin}"]
+    assert f"ontolint is the {pin} release, from PyPI." in " ".join(draft.split())
+    assert "git+https://" not in draft
 
 
-def test_every_request_installs_ontolint_from_one_commit() -> None:
-    assert len(ONTOLINT_PIN.findall(PAGE)) == len(REQUESTS)
-    assert _ontolint_pin()
+def test_every_request_installs_one_ontolint_release_and_the_page_names_it() -> None:
+    assert len(ONTOLINT_PIN.findall("\n".join(map(_draft, REQUESTS)))) == len(REQUESTS)
+    assert f"The version the drafts name is {_ontolint_pin()}, the release on PyPI." in PAGE
 
 
 @pytest.mark.parametrize("name", REQUESTS)
