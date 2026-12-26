@@ -189,6 +189,12 @@ concept at error and any other resource at warning, and its catalogue row names 
 moved.  Only ``sha256:`` lines of ``differential.json`` and ``single_graph_reports.json`` changed: with the new rule
 and the previous catalogue row, both previous goldens pass unchanged, so no finding, message, focus, severity, exit code
 or ``legacy_rules.json`` entry moved (no fixture holds a non-concept with two preferred labels in one language).
+
+Deliberate golden update (issue #372): an ``unsupported`` execution says of which kind it is, ``unsupported_kind`` in
+the JSON report.  The only pinned case with an ``unsupported`` rule is ``json_robot_unsupported`` (SEM001 without
+Docker, ``environment``), so only its two full-output hashes moved, by the 45 characters of the key.  Deleting that one
+line (and the comma before it) from the new output gives back the previous hash exactly, so nothing else moved: no
+finding, exit code, stderr line, legacy JSON view or ``legacy_rules.json`` entry.
 """
 
 from __future__ import annotations

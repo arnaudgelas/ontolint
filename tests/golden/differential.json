@@ -270,14 +270,14 @@
    "legacy_json_view": "sha256:7c2413e8e904a665b27b9fd935db23f70a6cf5a88a43ebf9c8527a50f949b588 (45343 chars)",
    "to_file": {
     "exit": 2,
-    "file": "sha256:60d0a65a9802cc9f6525ce2cd05b392967d486f0fbc9b94057a0ff1063ec6a37 (192526 chars)",
+    "file": "sha256:e8cc519ea388ff978d0a12d5ac485e6958f6f196636760ba94f4bd4af9f829ee (192571 chars)",
     "stderr": "TOOL001: rule SEM001 unsupported for kitchen_sink.ttl: the docker executable was not found on PATH\n",
     "stdout": ""
    },
    "to_stdout": {
     "exit": 2,
     "stderr": "TOOL001: rule SEM001 unsupported for kitchen_sink.ttl: the docker executable was not found on PATH\n",
-    "stdout": "sha256:60d0a65a9802cc9f6525ce2cd05b392967d486f0fbc9b94057a0ff1063ec6a37 (192526 chars)"
+    "stdout": "sha256:e8cc519ea388ff978d0a12d5ac485e6958f6f196636760ba94f4bd4af9f829ee (192571 chars)"
    }
   },
   "json_shapes": {

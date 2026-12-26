@@ -21,6 +21,7 @@ import doc_links
 import pytest
 
 from ontolint.cli import main
+from ontolint.models import UnsupportedKind
 
 ROOT = Path(__file__).parent.parent
 FIXTURES = ROOT / "tests" / "fixtures"
@@ -55,21 +56,25 @@ MAPS = frozenset(
     }
 )
 
-# Keys that only an option adds, which no sample command passes: (sample to compare with, extra arguments, exit status).
-# The ill-formed shapes make a SARIF run exit 2, which is the only way to see ``ontolintExit`` (#175).
-# ``--owl-profile`` runs SEM001 on a fake Docker (see :func:`current_document`): its execution names the image (#373).
+# Keys that only an option adds, which no sample command passes: (sample to compare with, extra arguments, exit status,
+# whether Docker is on PATH). The ill-formed shapes make a SARIF run exit 2, which is the only way to see
+# ``ontolintExit`` (#175). ``--owl-profile`` runs SEM001 on a fake Docker (see :func:`current_document`): its execution
+# names the image (#373); without Docker it is ``unsupported`` and says of which kind (#372).
 SHAPES_FAIL = ("--shapes", "reports/inputs/illformed_shapes.ttl")
-OPTION_RUNS: list[tuple[str, tuple[str, ...], int]] = [
-    ("lint-clean.json", ("--timing",), 0),
-    ("sarif-default.sarif", ("--timing",), 0),
-    ("sarif-shapes.sarif", SHAPES_FAIL, 2),
-    ("lint-clean.json", ("--owl-profile", "DL"), 0),
+type OptionRun = tuple[str, tuple[str, ...], int, bool]
+OPTION_RUNS: list[OptionRun] = [
+    ("lint-clean.json", ("--timing",), 0, True),
+    ("sarif-default.sarif", ("--timing",), 0, True),
+    ("sarif-shapes.sarif", SHAPES_FAIL, 2, True),
+    ("lint-clean.json", ("--owl-profile", "DL"), 0, True),
+    ("lint-clean.json", ("--owl-profile", "DL"), 2, False),
+    ("sarif-default.sarif", ("--owl-profile", "DL"), 2, False),
 ]
 
 
-def option_entry(name: str, extra: tuple[str, ...], code: int) -> dict[str, Any]:
-    """The sample command of ``name`` with ``extra`` arguments, and the exit status they give."""
-    return {**ENTRIES[name], "args": [*ENTRIES[name]["args"], *extra], "exit": code}
+def option_entry(name: str, extra: tuple[str, ...], code: int, docker: bool = True) -> dict[str, Any]:
+    """The sample command of ``name`` with ``extra`` arguments, its exit status, and whether Docker is on PATH."""
+    return {**ENTRIES[name], "args": [*ENTRIES[name]["args"], *extra], "exit": code, "docker": docker}
 
 
 type Shape = set[tuple[str, str]]
@@ -98,11 +103,13 @@ def shape_of(document: Any) -> Shape:
 def current_document(entry: dict[str, Any], tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Any:
     """What the current code writes for the command of a sample.
 
-    With ``--owl-profile``, Docker is a fake whose ROBOT accepts the file and whose image says nothing of itself, so the
-    report does not depend on the machine running the test.
+    With ``--owl-profile``, Docker is a fake whose ROBOT accepts the file and whose image says nothing of itself, or is
+    absent from PATH when the entry says so, so the report does not depend on the machine running the test.
     """
     monkeypatch.chdir(FIXTURES)
-    if "--owl-profile" in entry["args"]:
+    if "--owl-profile" in entry["args"] and not entry.get("docker", True):
+        monkeypatch.setattr("ontolint.engine.shutil.which", lambda _name: None)
+    elif "--owl-profile" in entry["args"]:
         monkeypatch.setattr("ontolint.engine.shutil.which", lambda _name: "docker")
         monkeypatch.setattr(
             "ontolint.adapters.robot.subprocess.run",
@@ -226,11 +233,12 @@ def test_every_key_a_report_adds_is_in_the_ledger(name: str, tmp_path: Path, mon
     assert not added, f"{name}: added without a ledger row in docs/report-compatibility.md: {added}"
 
 
-@pytest.mark.parametrize(("name", "extra", "code"), OPTION_RUNS)
+@pytest.mark.parametrize("run", OPTION_RUNS, ids=str)
 def test_every_key_an_option_adds_is_in_the_ledger(
-    name: str, extra: tuple[str, ...], code: int, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    run: OptionRun, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    added = unnamed_additions(name, current_document(option_entry(name, extra, code), tmp_path, monkeypatch))
+    name, extra = run[0], run[1]
+    added = unnamed_additions(name, current_document(option_entry(*run), tmp_path, monkeypatch))
     assert not added, f"{name} {extra}: added without a ledger row in docs/report-compatibility.md: {added}"
 
 
@@ -251,8 +259,8 @@ def test_the_ledger_has_no_row_for_a_key_that_is_not_there(tmp_path: Path, monke
         old = shape_of(json.loads((FOLDER_OF[name] / name).read_text(encoding="utf-8")))
         new = shape_of(current_document(entry, tmp_path, monkeypatch))
         present |= {(entry["kind"], path) for path, _type in new - old}
-    for name, extra, code in OPTION_RUNS:
-        entry = option_entry(name, extra, code)
+    for name, extra, code, docker in OPTION_RUNS:
+        entry = option_entry(name, extra, code, docker)
         old = shape_of(json.loads((FOLDER_OF[name] / name).read_text(encoding="utf-8")))
         new = shape_of(current_document(entry, tmp_path, monkeypatch))
         present |= {(ENTRIES[name]["kind"], path) for path, _type in new - old}
@@ -277,15 +285,22 @@ CLOSED_PLACES: dict[str, dict[str, tuple[str, ...]]] = {
         "values": ("$.rule_counts[].status", "$.runs[].properties.ontolintRuleCounts[].status"),
         "keys": (),
     },
+    "unsupported kind": {
+        "values": (
+            "$.files[].executions[].unsupported_kind",
+            "$.runs[].invocations[].toolExecutionNotifications[].properties.ontolintUnsupportedKind",
+        ),
+        "keys": (),
+    },
 }
 
 # The columns of the policy table of enumerations: name, where, values, adding a value.
 ENUMERATION_COLUMNS = 4
 
 # Runs that reach values the sample commands do not: a rule the user ignored is ``skipped`` and ``not_selected``.
-ENUMERATION_RUNS: list[tuple[str, tuple[str, ...], int]] = [
-    ("lint-default.json", ("--ignore", "OWL004"), 0),
-    ("sarif-default.sarif", ("--ignore", "OWL004"), 0),
+ENUMERATION_RUNS: list[OptionRun] = [
+    ("lint-default.json", ("--ignore", "OWL004"), 0, True),
+    ("sarif-default.sarif", ("--ignore", "OWL004"), 0, True),
 ]
 
 
@@ -346,6 +361,7 @@ def test_every_closed_enumeration_of_the_policy_is_checked() -> None:
     assert closed["confidence"] == {"certain", "heuristic"}
     assert closed["execution status"] == {"executed", "skipped", "unsupported", "failed"}
     assert closed["rule-count status"] == closed["execution status"] | {"not_selected"}
+    assert closed["unsupported kind"] == {kind.value for kind in UnsupportedKind}
 
 
 def test_a_value_or_key_outside_a_closed_set_is_seen() -> None:
@@ -356,12 +372,13 @@ def test_a_value_or_key_outside_a_closed_set_is_seen() -> None:
         "summary": {"error": 1, "fatal": 2},
         "execution_summary": {"executed": 1, "deferred": 1},
         "rule_counts": [{"status": "not_selected"}, {"status": "pending"}],
-        "files": [{"executions": [{"status": "unknown"}]}],
+        "files": [{"executions": [{"status": "unknown"}, {"status": "unsupported", "unsupported_kind": "network"}]}],
     }
     assert outside_closed_sets(document, allowed) == {
         "severity": {"critical", "fatal"},
         "execution status": {"deferred", "unknown"},
         "rule-count status": {"pending"},
+        "unsupported kind": {"network"},
     }
 
 
@@ -370,8 +387,9 @@ def test_the_documents_of_the_current_code_only_use_the_closed_values_of_the_pol
 ) -> None:
     allowed = closed_enumerations()
     documents = {name: current_document(entry, tmp_path, monkeypatch) for name, entry in ENTRIES.items()}
-    for name, extra, code in [*OPTION_RUNS, *ENUMERATION_RUNS]:
-        documents[f"{name} {extra}"] = current_document(option_entry(name, extra, code), tmp_path, monkeypatch)
+    for name, extra, code, docker in [*OPTION_RUNS, *ENUMERATION_RUNS]:
+        entry = option_entry(name, extra, code, docker)
+        documents[f"{name} {extra} docker={docker}"] = current_document(entry, tmp_path, monkeypatch)
     for name, document in documents.items():
         assert outside_closed_sets(document, allowed) == {}, f"{name}: a closed enumeration gained a value (breaking)"
     # The check must have looked at something: every enumeration is seen in at least one output, and the ignored rule
@@ -386,6 +404,8 @@ def test_the_documents_of_the_current_code_only_use_the_closed_values_of_the_pol
     assert {"error", "warning", "info"} <= seen["severity"]
     assert {"executed", "failed", "skipped"} <= seen["execution status"]
     assert {"executed", "not_selected"} <= seen["rule-count status"]
+    assert "unsupported" in seen["execution status"]
+    assert seen["unsupported kind"] == {"environment"}  # the only kind a rule gives today; "input" needs SEM002 (#372)
 
 
 # --- the checks catch what they are for ---------------------------------------------------------------------------

@@ -30,6 +30,7 @@ from .models import (
     RuleExecution,
     RuleSpec,
     RunResult,
+    UnsupportedKind,
 )
 from .policy import Policy
 from .profiles import is_opt_in
@@ -103,7 +104,11 @@ def run_rules(ctx: RuleContext) -> list[Finding]:
 
 
 def _not_run(spec: RuleSpec, ctx: RuleContext, robot: RobotRequest | None) -> RuleExecution | None:
-    """Return a skipped/unsupported record when ``spec`` cannot run; never a silent pass."""
+    """Return a skipped/unsupported record when ``spec`` cannot run; never a silent pass.
+
+    Every ``unsupported`` decided here is of the environment kind: it is decided before the input reaches a backend,
+    from what the machine has, so it is never about the input (ADR 0001 section 4, #372).
+    """
     skipped, unsupported = ExecutionStatus.SKIPPED, ExecutionStatus.UNSUPPORTED
     reason: tuple[ExecutionStatus, str] | None = None
     if spec.rule_id in ctx.policy.ignored_rules:
@@ -120,7 +125,10 @@ def _not_run(spec: RuleSpec, ctx: RuleContext, robot: RobotRequest | None) -> Ru
         reason = unsupported, "pySHACL is not installed"
     elif spec.backend is RuleBackend.ROBOT_DOCKER and shutil.which("docker") is None:
         reason = unsupported, "the docker executable was not found on PATH"
-    return RuleExecution(spec.rule_id, reason[0], reason[1]) if reason else None
+    if reason is None:
+        return None
+    kind = UnsupportedKind.ENVIRONMENT if reason[0] is unsupported else None
+    return RuleExecution(spec.rule_id, reason[0], reason[1], unsupported_kind=kind)
 
 
 def _failure(exc: Exception) -> str:

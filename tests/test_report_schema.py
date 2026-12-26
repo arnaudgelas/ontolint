@@ -2,9 +2,9 @@
 
 The schema is shipped in the wheel and describes ``--format json`` for ``schema_version`` 1. Its objects are open (a
 consumer ignores keys it does not know, ``docs/report-compatibility.md``); its closed enumerations are generated
-from the code here, so a value added to severity, confidence, execution status or measurement kind without the
-schema fails. Every report shape the CLI can write is validated: the 0.16.0 samples, the same commands with the
-current code, the golden CLI cases, every profile, each seed of the fuzz corpus and random hostile reports; negative
+from the code here, so a value added to severity, confidence, execution status, unsupported kind or measurement kind
+without the schema fails. Every report shape the CLI can write is validated: the 0.16.0 samples, the same commands with
+the current code, the golden CLI cases, every profile, each seed of the fuzz corpus and random hostile reports; negative
 fixtures show that a missing key or a wrong type is refused.
 """
 
@@ -27,7 +27,7 @@ from jsonschema.validators import validator_for
 from test_differential import CLI_CASES, FIXTURES, _pin_robot
 
 from ontolint.cli import main
-from ontolint.models import CONFIDENCES, ExecutionStatus, MeasurementKind
+from ontolint.models import CONFIDENCES, ExecutionStatus, MeasurementKind, UnsupportedKind
 from ontolint.profiles import PROFILES
 from ontolint.reporting import SEVERITY_ORDER, RunReport, to_json
 
@@ -101,6 +101,7 @@ def test_the_closed_enumerations_are_those_of_the_code() -> None:
     assert defs["severity"]["enum"] == list(SEVERITY_ORDER)
     assert set(defs["confidence"]["enum"]) == CONFIDENCES
     assert defs["executionStatus"]["enum"] == [status.value for status in ExecutionStatus]
+    assert defs["unsupportedKind"]["enum"] == [kind.value for kind in UnsupportedKind]
     assert defs["measurementKind"]["enum"] == [kind.value for kind in MeasurementKind]
     assert set(defs["severityCounts"]["propertyNames"]) == {"$ref"}
 

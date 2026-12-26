@@ -308,9 +308,10 @@ def _severity_summary(findings: Sequence[Finding]) -> dict[str, int]:
 
 
 def _execution_dicts(executions: Sequence[RuleExecution]) -> list[dict[str, Any]]:
-    """Each execution as JSON; ``results`` and ``image`` only when it has them, so no other record changes."""
+    """Each execution as JSON; its optional keys only when it has them, so no other record changes."""
     return [
         {"rule": x.rule_id, "status": x.status.value, "detail": x.detail}
+        | ({"unsupported_kind": x.unsupported_kind.value} if x.unsupported_kind is not None else {})
         | ({"results": list(x.results)} if x.results else {})
         | ({"image": x.image.to_dict()} if x.image is not None else {})
         for x in executions
@@ -513,7 +514,9 @@ def _sarif_notification(file: FileReport, x: RuleExecution) -> dict[str, Any]:
         "message": {"text": f"Rule {x.rule_id} {x.status.value}: {x.detail}"},
         "associatedRule": {"id": x.rule_id},
         "locations": [{"physicalLocation": {"artifactLocation": {"uri": file.uri}}}],
-        "properties": {"status": x.status.value} | ({"results": list(x.results)} if x.results else {}),
+        "properties": {"status": x.status.value}
+        | ({"ontolintUnsupportedKind": x.unsupported_kind.value} if x.unsupported_kind is not None else {})
+        | ({"results": list(x.results)} if x.results else {}),
     }
 
 

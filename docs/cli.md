@@ -78,7 +78,7 @@ ontolint ontology.ttl --fail-on warning
 | --- | --- |
 | `0` | No finding meets the configured `--fail-on` threshold. |
 | `1` | At least one finding meets the threshold, or `--fail-on-stale-baseline` finds unmatched baseline entries. |
-| `2` | Tool failure: unreadable input or configuration, an unknown rule selector, a usage error, a report that cannot be written to `--output` (`TOOL001: report output failed: ...`) or to a file of `--also-write`, or a requested rule that `failed` or is `unsupported` (for example `--owl-profile` without Docker, or a SHACL validation that exceeds `--max-validation-seconds`). |
+| `2` | Tool failure: unreadable input or configuration, an unknown rule selector, a usage error, a report that cannot be written to `--output` (`TOOL001: report output failed: ...`) or to a file of `--also-write`, or a requested rule that `failed` or is `unsupported`, whatever its [`unsupported_kind`](reports.md#rule-execution-status) (for example `--owl-profile` without Docker, or a SHACL validation that exceeds `--max-validation-seconds`). |
 | `141` | The reader of stdout or stderr closed the pipe before the output was written, as `head` does when a long report is piped into it. This is 128 plus SIGPIPE, the status a shell reports for `cat`, `grep` or `git` in the same case. Nothing is printed, and the report and the verdict are not delivered. |
 
 **Console encoding.** A `text` or `markdown` report is written to stdout in the encoding of the stream. When that encoding cannot
