@@ -156,6 +156,19 @@ class _ClosedStdout:
             raise BrokenPipeError(32, "Broken pipe")
 
 
+def _unreachable_docker(monkeypatch: pytest.MonkeyPatch) -> list[list[str]]:
+    """Docker on PATH whose every command fails as an unreachable daemon would; returns the first two words of each."""
+    commands: list[list[str]] = []
+
+    def boom(command: list[str], **_: Any) -> Any:  # noqa: ANN401 -- a subprocess.run stand-in that never returns
+        commands.append(command[:2])
+        raise OSError("docker daemon unreachable")
+
+    monkeypatch.setattr("ontolint.engine.shutil.which", lambda _: "docker")
+    monkeypatch.setattr("subprocess.run", boom)
+    return commands
+
+
 @pytest.fixture
 def lint(capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch) -> Any:
     """Run the CLI in process with a closed stdout of the given kind; return ``(exit code, stderr)``."""
@@ -186,15 +199,11 @@ def test_in_process_exit_141_replaces_the_verdict_not_a_tool_failure(lint: Any) 
 def test_in_process_exit_2_outranks_141_and_its_diagnostics_still_reach_stderr(
     lint: Any, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setattr("ontolint.engine.shutil.which", lambda _: "docker")
-
-    def boom(*_: Any, **__: Any) -> Any:
-        raise OSError("docker daemon unreachable")
-
-    monkeypatch.setattr("subprocess.run", boom)
+    commands = _unreachable_docker(monkeypatch)
     code, err = lint("write", KITCHEN, "--owl-profile", "EL")
     assert code == TOOL_FAILURE
     assert "SEM001 failed" in err and "Traceback" not in err
+    assert commands == [["docker", "run"]]  # the fake failed SEM001, not a real Docker (issue #506)
 
 
 def test_a_broken_pipe_raised_inside_the_lint_is_still_a_tool_failure(
@@ -340,17 +349,13 @@ def test_in_process_a_stderr_that_closes_after_the_report_keeps_the_exit_status(
     capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """The report was delivered; only the TOOL001 line for the failed rule finds no reader: the run still says 2."""
-    monkeypatch.setattr("ontolint.engine.shutil.which", lambda _: "docker")
-
-    def boom(*_: Any, **__: Any) -> Any:
-        raise OSError("docker daemon unreachable")
-
-    monkeypatch.setattr("subprocess.run", boom)
+    commands = _unreachable_docker(monkeypatch)
     stderr = _Stderr(fail_on="SEM001")
     monkeypatch.setattr(sys, "stderr", stderr)
     code = main([KITCHEN, "--owl-profile", "EL", "--format", "json"])
     assert code == TOOL_FAILURE  # not 141: the report is out
     assert json.loads(capsys.readouterr().out)["schema_version"] == 1
+    assert commands == [["docker", "run"]]
 
 
 def test_in_process_an_unknown_rule_with_a_closed_stderr_is_still_exit_2(monkeypatch: pytest.MonkeyPatch) -> None:
