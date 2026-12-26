@@ -1460,7 +1460,10 @@ def _main(argv: Sequence[str] | None, clock: timing.Clock | None = None) -> int:
     if (problem := _usage_problem(args)) is not None:
         parser.error(problem)
     if (unused := _unused_timing(args)) is not None and sys.stderr is not None:  # None: print would take stdout
-        print(unused, file=sys.stderr)
+        # Best effort: a deprecation warning must not change the exit status, so a stderr with no reader is not the
+        # 141 that a diagnostic of the run gives (``main``). Nothing is released: a later diagnostic still gives it.
+        with contextlib.suppress(OSError):
+            print(unused, file=sys.stderr)
     return _compare_quality(args) if args.compare_quality else _lint_and_finish(args, clock)
 
 
