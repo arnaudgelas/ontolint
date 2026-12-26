@@ -12,10 +12,10 @@ and ``EL``, ``reason --reasoner HermiT`` and ``ELK``), in the container ``ontoli
   recorded: ROBOT prints them in a different order on every run, and a blank node label differs too (#348);
 * a ``reason`` run: the exit status, its log without timestamps, and whether the reasoned ontology was written.
 
-Some roots are also run as Option F of the ADR's section 6 would run them (#371): :func:`materialise` writes a copy
+Some roots are also run as Option F of the ADR's section 6 runs them (#371): :func:`materialise` writes a copy
 without the root's ``owl:imports`` declarations to a fresh directory, and the four commands run on that copy, mounted
 alone.  The file records the SHA-256 of the original's bytes, the SHA-256 of the copy, the import IRIs dropped, and what
-each command did on the copy.  The step is this script's, a stand-in for the one Option F would add to ontolint.
+each command did on the copy.  The step is this script's, a stand-in for the one the SEM002/SEM003 adapter must add.
 
 This records ROBOT's behaviour, which the ADR's tables only observe; it is not an adapter and defines no verdict.
 """

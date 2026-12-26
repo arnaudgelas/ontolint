@@ -5,10 +5,11 @@ first tests read it and state, in code, each row of the ADR's tables that these 
 needed.  The last test runs the real image and compares, and runs only when ``ONTOLINT_ROBOT_IMAGE`` names one (the
 Validation workflow sets it), so a ROBOT release that rewords a message fails there first.
 
-The roots that declare an import are also run on the copy Option F of the ADR's section 6 would reason over (#371): the
+The roots that declare an import are also run on the copy Option F of the ADR's section 6 reasons over (#371): the
 offline tests make that copy again from the committed original and check it is the one the image was given.
 
-Nothing here is an adapter or defines a verdict: ADR 0001 is Proposed (#176) and the parser contract is not written.
+Nothing here is an adapter or defines a verdict: ADR 0001 is Accepted (#176), but the SEM002 and SEM003 adapter that
+applies its outcome table does not exist yet.
 """
 
 # ruff: noqa: PLR2004

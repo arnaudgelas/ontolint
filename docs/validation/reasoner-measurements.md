@@ -50,7 +50,7 @@ its modules and BFO through the catalogue) and the single merged file `cco-merge
   upper bound of what an idle machine gives. A first complete run, under a higher load, took 14.0 s for HermiT on EMMO, 4.8 s
   for ELK, and at most 5 s for everything else.
 
-## What this says for the ADR's open questions
+## What this said for the ADR's questions (answered 2026-12-26)
 
 **Budget (questions 1 and 6).** Within the 2 GiB / 120 s budget by a wide margin: the slowest container is HermiT on EMMO, 11 to
 14 s. Every `reason` run also succeeds at **256 MiB**, so 2 GiB has at least an eightfold headroom on these inputs. Nothing
@@ -74,7 +74,7 @@ files. That is the practical weight of question 5 and of option F (materialising
 four load failures, not the declaration violations); it is not a reason to drop the invariant.
 
 **ELK on EL (question 1).** EL accepts 2 of 21 files and neither closure, so ELK would be `unsupported` on most real
-ontologies; HermiT's DL gate accepts 9. If the default is ELK only, most of the corpus gets no verdict at all.
+ontologies; HermiT's DL gate accepts 9. An ELK-only default would have left most of the corpus without a verdict; the ADR makes HermiT the default.
 
 **Determinism (ADR section 3).** Over three repeats:
 
