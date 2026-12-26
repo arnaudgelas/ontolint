@@ -24,7 +24,7 @@ from fuzz import fuzzer
 from hypothesis import given
 from hypothesis_strategies import budget, hostile_run_reports
 from jsonschema.validators import validator_for
-from test_differential import CLI_CASES, FIXTURES, _fake_robot
+from test_differential import CLI_CASES, FIXTURES, _pin_robot
 
 from ontolint.cli import main
 from ontolint.models import CONFIDENCES, ExecutionStatus, MeasurementKind
@@ -137,11 +137,11 @@ def test_every_json_case_of_the_golden_suite_validates(
     name: str, validate: Callable[[Any], None], monkeypatch: pytest.MonkeyPatch
 ) -> None:
     argv, robot = CLI_CASES[name]
-    if robot is not None:
-        monkeypatch.setattr("ontolint.engine.shutil.which", lambda _: "docker" if robot >= 0 else None)
-        monkeypatch.setattr("subprocess.run", _fake_robot(max(robot, 0)))
+    fake = None if robot is None else _pin_robot(monkeypatch, robot)
     _code, out = _run(argv, monkeypatch)
     validate(json.loads(out))
+    if fake is not None:
+        fake.assert_ran(1)
 
 
 @pytest.mark.parametrize("profile", sorted(PROFILES))

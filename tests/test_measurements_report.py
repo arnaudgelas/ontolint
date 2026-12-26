@@ -14,7 +14,7 @@ from typing import Any
 import pytest
 from rdflib import Graph
 from rule_harness import graph
-from test_differential import CLI_CASES, _fake_robot
+from test_differential import CLI_CASES, _FakeRobot, _pin_robot
 
 from ontolint import main
 from ontolint.engine import build_context
@@ -168,22 +168,21 @@ JSON_CASES = sorted(
 )
 
 
-def _case(name: str, monkeypatch: pytest.MonkeyPatch) -> list[str]:
+def _case(name: str, monkeypatch: pytest.MonkeyPatch) -> tuple[list[str], _FakeRobot | None]:
     argv, robot = CLI_CASES[name]
     monkeypatch.chdir(FIXTURES)
-    if robot is not None:
-        monkeypatch.setattr("ontolint.engine.shutil.which", lambda _: "docker" if robot >= 0 else None)
-        monkeypatch.setattr("subprocess.run", _fake_robot(max(robot, 0)))
-    return argv
+    return argv, None if robot is None else _pin_robot(monkeypatch, robot)
 
 
 @pytest.mark.parametrize("name", JSON_CASES)
 def test_the_flag_adds_the_vector_and_changes_nothing_else(
     name: str, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    argv = _case(name, monkeypatch)
+    argv, robot = _case(name, monkeypatch)
     plain = _run(argv, capsys)
     measured = _run([*argv, "--measurements"], capsys)
+    if robot is not None:
+        robot.assert_ran(2)
     assert measured[0] == plain[0]
     assert measured[2] == plain[2]
     document = json.loads(measured[1])
@@ -203,11 +202,14 @@ def test_without_the_flag_nothing_is_measured_beyond_the_rules(
         monkeypatch.setattr(measurements, name_, boom)
     specs = tuple(spec if spec.rules else replace(spec, compute=boom) for spec in measurements.SPECS)
     monkeypatch.setattr(measurements, "SPECS", specs)
-    argv = _case(name, monkeypatch)
+    argv, robot = _case(name, monkeypatch)
     code, out, err = _run(argv, capsys)
     monkeypatch.undo()
-    _case(name, monkeypatch)
+    _argv, again = _case(name, monkeypatch)
     assert (code, out, err) == _run(argv, capsys)
+    for fake in (robot, again):
+        if fake is not None:
+            fake.assert_ran(1)
 
 
 @pytest.mark.parametrize(
