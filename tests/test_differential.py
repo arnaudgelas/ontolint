@@ -272,11 +272,40 @@ def _linter_snapshot(name: str) -> list[dict[str, str]]:
     return [{**f.to_dict(), "fingerprint": _fingerprint(f.rule, f.focus, f.message)} for f in findings]
 
 
-def _fake_robot(returncode: int, stderr: str = ROBOT_REPORT) -> Callable[..., subprocess.CompletedProcess[str]]:
-    def fake_run(command: list[str], **_: Any) -> subprocess.CompletedProcess[str]:
-        return subprocess.CompletedProcess(command, returncode, stdout="", stderr=stderr)
+class _FakeRobot:
+    """A ``subprocess.run`` for the ROBOT adapter that answers ``returncode`` and records every command it is given.
 
-    return fake_run
+    ``docker`` says whether the case finds Docker on PATH. A test that patches with it asserts with
+    :meth:`assert_ran`, so a patch that misses, or a run that never gets there, fails instead of reaching a real Docker
+    (issue #506).
+    """
+
+    def __init__(self, returncode: int, stderr: str = ROBOT_REPORT, *, docker: bool = True) -> None:
+        self.returncode, self.stderr, self.docker = returncode, stderr, docker
+        self.commands: list[list[str]] = []
+
+    def __call__(self, command: list[str], **_: Any) -> subprocess.CompletedProcess[str]:
+        self.commands.append(list(command))
+        return subprocess.CompletedProcess(command, self.returncode, stdout="", stderr=self.stderr)
+
+    def assert_ran(self, times: int) -> None:
+        """ROBOT ran ``times`` times through this fake; without Docker, nothing at all reached it."""
+        if self.docker:
+            assert sum(command[:2] == ["docker", "run"] for command in self.commands) == times, self.commands
+        else:
+            assert self.commands == [], self.commands
+
+
+def _fake_robot(returncode: int, stderr: str = ROBOT_REPORT) -> _FakeRobot:
+    return _FakeRobot(returncode, stderr)
+
+
+def _pin_robot(monkeypatch: pytest.MonkeyPatch, robot: int) -> _FakeRobot:
+    """Pin Docker for a ROBOT case of :data:`CLI_CASES`: on PATH with a fake that exits ``robot``, or absent if < 0."""
+    fake = _FakeRobot(max(robot, 0), docker=robot >= 0)
+    monkeypatch.setattr("ontolint.engine.shutil.which", lambda _: "docker" if fake.docker else None)
+    monkeypatch.setattr("subprocess.run", fake)
+    return fake
 
 
 def _first_proposed() -> str:

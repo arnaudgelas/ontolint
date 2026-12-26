@@ -20,7 +20,7 @@ from typing import Any
 
 import pytest
 from jsonschema.validators import validator_for
-from test_differential import CLI_CASES, FIXTURES, _fake_robot
+from test_differential import CLI_CASES, FIXTURES, _pin_robot
 
 from ontolint._version import package_version
 from ontolint.catalogue import canonical_catalogue, catalogue_sha256, load_catalogue
@@ -165,10 +165,8 @@ def test_a_failed_rule_keeps_its_status_and_its_findings_are_still_counted(monke
 
 def test_an_unsupported_rule_keeps_its_status(monkeypatch: pytest.MonkeyPatch) -> None:
     argv, robot = CLI_CASES["json_robot_unsupported"]
-    monkeypatch.setattr(
-        "ontolint.engine.shutil.which", lambda _: "docker" if robot is not None and robot >= 0 else None
-    )
-    monkeypatch.setattr("subprocess.run", _fake_robot(max(robot or 0, 0)))
+    assert robot is not None
+    fake = _pin_robot(monkeypatch, robot)  # no docker on PATH: the run must not reach subprocess.run at all
     monkeypatch.chdir(FIXTURES)
     out = io.StringIO()
     with contextlib.redirect_stdout(out), contextlib.redirect_stderr(io.StringIO()):
@@ -177,6 +175,7 @@ def test_an_unsupported_rule_keeps_its_status(monkeypatch: pytest.MonkeyPatch) -
     unsupported = {rule for rule, e in _counts(document).items() if e["status"] == "unsupported"}
     assert unsupported
     assert unsupported == {e["rule"] for e in document["files"][0]["executions"] if e["status"] == "unsupported"}
+    fake.assert_ran(0)
 
 
 def test_a_rule_that_failed_on_one_of_several_files_is_failed_for_the_run(monkeypatch: pytest.MonkeyPatch) -> None:
