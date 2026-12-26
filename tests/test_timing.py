@@ -16,6 +16,7 @@ from __future__ import annotations
 import contextlib
 import io
 import json
+import sys
 from collections.abc import Callable
 from importlib import resources
 from pathlib import Path
@@ -278,6 +279,15 @@ def test_a_timing_some_report_holds_gives_no_warning(
     assert "TOOL002" not in err
     if extra[-1:] == ["json={dir}/run.json"]:  # the timing went to the file beside the Markdown summary
         assert "timing" in json.loads((tmp_path / "run.json").read_text(encoding="utf-8"))
+
+
+def test_with_no_stderr_the_warning_is_dropped_and_stdout_keeps_its_bytes(monkeypatch: pytest.MonkeyPatch) -> None:
+    plain = _streams(["clean.ttl", "--format", "markdown"], monkeypatch)
+    monkeypatch.setattr(sys, "stderr", None)  # as Python sets it when the descriptor is closed (`2>&-`)
+    out = io.StringIO()
+    with contextlib.redirect_stdout(out):
+        code = main(["clean.ttl", "--format", "markdown", "--timing"], clock=FakeClock())
+    assert (code, out.getvalue()) == plain[:2]
 
 
 def test_without_the_flag_markdown_and_a_comparison_give_no_warning(
