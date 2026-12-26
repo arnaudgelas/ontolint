@@ -388,8 +388,9 @@ What they show:
 
 For "Promotion to the default", these runs settle conditions 1 (every upload *complete*, run 51972897532), 3
 (`pair` and `line-fp`) and 5 (`adopt`: every alert re-opened once). Condition 4 is read: one SHACL001 alert reassigned in
-each of `handoff-fp` and `handback-fp`, in both runs. Condition 2 fails as read (`fp` is *no*), and the cause above
-means it can be read only from a run whose uploads cannot meet another ref's alerts. For condition 6, the three results
-without a region (ONT002, LEX007, SEC007) were on an alert after every kitchen-sink upload, with and without the flag.
-The analysis names no line for them, and those numbers were also taken over from the 2026-12-23 run, so where they
-show, and what one upload alone creates, is not yet read. The flag stays opt-in.
+each of `handoff-fp` and `handback-fp`, in both runs. Condition 2 reads *no* (`fp`: 36 of 138), but the cause above
+makes that row evidence of nothing. For condition 6, the three results without a region (ONT002, LEX007, SEC007) were
+on an alert after every kitchen-sink upload, with and without the flag. The analysis names no line for them, and those
+numbers were also taken over from the 2026-12-23 run. **Conditions 2 and 6 are therefore still to be read, and only a
+run on a ref whose uploads cannot meet another ref's alerts can read them (#TBD).** Neither run does that, and a new
+branch alone does not either. The flag stays opt-in.
