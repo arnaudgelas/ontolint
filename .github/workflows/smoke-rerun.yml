@@ -1,0 +1,45 @@
+name: Smoke re-run
+
+# A smoke job GitHub cancelled because no hosted runner took it (no step, the annotation "The job was not acquired by
+# Runner of type hosted even after multiple attempts"; the macOS job, about a third of its attempts in December 2026)
+# is re-run here, so a starved runner neither leaves the pull request red for nothing nor waits for a person (#399).
+#
+# scripts/rerun_starved_smoke.py decides: only when every red job of the run is such a job, the attempt is the run's
+# latest and below its cap of three, and no newer smoke run of the same branch exists (a re-run joins smoke.yml's
+# concurrency group and would cancel the newer run).  A job that failed for any other reason is never re-run.
+# This workflow reacts only once it is on the default branch; it checks out that branch, never the code of the run,
+# and gets the run's id and attempt through the environment.  See docs/ci-schedule.md.
+on:
+  workflow_run:
+    workflows: [Cross-platform smoke]
+    types: [completed]
+
+permissions: {}
+
+concurrency:
+  group: smoke-rerun-${{ github.event.workflow_run.id }}
+  cancel-in-progress: false
+
+jobs:
+  rerun:
+    name: Re-run a smoke job that got no runner
+    if: github.event.workflow_run.conclusion == 'failure'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: write
+      checks: read
+      contents: read
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Re-run the jobs that got no runner
+        run: python3 scripts/rerun_starved_smoke.py
+        env:
+          GH_REPO: ${{ github.repository }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          RUN_ID: ${{ github.event.workflow_run.id }}
+          RUN_ATTEMPT: ${{ github.event.workflow_run.run_attempt }}
