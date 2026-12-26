@@ -324,3 +324,98 @@ previous run had left open, so it does not isolate what one upload does to an em
 
 The outcome is recorded on issue #149 with the run's URL. Until a run that writes `primaryLocationLineHash` shows alerts that
 stay, the answer to "should it be the default?" is no.
+
+### The first runs of the repaired workflow (#401, 2026-12-26)
+
+Two runs of the workflow as #388, #389 and #390 left it, on main `14dc203`. Each ran from a new throwaway branch,
+deleted afterwards. Both runs installed `ontolint==0.20.0` (the release that `pyproject.toml` names) and uploaded with
+`github/codeql-action/upload-sarif` at `33d7b85da1a04171e211befe2c739303b9a4c066` (v4.39.3), both read from the job
+logs. What follows is what GitHub code scanning did with those uploads on 2026-12-26. It says nothing about other SARIF
+consumers, and code scanning may change its matching later.
+
+* [run 51972897532](https://github.com/arnaudgelas/ontolint/actions/runs/51972897532), branch
+  `observe-sarif-fingerprints-401a` at `14dc203`: every job green. All 24 uploads read *complete*: each analysis kept
+  as many results as its report held, with no error and no warning. Every result of every upload's analysis carried
+  `github/alertNumber`: 923 results across the 24 snapshots, 923 with a number. So each upload's alerts were read from
+  that upload's own analysis. The
+  evidence artifact `sarif-fingerprints-observation` holds `evidence/<name>-first|second.sarif`,
+  `evidence/snapshots/<name>-<stage>.json`, `evidence/before.json`, `evidence/after.json` and `summary.md`. The
+  `before` and `after` snapshots sit beside `snapshots/`, not in it. The cleanup left no open alert on the branch.
+* [run 51991807160](https://github.com/arnaudgelas/ontolint/actions/runs/51991807160), branch
+  `observe-sarif-fingerprints-401b`: one throwaway commit (`d47a14d`, never merged) set `level` to `"fatal"` on one
+  result of the `pair` report. `upload-sarif` refused it ("instance.runs[0].results[0].level is not one of enum values").
+  The `pair` row reads *rejected* (its snapshot holds `"sarif_id": ""` and `"outcome": "failure"`, and the alert cells
+  read *not read*). Every job after `pair` ran, `summarize` wrote the table, the evidence artifact was kept, and the
+  cleanup closed every category. The other 23 snapshots hold 908 results, all 908 with `github/alertNumber` (923
+  less the 15 of `pair`). Only the refusal by `upload-sarif` before the upload was tried. An analysis that code
+  scanning accepts and then marks with an `error` was not.
+
+The evidence artifact of each run, `sarif-fingerprints-observation`, expires 30 days after the run:
+
+| Run | Artifact id | Digest | Expires |
+| --- | --- | --- | --- |
+| 51972897532 | 17922241441 | `sha256:2c1d44b3688bb6af9a06b34112fb58f4cec9574be3524f01bc55134fcdb98065` | 2027-01-25 |
+| 51991807160 | 17929920382 | `sha256:de7f28a96da01ee739afe6fd4fab06d354aa1b56fd1169b252b6d6025ba6bb09` | 2027-01-25 |
+
+After that, the tables on this page are the durable record. The artifacts are not kept in the repository.
+
+The table of run 51972897532 alone:
+
+| Experiment | Kept | Other finding | New | No longer open | As expected |
+| --- | --- | --- | --- | --- | --- |
+| `fp` (re-serialized) | 102 of 138 | 0 | 36 | 36 | no (36 of 138) |
+| `pair` | 15 alerts for 15 results | | | | |
+| `line-plain` / `line-fp` | 14 / 14 alerts for 14 results | | | | |
+| `sibling-plain` | 0 of 11 | 0 | 14 | 11 | no (11 of 14) |
+| `sibling-fp` | 11 of 11 | 0 | 3 | 0 | yes |
+| `move-plain` | 9 of 14 | 0 | 5 | 5 | no (5 of 14) |
+| `move-fp` | 14 of 14 | 0 | 0 | 0 | yes |
+| `handoff-plain` | 2 of 10 | 0 | 9 | 8 | no (8 of 11) |
+| `handoff-fp` | 10 of 10 | 1 | 1 | 0 | no (2 of 11) |
+| `handback-plain` | 2 of 11 | 0 | 8 | 9 | no (8 of 11) |
+| `handback-fp` | 10 of 11 | 1 | 0 | 1 | no (2 of 11) |
+| `adopt` | 0 of 138 | 0 | 138 | 138 | no (138 of 138) |
+
+Run 51991807160 read the same *Kept*, *Other finding*, *New* and *No longer open* on every row, including the kept
+numbers #716 and #737 below. Its job summary differs only on:
+
+* `pair`: *rejected*, alerts *not read* (on purpose);
+* `sibling-plain`: as expected *no (14 of 14)*, against *no (11 of 14)*;
+* `sibling-fp`: as expected *no (3 of 14)*, against *yes*;
+* `handoff-plain`: as expected *no (9 of 11)*, against *no (8 of 11)*.
+
+The added findings explain the last three: in run 51991807160 they went to alerts that run 51972897532 had created,
+not to new ones (see the last point below).
+
+What they show:
+
+* **Code scanning keeps an alert by the `primaryLocationLineHash` ontolint writes.** `move-fp` kept all 14 numbers with
+  the same finding behind each, in both runs. `move-plain`, where code scanning computes the value itself, replaced
+  the 5 findings whose line moved. With the flag, `sibling-fp` kept the 11 findings that were already there. Without
+  it, `sibling-plain` replaced every one.
+* **The handoff of #368 happens, one alert per experiment, in both runs.** In `handoff-fp`, alert #716 kept its
+  number and now names the sibling that ranks first (SHACL001 "TODO b"). The finding it named before ("TODO m") went
+  to a new alert, #908. In `handback-fp`, the remaining finding ("TODO m") took #737, the number of the sibling that
+  went, and its own #738 was closed. The incumbent's alert is not re-opened: its number, and so its history and
+  triage, go to the other finding. This is the *reassigned* row of "Read it". It applies to SHACL001 on a SPARQL
+  constraint without `?value` (#375) and to any other shared identity.
+* **Adopting the flag re-opens every alert once.** All 138 findings of `adopt` moved to new numbers, and their first
+  numbers were closed. The README's "may re-open" is what was observed, for every alert of the category.
+* **Two files with one identity stayed two alerts, and three results of one rule on one line stayed three alerts**,
+  with and without the flag.
+* **The re-serialized `fp` row is not evidence: these runs did not start from a clean repository.** Alert numbers
+  are matched across refs. The first uploads of run 51972897532 took over numbers 292 to 876, the alerts run
+  51367090830 opened on 2026-12-23 and left open on `observe-sarif-fingerprints-2`. Of `fp`, 102 findings kept their
+  number, and the 36 others moved to alerts that run had created (568 to 603), not to new ones. Run 51991807160 also took
+  over the numbers of run 51972897532's alerts, which its cleanup had closed on its own branch. That is
+  why its `sibling-fp` reads *no*: the 3 added findings went to existing alerts #891 to #893, not new ones. A new
+  branch is therefore not a clean baseline. `preflight` reads only its own ref, so it cannot see this.
+
+For "Promotion to the default", these runs settle conditions 1 (every upload *complete*, run 51972897532), 3
+(`pair` and `line-fp`) and 5 (`adopt`: every alert re-opened once). Condition 4 is read: one SHACL001 alert reassigned in
+each of `handoff-fp` and `handback-fp`, in both runs. Condition 2 reads *no* (`fp`: 36 of 138), but the cause above
+makes that row evidence of nothing. For condition 6, the three results without a region (ONT002, LEX007, SEC007) were
+on an alert after every kitchen-sink upload, with and without the flag. The analysis names no line for them, and those
+numbers were also taken over from the 2026-12-23 run. **Conditions 2 and 6 are therefore still to be read, and only a
+run on a ref whose uploads cannot meet another ref's alerts can read them (#534).** Neither run does that, and a new
+branch alone does not either. The flag stays opt-in.
