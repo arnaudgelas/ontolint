@@ -64,17 +64,35 @@ def test_shacl_adapter_rejects_an_unexpected_report_type(monkeypatch: pytest.Mon
         shacl_issues(Graph(), Graph())
 
 
-def test_shacl_adapter_uses_fixed_validation_options_and_fallback_message(monkeypatch: pytest.MonkeyPatch) -> None:
+FIXED_OPTIONS = {"inference": "none", "advanced": True, "abort_on_first": False}
+
+
+@pytest.mark.parametrize("exported", [True, False], ids=["meta_validate", "no meta_validate"])
+def test_shacl_adapter_uses_fixed_validation_options_and_fallback_message(
+    monkeypatch: pytest.MonkeyPatch, exported: bool
+) -> None:
+    """Both stubs are set here, ``pyshacl.entrypoints`` included (#505): a stub ``pyshacl`` alone left that import to
+    whatever an earlier test had put in ``sys.modules``, so the test passed in its file and failed run alone."""
+    meta_validated: list[dict[str, object]] = []
+
+    def fake_meta_validate(sg: Graph, **kwargs: object) -> tuple[bool, Graph, str]:
+        assert isinstance(sg, Graph)
+        meta_validated.append(kwargs)
+        return True, Graph(), ""
+
     def fake_validate(*_args: object, **kwargs: object) -> tuple[bool, Graph, None]:
         assert kwargs.pop("shacl_graph") is not None
-        assert kwargs == {"inference": "none", "advanced": True, "meta_shacl": False, "abort_on_first": False}
+        assert kwargs == {**FIXED_OPTIONS, "meta_shacl": not exported}
         return False, Graph(), None
 
+    entrypoints = SimpleNamespace(meta_validate=fake_meta_validate) if exported else SimpleNamespace()
     monkeypatch.setitem(sys.modules, "pyshacl", SimpleNamespace(validate=fake_validate))
+    monkeypatch.setitem(sys.modules, "pyshacl.entrypoints", entrypoints)
 
     findings = shacl_issues(Graph(), Graph())
 
     assert findings[0].focus == "(shapes)"
+    assert meta_validated == ([FIXED_OPTIONS] if exported else [])
 
 
 def test_cli_writes_sarif_and_filters_a_baseline(tmp_path: Path) -> None:
