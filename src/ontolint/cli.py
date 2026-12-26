@@ -1459,7 +1459,7 @@ def _main(argv: Sequence[str] | None, clock: timing.Clock | None = None) -> int:
         return info
     if (problem := _usage_problem(args)) is not None:
         parser.error(problem)
-    if (unused := _unused_timing(args)) is not None:
+    if (unused := _unused_timing(args)) is not None and sys.stderr is not None:  # None: print would take stdout
         print(unused, file=sys.stderr)
     return _compare_quality(args) if args.compare_quality else _lint_and_finish(args, clock)
 
