@@ -23,6 +23,7 @@ from rdflib import BNode, Graph, Literal, URIRef
 from rdflib.collection import Collection
 from rdflib.namespace import RDF
 
+from ontolint import worker
 from ontolint.adapters import blank_node_text, shacl
 from ontolint.adapters.blank_node_text import MAX_CUT_TEXT, TOO_DEEP, blank_node_text_by_content
 
@@ -53,12 +54,12 @@ print(json.dumps(sorted(f.message for f in shacl_issues(g, Graph().parse(data=sy
 """
 
 
-def cycle() -> tuple[Graph, BNode, BNode]:
-    """The graph of :data:`DRIVER`, with new labels, and its nodes a and b."""
+def cycle(*, reverse: bool = False) -> tuple[Graph, BNode, BNode]:
+    """The graph of :data:`DRIVER`, with new labels, its triples added in that order or reversed, and a and b."""
     a, b, g = BNode(), BNode(), Graph()
-    for triple in [(a, RDF.type, K), (a, V, Literal(1)), (a, V, Literal(2)), (a, LINK, b)]:
-        g.add(triple)
-    for triple in [(b, RDF.type, K), (b, V, Literal("bad", lang="en")), (b, LINK, b)]:
+    triples = [(a, RDF.type, K), (a, V, Literal(1)), (a, V, Literal(2)), (a, LINK, b)]
+    triples += [(b, RDF.type, K), (b, V, Literal("bad", lang="en")), (b, LINK, b)]
+    for triple in triples[::-1] if reverse else triples:
         g.add(triple)
     return g, a, b
 
@@ -286,3 +287,22 @@ def test_a_nested_block_and_an_unknown_pyshacl_leave_the_function_as_it_is(monke
     monkeypatch.setitem(sys.modules, "pyshacl.rdfutil", None)
     with blank_node_text_by_content() as installed:
         assert not installed
+
+
+@pytest.mark.parametrize("order", ["as built", "reversed"])
+def test_the_worker_task_answers_with_the_in_process_findings_on_a_cyclic_blank_node(order: str) -> None:
+    """The example of the flaky property of ``test_validation_budget``, without Hypothesis.
+
+    The worker's decoded graph lists its triples in another order, and pySHACL met the blank nodes in an order that
+    followed it and their labels' hash; the count message must not follow it.
+    """
+    data, _a, _b = cycle(reverse=order == "reversed")
+    shapes = Graph().parse(data=SHAPES, format="turtle")
+    task = shacl._ValidationJob(worker.encode_graph(data), worker.encode_graph(shapes))
+
+    for _ in range(3):
+        decoded = shacl._results_from_json(json.loads(task.run())["results"])
+        assert decoded == shacl.shacl_results(data, shapes)
+    (count,) = [r.finding.message for r in decoded if r.finding.message.startswith("More than 1 values")]
+    assert count.count(f"<{LINK}>") == UNROLLED  # a, then b down to pySHACL's limit
+    assert count.count(TOO_DEEP) == 1
