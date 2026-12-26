@@ -25,13 +25,16 @@ from ontolint.policy import Policy
 pytestmark = pytest.mark.slow
 
 OLD_ROOT = BASE.removesuffix("#")  # The ontology IRI, ``https://example.test/onto``, is a prefix of every owned IRI.
-# Namespaces of the same shape (https, host, path, ``#``), same length (``ontx``), longer and shorter.  They are also
+# Namespaces of the same shape (https, host, one path segment, ``#``), same length (``ontx``), longer and shorter.
+# The segment stays one level below the host, as ``onto`` is: IRI004 counts a term in the directory of the ontology IRI
+# as the ontology's own, so a deeper namespace (``https://example.test/ontologies/core#``, #525) moves that directory
+# and is a different input; ``test_a_namespace_one_directory_deeper_...`` pins that boundary.  They are also
 # chosen to keep the order of IRIs: some findings name the smallest of several terms by IRI text (OWL034 names the
 # first class that uses a restriction), so a renaming that moved an owned IRI across a foreign one (``https://other``)
 # or the generators' ``https://example.test/with space`` would legitimately change which term is named.
 NAMESPACES = (
     "https://example.test/ontx#",
-    "https://example.test/ontologies/core#",
+    "https://example.test/ontologies#",
     "https://example.test/o#",
 )
 # Not excluded, because a survey of 1,500 graphs found no rule that reads the namespace text for such a renaming, but
@@ -63,8 +66,19 @@ SHARED_RESTRICTION: list[Triple] = [
 ]
 
 
+# A term beside the ontology IRI (``https://example.test/with space``) with no base given: Hypothesis found it with the
+# deeper namespace of #525, where IRI004 then reported the term; at the same depth it must stay clean.
+BESIDE_THE_ONTOLOGY: list[Triple] = [
+    (URIRef(BASE + "A"), RDF.type, OWL.Restriction),
+    (BNode("QBNA0"), RDF.type, OWL.Class),
+    (URIRef("https://example.test/with space"), RDF.type, OWL.Class),
+    (URIRef(OLD_ROOT), RDF.type, OWL.Ontology),
+]
+
+
 @budget(1)
 @example(SHARED_RESTRICTION, NAMESPACES[0], True)
+@example(BESIDE_THE_ONTOLOGY, NAMESPACES[1], False)
 @given(triple_lists(20), st.sampled_from(NAMESPACES), st.booleans())
 def test_renaming_the_owned_namespace_renames_the_foci_and_changes_nothing_else(
     triples: list, namespace: str, with_base: bool
@@ -109,3 +123,14 @@ def test_a_namespace_with_a_version_segment_is_a_different_shape() -> None:
 
     assert "IRI013" not in plain
     assert "IRI013" in versioned
+
+
+def test_a_namespace_one_directory_deeper_is_a_different_shape() -> None:
+    """BOUNDARY of the relation (#525): IRI004 counts a term in the directory of the ontology IRI as the ontology's
+    own, so a namespace one directory deeper moves that directory and is a different input, and is why the renaming
+    above keeps its namespaces one segment below the host."""
+    same_depth = {f.rule for f in lint_all(build(rename_triples(BESIDE_THE_ONTOLOGY, NAMESPACES[1])), Policy())}
+    deeper = rename_triples(BESIDE_THE_ONTOLOGY, "https://example.test/ontologies/core#")
+
+    assert "IRI004" not in same_depth
+    assert "IRI004" in {f.rule for f in lint_all(build(deeper), Policy())}
