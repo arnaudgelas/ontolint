@@ -46,11 +46,22 @@ open (`additionalProperties` is not `false`) for exactly this reason.
 | confidence | `findings[].confidence` | `certain`, `heuristic` | **breaking** (closed) |
 | execution status | `executions[].status`, `execution_summary` keys | `executed`, `skipped`, `unsupported`, `failed` | **breaking** (closed) |
 | rule-count status | `rule_counts[].status`, `ontolintRuleCounts[].status` | `executed`, `skipped`, `unsupported`, `failed`, `not_selected` | **breaking** (closed) |
+| unsupported kind | `executions[].unsupported_kind`, SARIF notification `ontolintUnsupportedKind` | `environment`, `input` | **breaking** (closed) |
 | rule category | `rules[].category` | as the catalogue says | additive (open) |
 | backend, scope, requires, family | `rules[]` | as the catalogue says | additive (open) |
 | exit reason kind | `exit.reasons[].kind`, SARIF `ontolintExit` | `rule_failed`, `rule_timeout`, `rule_unsupported`, `budget_unmeasured`, `measurement_failed` | additive (open) |
 
 A rule the user ignored is `skipped` in `executions` and `not_selected` in `rule_counts`; `not_selected` also covers a rule no selector, profile or opt-in family chose.
+
+An `unsupported` execution says which of the two kinds it is (issue #372, ADR 0001 section 4), because they ask the user for
+different things: `environment`, the machine cannot run the check (pySHACL or Docker is missing: fix the environment), and
+`input`, the input is outside what the check can judge (a reasoner's profile: change the input or the reasoner). Every
+`unsupported` record ontolint writes carries the key, and no record of another status does. Today every one is `environment`:
+`input` is written by the reasoner checks of ADR 0001 (SEM002, SEM003), which are not implemented yet, and is listed now so that
+a consumer can tell the two apart before the second appears. Both kinds exit 2 for a requested rule, as `failed` does
+(ADR 0001, question 3): the key says what to fix, never whether the run passes. The detail text is for people and may be
+reworded in any release; branch on the key, not on the text. The enumeration is closed because a consumer acts on each value,
+and a value it did not know would leave it nothing to do.
 
 A consumer that switches on a closed enumeration may treat an unknown value as an error; on an open one it must not.
 
@@ -346,3 +357,5 @@ One row per added key path; copy the rows into the changelog under the document'
 | lint | `$.files[].executions[].image.id` | 0.21.0 (`--owl-profile`: an executed SEM001, #373) |
 | lint | `$.files[].executions[].image.robot_version` | 0.21.0 (`--owl-profile`: an executed SEM001, #373) |
 | lint | `$.files[].executions[].image.robot_jar_sha256` | 0.21.0 (`--owl-profile`: an executed SEM001, #373) |
+| lint | `$.files[].executions[].unsupported_kind` | 0.21.0 (an `unsupported` rule, such as `--owl-profile` without Docker, #372) |
+| sarif | `$.runs[].invocations[].toolExecutionNotifications[].properties.ontolintUnsupportedKind` | 0.21.0 (an `unsupported` rule, such as `--owl-profile` without Docker, #372) |

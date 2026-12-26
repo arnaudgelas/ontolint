@@ -53,7 +53,8 @@ NOT_RECORDS = MAPS | {path for place in CLOSED_PLACES.values() for path in place
 # Current outputs that reach the objects the 0.16.0 samples do not have: the run that exits 2 carries ``exit``,
 # ``catalogue`` and ``rule_counts`` and, with ``--timing``, ``timing``; measurements with modules carry
 # ``measurement_partitions``; a reference to another namespace fills ``by_namespace``, empty in every sample; an
-# executed SEM001 (``--owl-profile``, ROBOT faked as in test_differential) carries ``image`` (0.21.0, #373).
+# executed SEM001 (``--owl-profile``, ROBOT faked as in test_differential) carries ``image`` (0.21.0, #373), and an
+# unsupported one (no Docker on PATH) its ``unsupported_kind`` (0.21.0, #372).
 FOREIGN = "foreign.ttl"
 CURRENT_LINT_RUNS = [
     ["clean.ttl", "--shapes", "reports/inputs/illformed_shapes.ttl", "--timing"],
@@ -113,7 +114,11 @@ def _documents(name: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> li
         robot.setattr("subprocess.run", _fake_robot(0))
         executed = _run(ROBOT_RUN, robot)
     assert any("image" in execution for file in executed["files"] for execution in file["executions"])
-    return [*_samples(name), *current, executed]
+    with monkeypatch.context() as no_docker:
+        no_docker.setattr("ontolint.engine.shutil.which", lambda _: None)
+        unsupported = _run(ROBOT_RUN, no_docker)
+    assert any("unsupported_kind" in execution for file in unsupported["files"] for execution in file["executions"])
+    return [*_samples(name), *current, executed, unsupported]
 
 
 def _with_unknown_keys(document: Any) -> Any:

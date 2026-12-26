@@ -71,6 +71,15 @@ class ExecutionStatus(StrEnum):
     FAILED = "failed"
 
 
+class UnsupportedKind(StrEnum):
+    """Why an ``unsupported`` rule could not run, which says what the user can change (ADR 0001 section 4, #372)."""
+
+    ENVIRONMENT = "environment"
+    """The machine cannot run the check (pySHACL or Docker missing): fix the environment."""
+    INPUT = "input"
+    """The input is outside what the check can judge (a reasoner's profile): change the input or the check."""
+
+
 class MeasurementKind(StrEnum):
     """What a measurement publishes (:mod:`ontolint.rules.measurements`)."""
 
@@ -353,6 +362,10 @@ class RuleExecution:
     raised (:func:`ontolint.worker.is_timeout`), never from ``detail``: it makes the exit reason ``rule_timeout``.  The
     engine sets it on every ``failed`` record; ``None`` means the record's builder did not say (a record built by hand
     through the Python API), and only then is the reason read from the wording of ``detail``.  It is not in any report.
+
+    ``unsupported_kind`` says which of the two kinds an ``unsupported`` rule is: the engine sets it on every
+    ``unsupported`` record it builds, and a record of any other status has none.  ``None`` on an ``unsupported`` record
+    means its builder did not say (a record built by hand); the reports then leave the key out.
     """
 
     rule_id: str
@@ -361,8 +374,11 @@ class RuleExecution:
     results: tuple[str, ...] = ()
     image: ImageRecord | None = None
     timed_out: bool | None = None
+    unsupported_kind: UnsupportedKind | None = None
 
     def __post_init__(self) -> None:
+        if self.unsupported_kind is not None and self.status != ExecutionStatus.UNSUPPORTED:
+            raise ValueError(f"only an unsupported record has an unsupported kind: {self.rule_id} is {self.status}")
         # A failed rule's detail is an exception's text, which may quote an IRI (see :mod:`ontolint.redaction`).
         object.__setattr__(self, "detail", redact_userinfo(self.detail))
         object.__setattr__(self, "results", tuple(map(redact_userinfo, self.results)))

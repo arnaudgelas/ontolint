@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://raw.githubusercontent.com/arnaudgelas/ontolint/main/src/ontolint/schemas/lint-report.v1.schema.json",
   "title": "ontolint lint report, schema_version 1",
-  "description": "The document `ontolint FILE... --format json` writes. Objects are open: a consumer ignores keys it does not know (docs/report-compatibility.md). Closed enumerations (severity, confidence, execution status) are enums here.",
+  "description": "The document `ontolint FILE... --format json` writes. Objects are open: a consumer ignores keys it does not know (docs/report-compatibility.md). Closed enumerations (severity, confidence, execution status, unsupported kind) are enums here.",
   "type": "object",
   "required": [
     "schema_version",
@@ -110,6 +110,13 @@
         "failed"
       ],
       "description": "Closed enumeration."
+    },
+    "unsupportedKind": {
+      "enum": [
+        "environment",
+        "input"
+      ],
+      "description": "Closed enumeration: environment (the machine cannot run the check: fix the environment) or input (the input is outside what the check can judge: change the input or the check)."
     },
     "measurementKind": {
       "enum": [
@@ -281,6 +288,10 @@
         "detail": {
           "type": "string"
         },
+        "unsupported_kind": {
+          "$ref": "#/$defs/unsupportedKind",
+          "description": "Why an unsupported rule could not run; on unsupported records only (0.21.0, #372)."
+        },
         "results": {
           "type": "array",
           "items": {
@@ -291,6 +302,18 @@
         "image": {
           "$ref": "#/$defs/image",
           "description": "The ROBOT image an executed ROBOT rule (SEM001) ran in; absent for every other execution."
+        }
+      },
+      "if": {
+        "required": [
+          "unsupported_kind"
+        ]
+      },
+      "then": {
+        "properties": {
+          "status": {
+            "const": "unsupported"
+          }
         }
       }
     },

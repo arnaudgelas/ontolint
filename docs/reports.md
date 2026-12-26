@@ -58,9 +58,13 @@ written this way; `--also-write` is not accepted with `--compare-quality`.
 JSON and SARIF always say what happened to every selected rule, so "no findings" can never be
 confused with "not checked": `executed`, `skipped` (not applicable or ignored, with the
 reason), `unsupported` (backend unavailable, e.g. no `pyshacl` or Docker) or `failed`
-(the rule or backend raised). Rules that were deselected by `--select`/profile are simply
-absent. Text output stays unchanged unless a rule was ignored, unsupported or failed, in which
-case a `Rule execution:` block is appended.
+(the rule or backend raised). An `unsupported` rule also says what to fix, as `unsupported_kind`
+(SARIF: `ontolintUnsupportedKind` on its notification): `environment` when the machine cannot run
+it, `input` when the input is outside what it can judge (the reasoner checks of ADR 0001 will be
+the first to give it; no rule does yet). Both exit `2` when the rule was requested; see
+[report compatibility](report-compatibility.md#closed-and-open-enumerations). Rules that were
+deselected by `--select`/profile are simply absent. Text output stays unchanged unless a rule was
+ignored, unsupported or failed, in which case a `Rule execution:` block is appended.
 
 * JSON keeps `summary` and `findings` and adds `schema_version` (currently `1`), a `path` on
   each finding, `rules` (id, family, title, effective and default severity, category, backend,
