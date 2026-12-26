@@ -122,7 +122,8 @@ The values are wall-clock times of one run and vary from run to run: do not comp
 The timing needs a report that holds it: `--format text`, `json` or `sarif`, or an `--also-write` file in one of them. A run whose
 every report is Markdown, and `--compare-quality` (which lints nothing), accept `--timing` and do nothing with it; since 0.21.0
 they say so on stderr (`TOOL002: warning: --timing does nothing ...`), with the same report and exit status, and a later release
-refuses them (exit `2`), as `--measurements` without `--format json` is refused (#267). Keep the timing beside a Markdown
+refuses them (exit `2`), as `--measurements` without `--format json` is refused (#267). The warning is best effort: with stderr
+closed or read by nobody it is dropped, and the run goes on as it would without `--timing`. Keep the timing beside a Markdown
 summary with `--format markdown --also-write json=run.json --timing`: only `run.json` gets it. The Action is not affected: its
 report is SARIF.
 
