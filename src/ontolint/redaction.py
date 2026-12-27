@@ -299,15 +299,23 @@ class RedactingStream:
     :meth:`drain`, which also writes a last line that has no line break.  Bytes
     written to :attr:`buffer` are decoded and masked the same way.  Everything else (``fileno``, ``encoding``
     ...) is the wrapped stream's: a write to the file descriptor itself is not masked.
+
+    With no stream, discard writes immediately.  ``print(file=None)`` would use stdout, and opening the null
+    device could take a closed standard descriptor.
     """
 
-    def __init__(self, stream: TextIO) -> None:
+    def __init__(self, stream: TextIO | None) -> None:
+        # A nested command must not hold text that the outer command will discard.
+        if isinstance(stream, RedactingStream) and stream.stream is None:
+            stream = None
         self.stream = stream
         self._pending: list[str] = []
         self._open = False  # whether the held text ends inside an authority that no "/ ? #" has ended
         self.buffer = _RedactingBuffer(self)
 
     def write(self, text: str) -> int:
+        if self.stream is None:
+            return len(text)
         self._pending.append(text)
         # The open authority runs on through a text without "/ ? #", over every line break in it: nothing is
         # written, and a run of lines held behind it costs no scan per line.
@@ -327,12 +335,13 @@ class RedactingStream:
     def drain(self) -> None:
         """Write the text held back, masked: a last line without its break, or one an authority is still open on."""
         pending, self._pending, self._open = "".join(self._pending), [], False
-        if pending:
+        if pending and self.stream is not None:
             self.stream.write(redact_userinfo(pending))
 
     def flush(self) -> None:
         """Flush the wrapped stream; text the next write could still change the mask of is held (:meth:`drain`)."""
-        self.stream.flush()
+        if self.stream is not None:
+            self.stream.flush()
 
     def __getattr__(self, name: str) -> Any:  # noqa: ANN401 -- whatever the wrapped stream holds
         return getattr(self.stream, name)
@@ -347,7 +356,8 @@ class _RedactingBuffer:
         self._decoder = codecs.getincrementaldecoder(encoding)(errors="replace")
 
     def write(self, data: bytes) -> int:
-        self._owner.write(self._decoder.decode(bytes(data)))
+        if self._owner.stream is not None:
+            self._owner.write(self._decoder.decode(bytes(data)))
         return len(data)
 
     def flush(self) -> None:

@@ -513,6 +513,16 @@ def test_the_stream_still_answers_what_the_wrapped_stream_answers() -> None:
     assert isinstance(stream.isatty(), bool)
 
 
+def test_a_nested_command_without_stderr_holds_no_text(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(sys, "stderr", RedactingStream(None))
+    stream = RedactingStream(sys.stderr)
+    # An unterminated authority would hold every following line until drain.
+    text = "https://example.test\n"
+    assert stream.write(text) == len(text)
+    assert stream.buffer.write(b"more\n") == len(b"more\n")
+    assert not stream._pending
+
+
 # Slices of lists, hashes and identifiers, which hold no quoted value; any other cut of a value a message quotes
 # goes through ``clip``, which masks before it cuts.
 _LIST_OR_KEY_SLICES = {

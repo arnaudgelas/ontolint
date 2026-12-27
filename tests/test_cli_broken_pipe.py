@@ -266,6 +266,35 @@ def test_in_process_a_closed_stderr_is_exit_141(tmp_path: Path, monkeypatch: pyt
     assert main([ontology, "--base", "https://nowhere.example/"]) == PIPE_CLOSED
 
 
+def test_without_stderr_a_warning_leaves_the_json_report_intact(
+    monkeypatch: pytest.MonkeyPatch, capsysbinary: pytest.CaptureFixture[bytes]
+) -> None:
+    """With fd 2 closed at startup Python sets stderr to None. The report still has a reader (#535)."""
+    monkeypatch.chdir(Path(__file__).parent / "fixtures")
+    args = ["clean.ttl", "--format", "json", "--base", "http://nothing.invalid/"]
+    code = main(args)
+    normal = capsysbinary.readouterr()
+    assert code == 0
+    assert normal.err.startswith(b"TOOL002: warning: --base")
+    assert json.loads(normal.out)["schema_version"] == 1
+
+    monkeypatch.setattr(sys, "stderr", None)
+    assert main(args) == code
+    assert sys.stderr is None
+    assert capsysbinary.readouterr().out == normal.out
+
+
+def test_without_stderr_a_usage_error_keeps_stdout_empty(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.setattr(sys, "stderr", None)
+    with pytest.raises(SystemExit) as stop:
+        main([])
+    assert stop.value.code == TOOL_FAILURE
+    assert sys.stderr is None
+    assert capsys.readouterr().out == ""
+
+
 class _Stdout:
     """A stdout of another kind: ``write`` only, a ``flush`` that fails (first or later), or one that holds output."""
 

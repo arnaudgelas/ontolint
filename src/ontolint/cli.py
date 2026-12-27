@@ -22,7 +22,7 @@ from contextvars import ContextVar
 from dataclasses import dataclass, replace
 from functools import cache, partial
 from pathlib import Path
-from typing import NamedTuple, TextIO, cast
+from typing import NamedTuple, TextIO
 
 from rdflib import BNode, Graph, Literal, URIRef
 from rdflib.namespace import RDF, SH
@@ -1363,24 +1363,19 @@ def main(argv: Sequence[str] | None = None, *, clock: timing.Clock | None = None
     exception that escapes the command (an ontolint bug) is printed through it too, as a traceback, with the
     status of a tool failure: once the stream is restored, the interpreter would print its message unmasked.
     """
-    stderr = sys.stderr
-    redacting = None if stderr is None else RedactingStream(stderr)  # None under pythonw: nothing is written
-    if redacting is not None:
-        sys.stderr = cast("TextIO", redacting)
-    try:
-        return _main(argv, clock)
-    except BrokenPipeError:
-        _release(sys.stderr)
-        return EXIT_PIPE_CLOSED
-    except Exception as exc:  # noqa: BLE001 -- printed masked, see above
-        traceback.print_exc()
-        return refuse(ExitReason("internal_error", f"{type(exc).__name__}: {exc}"), announce=False)
-    finally:
-        if redacting is not None:
+    with contextlib.redirect_stderr(RedactingStream(sys.stderr)) as redacting:
+        try:
+            return _main(argv, clock)
+        except BrokenPipeError:
+            _release(sys.stderr)
+            return EXIT_PIPE_CLOSED
+        except Exception as exc:  # noqa: BLE001 -- printed masked, see above
+            traceback.print_exc()
+            return refuse(ExitReason("internal_error", f"{type(exc).__name__}: {exc}"), announce=False)
+        finally:
             with contextlib.suppress(OSError, ValueError):  # a closed stderr: the flush below releases it
                 redacting.drain()
-        _flush_standard_streams()
-        sys.stderr = stderr
+            _flush_standard_streams()
 
 
 def _usage_problem(args: argparse.Namespace) -> str | None:
