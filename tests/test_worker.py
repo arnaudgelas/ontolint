@@ -8,12 +8,14 @@ future SPARQL query); ``test_parse_budget.py`` and ``test_validation_budget.py``
 
 from __future__ import annotations
 
+import io
 import json
 import multiprocessing
 import os
 import sys
 import time
 from collections.abc import Iterator
+from contextlib import redirect_stderr, redirect_stdout
 from dataclasses import dataclass
 from multiprocessing.process import BaseProcess
 
@@ -266,6 +268,61 @@ def test_worker_main_masks_what_it_writes_to_stderr_and_restores_it(capsys: pyte
     worker._worker_main(Pipe(), NoisyTask())
     assert sys.stderr is stderr
     assert capsys.readouterr().err == "https://****@example.test/x does not look like a valid URI\n"
+
+
+def test_worker_main_without_stderr_drops_the_warning_and_still_answers(
+    monkeypatch: pytest.MonkeyPatch, capsysbinary: pytest.CaptureFixture[bytes]
+) -> None:
+    normal = Pipe()
+    worker._worker_main(normal, NoisyTask())
+    captured = capsysbinary.readouterr()
+    assert captured.err and captured.out == b""
+
+    pipe = Pipe()
+    monkeypatch.setattr(sys, "stderr", None)
+    worker._worker_main(pipe, NoisyTask())
+    assert sys.stderr is None
+    assert capsysbinary.readouterr().out == captured.out
+    assert pipe.sent == normal.sent == [b"ready", b"{}"]
+    assert pipe.closed
+
+
+def test_worker_restores_stderr_even_if_the_last_write_fails(monkeypatch: pytest.MonkeyPatch) -> None:
+    class PartialLine(EchoTask):
+        def prepare(self) -> None:
+            sys.stderr.write("a line held until the worker exits")
+
+    stderr = io.StringIO()
+    stderr.close()
+    monkeypatch.setattr(sys, "stderr", stderr)
+    with pytest.raises(ValueError, match="closed file"):
+        worker._worker_main(Pipe(), PartialLine("x"))
+    assert sys.stderr is stderr
+
+
+def _run_without_output_descriptors() -> None:
+    """Close the descriptors only in a fresh interpreter, leaving pytest's streams alone."""
+    with redirect_stdout(None), redirect_stderr(None):
+        os.close(1)
+        os.close(2)
+        assert run_bounded(NoisyTask(), GENEROUS, name="noisy") == {}
+        # A caller's replacement stderr is still usable even when the reply pipe owns fd 2.
+        receiver, sender = multiprocessing.Pipe(duplex=False)
+        with receiver, sender, redirect_stderr(io.StringIO()) as captured:
+            assert sender.fileno() == 2
+            worker._worker_main(sender, NoisyTask())
+            assert "https://****@example.test/x" in captured.getvalue()
+
+
+@pytest.mark.skipif(os.name != "posix", reason="a POSIX pipe can reuse file descriptors 1 and 2")
+def test_a_spawned_worker_without_stdout_or_stderr_keeps_warnings_out_of_the_reply() -> None:
+    process = multiprocessing.get_context("spawn").Process(target=_run_without_output_descriptors)
+    process.start()
+    try:
+        process.join(GENEROUS)
+        assert process.exitcode == 0
+    finally:
+        worker._stop(process)
 
 
 class FakeProcess:

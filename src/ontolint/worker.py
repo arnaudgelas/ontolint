@@ -23,7 +23,9 @@ import multiprocessing
 import subprocess
 import sys
 from collections.abc import Sequence
-from typing import Any, Protocol, TextIO, cast
+from contextlib import redirect_stderr
+from multiprocessing.connection import Connection
+from typing import Any, Protocol
 
 from rdflib import BNode, Graph, Literal, URIRef
 from rdflib.term import Node
@@ -33,6 +35,7 @@ from .redaction import RedactingStream
 WORKER_START_TIMEOUT = 120.0
 """Seconds to wait for the worker interpreter to start (imports); not part of the caller's budget."""
 _WORKER_GRACE = 2.0
+_STDERR_FD = 2
 
 type Triple = tuple[Node, Node, Node]
 _Term = list[Any]
@@ -91,16 +94,21 @@ def _worker_main(connection: Any, task: WorkerTask, rdflib_level: int | None = N
     """
     if rdflib_level is not None:
         logging.getLogger("rdflib").setLevel(rdflib_level)
+    # With stdout and stderr closed, the POSIX pipe can take fds 1 and 2. The spawned interpreter's
+    # original stderr then writes into the reply. A replacement stream is still the caller's.
     stderr = sys.stderr
-    redacting = None if stderr is None else RedactingStream(stderr)  # None under pythonw
-    if redacting is not None:
-        sys.stderr = cast("TextIO", redacting)
-    try:
-        _serve(connection, task)
-    finally:
-        if redacting is not None:
+    if (
+        sys.platform != "win32"
+        and stderr is sys.__stderr__
+        and isinstance(connection, Connection)
+        and connection.fileno() == _STDERR_FD
+    ):
+        stderr = None
+    with redirect_stderr(RedactingStream(stderr)) as redacting:
+        try:
+            _serve(connection, task)
+        finally:
             redacting.drain()
-        sys.stderr = stderr
 
 
 def _serve(connection: Any, task: WorkerTask) -> None:
