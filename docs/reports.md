@@ -232,9 +232,10 @@ true`) writes `partialFingerprints` on every result:
   shape code scanning writes itself: the first sixteen digits of the [baseline](policy-and-baselines.md#policy-and-baselines) version 2 identity of
   the finding (rule, focus and subject, never the message), and the finding's rank `n` among the findings of the same file
   that share that identity (1 for nearly every finding; the rank follows the message, never the line, so a finding of the
-  same identity that comes or goes can take over another one's value: if code scanning keeps an alert by this value, that
-  alert then names the other finding. This is accepted for the opt-in flag, as the cost of keeping such findings apart
-  without the line, issue #368; the one source of such findings found so far is SHACL001 on an `sh:sparql` constraint
+  same identity that comes or goes can take over another one's value: where code scanning keeps an alert number with
+  this value, as it did on 2026-12-26, that alert, with its history, then names the other finding. This is accepted for
+  the opt-in flag, as the cost of keeping such findings apart without the line, issue #368; the one source of such
+  findings found so far is SHACL001 on an `sh:sparql` constraint
   whose results agree on path and value, a limit kept on #375). The sixteen digits are 64 bits of a hash, so the prefix
   is probabilistic: two distinct identities of one file share it with a chance of about n² / 2⁶⁵ for n identities
   (3e-12 for 10,000), and the rank counts per prefix, so such a pair still gets two values;
