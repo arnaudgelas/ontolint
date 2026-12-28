@@ -19,6 +19,9 @@ How the comparison is made:
 - The small and large runs alternate, and the best of ``REPEATS`` of each is kept: a spike that hits one run is left
   out, and load that changes during the test affects both sizes alike.  ``scripts/contention_check.py`` runs the suite
   twice at once beside CPU-bound loops to check that this holds (#362).
+- A disturbance can outlast ``REPEATS`` rounds (a hosted runner measured 6.7x for a linear scan), so while the best
+  times are over the limit, more rounds are taken, up to ``MAX_REPEATS``.  The limit does not move: a quadratic scan
+  is over it in every round.
 
 What a ratio can see: a cost ``L + Q`` at the small size (linear part ``L``, quadratic part ``Q``) becomes
 ``4L + 16Q`` at four times the size, which stays under the 6x limit while ``Q < L / 5``. At the large size, where the
@@ -43,6 +46,8 @@ CLOCK = time.thread_time
 # dominate.
 MIN_MEASURED_SECONDS = max(0.02, 10 * time.get_clock_info("thread_time").resolution)
 REPEATS = 3
+# The most rounds taken while the ratio is over the limit.
+MAX_REPEATS = 10
 
 
 def _seconds(run: Callable[[], object], times: int) -> float:
@@ -61,12 +66,17 @@ def repeats_for(run: Callable[[], object], least: float = MIN_MEASURED_SECONDS) 
 
 
 def measure(small: Callable[[], object], large: Callable[[], object]) -> tuple[float, float]:
-    """The best time of ``small`` and of ``large``, each called the same number of times, the runs alternating."""
+    """The best time of ``small`` and of ``large``, each called the same number of times, the runs alternating.
+
+    ``REPEATS`` rounds, then one more at a time while ``large`` is over the limit, up to ``MAX_REPEATS``.
+    """
     times = repeats_for(small)
     small_seconds = large_seconds = float("inf")
-    for _ in range(REPEATS):
+    for done in range(1, MAX_REPEATS + 1):
         small_seconds = min(small_seconds, _seconds(small, times))
         large_seconds = min(large_seconds, _seconds(large, times))
+        if done >= REPEATS and large_seconds < small_seconds * LINEAR_RATIO_LIMIT:
+            break
     return small_seconds, large_seconds
 
 

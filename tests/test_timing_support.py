@@ -127,8 +127,44 @@ def test_the_clock_counts_this_thread_s_work() -> None:
     assert timing_support.CLOCK() > started
 
 
-def test_the_two_sizes_alternate(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_the_two_sizes_alternate(clock: FakeClock, monkeypatch: pytest.MonkeyPatch) -> None:
     order: list[str] = []
     monkeypatch.setattr(timing_support, "repeats_for", lambda run: 1)
-    timing_support.measure(lambda: order.append("small"), lambda: order.append("large"))
+
+    def timed(name: str) -> Callable[[], None]:
+        def run() -> None:
+            order.append(name)
+            clock.now += 1.0
+
+        return run
+
+    timing_support.measure(timed("small"), timed("large"))
     assert order == ["small", "large"] * timing_support.REPEATS
+
+
+def _costs(clock: FakeClock, *seconds: float) -> Callable[[], None]:
+    each = iter(seconds)
+
+    def run() -> None:
+        clock.now += next(each)
+
+    return run
+
+
+def test_a_disturbance_longer_than_the_first_rounds_is_outlasted(
+    clock: FakeClock, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(timing_support, "repeats_for", lambda run: 1)
+    slow = [7.0] * timing_support.REPEATS  # over the limit in every one of the first rounds
+    large = _costs(clock, *slow, 4.0)  # one quiet round; a further call would raise StopIteration
+    assert_linear(_costs(clock, *[1.0] * (len(slow) + 1)), large)
+
+
+def test_a_scan_over_the_limit_in_every_round_fails_after_the_most_rounds(
+    clock: FakeClock, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(timing_support, "repeats_for", lambda run: 1)
+    rounds = timing_support.MAX_REPEATS
+    with pytest.raises(AssertionError, match="16.0x"):
+        assert_linear(_costs(clock, *[1.0] * rounds), _costs(clock, *[16.0] * rounds))
+    assert clock.now == 17.0 * rounds
