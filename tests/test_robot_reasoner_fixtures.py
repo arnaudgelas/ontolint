@@ -21,6 +21,7 @@ import importlib.util
 import json
 import os
 import shutil
+import stat
 import sys
 from pathlib import Path
 from typing import Any
@@ -235,6 +236,34 @@ def test_every_command_runs_on_the_copy_alone_in_its_own_directory(monkeypatch: 
     assert {key: value for key, value in entry.items() if key != "commands"} == {
         key: value for key, value in MATERIALISED["import-inconsistent-root.ttl"].items() if key != "commands"
     }
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="POSIX permission bits")
+def test_the_image_user_can_read_the_materialised_copy(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The image's ``nonroot`` user is not the owner of the mount, and a Linux daemon enforces the bits (#356).
+
+    A temporary directory is 0700, so every run on the copy failed there with ``Permission denied``, while Docker
+    Desktop, which does not enforce them, passed.
+    """
+    modes: list[tuple[int, int]] = []
+
+    def run_once(directory: Path, source: str, _command: list[str]) -> dict[str, Any]:
+        modes.append((directory.stat().st_mode, (directory / source).stat().st_mode))
+        return {"exit": 0, "log": []}
+
+    monkeypatch.setattr(fixtures.measure, "run_once", run_once)
+    monkeypatch.setattr(fixtures.measure, "IMAGE", fixtures.measure.IMAGE)
+    previous = os.umask(0o077)  # the strictest a developer's shell is likely to have
+    try:
+        fixtures.observe_materialised("an-image", "import-remote.ttl")
+    finally:
+        os.umask(previous)
+
+    assert len(modes) == len(fixtures.COMMANDS)
+    for directory_mode, file_mode in modes:
+        # exactly these: others may enter and read, and nobody but the owner may write
+        assert stat.S_IMODE(directory_mode) == 0o755
+        assert stat.S_IMODE(file_mode) == 0o644
 
 
 def test_a_copy_changed_between_the_runs_is_not_recorded(monkeypatch: pytest.MonkeyPatch) -> None:
