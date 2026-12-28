@@ -43,8 +43,8 @@ inputs:
   sarif-fingerprints:
     description: >-
       Add `partialFingerprints` to the SARIF report (`true` or `false`): `primaryLocationLineHash`, derived from the
-      finding's baseline identity, and two ontolint keys (experimental: that code scanning matches alerts by it is unobserved). Switching it on may re-open the alerts of earlier uploads,
-      and a result without a region may become an alert at line 1.
+      finding's baseline identity, and two ontolint keys (experimental: not every alert was kept across a
+      re-serialization). Switching it on re-opens every alert of earlier uploads once.
     required: false
     default: "false"
 

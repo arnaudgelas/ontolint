@@ -204,7 +204,7 @@ IDENTITY_KEY = f"ontolintIdentity/v{IDENTITY_TAG.rsplit('-', 1)[-1]}"
 FINGERPRINT_KEY = "ontolintFingerprint/v1"
 """The key of the path-free version 1 :func:`fingerprint`, written only for a result whose identity is shared."""
 LINE_HASH_KEY = "primaryLocationLineHash"
-"""The one ``partialFingerprints`` key GitHub documents; that it matches alerts by it is unobserved (#289)."""
+"""The one ``partialFingerprints`` key GitHub documents, and one code scanning was observed to use (#289)."""
 LINE_HASH_DIGITS = 16
 """The hex digits of the identity in a :data:`LINE_HASH_KEY` value: the width code scanning writes its own with."""
 
@@ -258,8 +258,10 @@ def sarif_fingerprints(report: FileReport) -> list[dict[str, str]]:
     identity holds no message, so a reworded message, a moved line or a re-serialized file keeps the 64-bit prefix
     (shared by every result of that identity); the rank keeps results that share an identity apart and follows their
     messages, so a sibling can take over a value.  Run 46123087281 showed that code scanning ignored the two ontolint
-    keys below and matched on a value it computed itself (the rule and the source of the start line).  Whether it uses
-    this key instead is an unobserved hypothesis (#289): the strategy is experimental and opt-in.
+    keys below and matched on a value it computed itself (the rule and the source of the start line).  Later runs
+    showed that it uses this key, and not this key alone: across a re-serialization 36 of 138 alerts were re-opened
+    although their value was the same, the ones whose column changed (#289).  The strategy stays experimental and
+    opt-in; adopting it re-opens every alert once.
 
     Every result also gets its full :func:`identity` under :data:`IDENTITY_KEY`, and a result whose identity another
     result of the report shares (a rule's subject is incomplete, as in :mod:`ontolint.baseline`) gets the path-free

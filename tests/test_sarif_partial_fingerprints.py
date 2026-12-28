@@ -223,8 +223,8 @@ def test_a_sibling_coming_or_going_keeps_the_identity_and_adds_only_the_version_
 #
 # Run 46123087281 showed that code scanning ignored the two keys above and matched alerts on a value it computed itself:
 # the rule and about 100 characters of source from the start line, so a re-serialized file reopened 135 of 138 alerts.
-# The one key it documents is ``primaryLocationLineHash``; whether GitHub uses a value it finds is unobserved
-# (an experiment).
+# The one key it documents is ``primaryLocationLineHash``; later runs showed that it uses it, though not alone (#289).
+# That is GitHub's behaviour, which no test here can pin; these pin the value ontolint writes.
 
 LINE_HASH = re.compile(r"[0-9a-f]{16}:[1-9][0-9]*")
 HASH_PREFIX = 16

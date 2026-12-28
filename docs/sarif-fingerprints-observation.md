@@ -1,16 +1,17 @@
 # SARIF `partialFingerprints`: the observation and the decision
 
 `--sarif-fingerprints` (README, "SARIF `partialFingerprints`") writes `ontolintIdentity/v2` and, for shared identities,
-`ontolintFingerprint/v1` on every SARIF result. GitHub code scanning documents only `primaryLocationLineHash`, so whether it
-uses these keys to match alerts across uploads is unknown until an upload shows it (issue #149). The flag therefore stays
-**opt-in in 0.17.0** (issue #191); this page says how to observe, how to read the result, and what each reading decides.
+`ontolintFingerprint/v1` on every SARIF result, and since issue #289 `primaryLocationLineHash`. GitHub code scanning
+documents only that last key: it ignored the two others (issue #149) and was observed to use it
+("Result"), though not alone. The flag is **opt-in in 0.17.0** and later (issue #191), until one run meets every condition of
+"Promotion to the default"; this page says how to observe, how to read the result, and what each reading decides.
 
-## Why it stays opt-in until observed
+## Why it stays opt-in
 
 Turning the flag on changes the fingerprint of every alert that exists, so the next upload closes the old alerts and opens new
-ones once. That cost is certain; the benefit (alerts that survive a re-serialization, and results that share a rule and a line
-staying apart) depends on GitHub honouring keys it does not document. A default that may do nothing for its users and reopens
-their alerts is not worth shipping on an assumption, and an observation costs one manual run.
+ones once. That cost is certain, and was observed. The benefit is alerts that survive what moves lines; it has been observed
+in part: 102 of 138 alerts survived a re-serialization of a whole ontology, against 3 without the key. A default that
+reopens its users' alerts is not worth shipping while the other 36 are not explained.
 
 ## Observe
 
@@ -65,8 +66,9 @@ apart); they stay in the snapshots as context (what is open on the ref, what was
 gathers alerts as the run goes on. Run 51367090830 (2026-12-23) read them after every upload: the 25 snapshots it took had
 made 4,579 instance requests (276 to 411 each once the first uploads were in) when, half an hour in, the rate limit of its
 `GITHUB_TOKEN` refused every call ("API rate limit exceeded for installation"), with the second uploads, each after more
-alerts than the last, still to come. The adopt uploads, every second upload and every
-`cleanup` job failed, so that run is evidence of nothing and left 549 alerts open on its branch. The snapshot after an upload
+alerts than the last, still to come for the probes. The adopt uploads, every probe's second upload and every
+`cleanup` job failed, and the run left 549 alerts open on its branch. Its second upload of `fp` came before the limit and
+is complete; "Result" reads it. The snapshot after an upload
 no longer reads them (`--with-instances` is given to `preflight`'s alone, which `check-clean` reads): it keeps each open
 alert's most recent instance, which the alert list returns at no cost, and the table, which reads a complete upload from its
 own analysis and the ref's open alerts by number only, reads the same cells. It costs four calls whatever the ref holds (the
@@ -104,7 +106,7 @@ reports and the snapshots kept as an artifact for 30 days:
 | four lines of comment added above three classes (`move-*.ttl`), without and with the flag | `ontolint-observe-move-plain`, `ontolint-observe-move-fp` | whether a finding that moves inside its file stays one alert |
 | one SHACL001 result of an identity, then a second of that identity whose message ranks first (`handoff-*.ttl` with `handoff-shapes.ttl`), without and with the flag | `ontolint-observe-handoff-plain`, `ontolint-observe-handoff-fp` | whether an alert that keeps its number still names the same finding when a sibling of its identity takes over its `primaryLocationLineHash` (#368) |
 | the same two files in the other order: the sibling that ranked first goes | `ontolint-observe-handback-plain`, `ontolint-observe-handback-fp` | the same question when the remaining finding takes back the value the sibling had |
-| the kitchen sink without the flag, then with it, to one category | `ontolint-observe-adopt` | what adopting the flag costs a category that already holds alerts: the README says it may re-open them, and no run has observed it |
+| the kitchen sink without the flag, then with it, to one category | `ontolint-observe-adopt` | what adopting the flag costs a category that already holds alerts: the README says it re-opens them, as observed on 2026-12-26 |
 
 The table reads, per experiment:
 
@@ -175,7 +177,7 @@ wrong.
 | Observation | Meaning | Decision |
 | --- | --- | --- |
 | the re-serialized upload keeps the alert numbers, with the same finding behind each (another finding = 0), and fixes none; the pair stays two alerts | GitHub honours the keys for the re-serialization | necessary, not sufficient: the default changes only when every condition of "Promotion to the default" below holds |
-| the re-serialized upload fixes and reopens alerts | GitHub matches alerts by none of the keys ontolint writes, `primaryLocationLineHash` included (every `-fp` upload writes it since #289) | the flag stays opt-in (#191); record the run here. Run 46123087281 read this row before the key existed, which is why it was written |
+| the re-serialized upload fixes and reopens alerts | GitHub did not keep those alerts by any key ontolint writes, `primaryLocationLineHash` included (every `-fp` upload writes it since #289; 36 of 138 read this way, "Result") | the flag stays opt-in (#191); record the run here. Run 46123087281 read this row before the key existed, which is why it was written |
 | the pair becomes one alert | identical fingerprints collapse | keep `ontolintFingerprint/v1` out of the shared case or add the occurrence index; observe again |
 | results without a region have no alerts | expected: code scanning needs a location | document it; no change |
 | `adopt`: as expected = yes (every finding *kept*, so another finding = 0 and new = 0) | adopting the flag in a category that holds alerts costs nothing | the README's "may re-open" warning was too cautious for this case; say what was observed, in the README and the upgrade note |
@@ -191,23 +193,22 @@ wrong.
 
 ## What `--sarif-fingerprints` writes since issue #289
 
-**Status: experimental.** That GitHub uses the caller-provided `primaryLocationLineHash` to match alerts is a hypothesis, not an
-observation. The flag stays opt-in; the first observation after a release that carries it (a clean baseline, isolated
-categories, the sibling, handoff, move and two-on-one-line experiments) gates any change of the default, as
-"Promotion to the default" says.
+**Status: experimental.** Code scanning was observed to use the caller-provided `primaryLocationLineHash`, and not to keep
+every alert by it (2026-12-23 and 2026-12-26, "Result"). The flag stays opt-in: any change of the default waits for a run that meets every condition of
+"Promotion to the default".
 
 The second row of "Read it" was the reading of run 46123087281, so the flag now also writes `primaryLocationLineHash`. The
 decisions, and why:
 
 | Decision | Choice | Why |
 | --- | --- | --- |
-| The value | `<first 16 hex digits of the version 2 identity>:<n>`, `n` the 1-based rank among the findings of the file that share the identity | the shape code scanning writes its own (`<hash>:<occurrence>`); the identity holds no message and no line, so a moved line or a re-serialized file keeps the value (whether GitHub then keeps the alert is the unobserved hypothesis); the rank keeps results that share an identity apart |
+| The value | `<first 16 hex digits of the version 2 identity>:<n>`, `n` the 1-based rank among the findings of the file that share the identity | the shape code scanning writes its own (`<hash>:<occurrence>`); the identity holds no message and no line, so a moved line or a re-serialized file keeps the value (GitHub kept the alerts of moved lines whose column did not change, and not of those whose column did, "Result"); the rank keeps results that share an identity apart |
 | The order of the rank | the path-free version 1 fingerprint (the message), then report order | never the line or the place in the report, which a re-serialization changes; findings equal in every compared field cannot be told apart; the rank is by design unstable when a sibling that shares the identity is inserted or removed, or its message changes (the alerts after it in message order shift by one): that is the price of keeping results of one identity apart without the line. **Kept for the opt-in (#368, 2026-12-07)**, see "The rank and a sibling" below |
-| The switch | the existing `--sarif-fingerprints` and the Action's `sarif-fingerprints` | a second switch would leave the first one doing nothing useful; a user who already enabled the flag may see one more re-opening of their alerts, which the flag has always warned of (not observed) |
+| The switch | the existing `--sarif-fingerprints` and the Action's `sarif-fingerprints` | a second switch would leave the first one doing nothing useful; a user who already enabled the flag may see one more re-opening of their alerts, which the flag has always warned of (that upgrade itself was not observed) |
 | `ontolintIdentity/v2` and `ontolintFingerprint/v1` | both stay | code scanning ignores them (observed), but removing a documented key is a break, and the full identity is useful to a consumer of the report; revisit after the second observation |
-| A result without a region | it gets the key too, and may become an alert at line 1 | alerts existed for the three results of the kitchen sink (31, 109 and 138) in a run that started from open alerts, so the first clean observation must confirm it; they describe the ontology as a whole; the README and the upgrade note say so |
-| The width | 16 hex digits (64 bits) of the identity | the width code scanning writes its own with; with n distinct identities in one file the chance of any two sharing a prefix is about n^2 / 2^65 (n = 10,000: 3e-12), and the rank counts per prefix so such a pair still gets two values; a collision across files is harmless, as the value is the same for the same finding in two files anyway and the design assumes code scanning also considers the artifact location (**not yet observed**) |
-| The default | unchanged: off | no run has shown alerts that stay with this key; the default changes only after one does (#191) |
+| A result without a region | it gets the key too; it can be an alert with or without the flag | observed on the three results of the kitchen sink from a ref with no alerts (2026-12-23), with and without the flag; they describe the ontology as a whole; the README and the upgrade note say so |
+| The width | 16 hex digits (64 bits) of the identity | the width code scanning writes its own with; with n distinct identities in one file the chance of any two sharing a prefix is about n^2 / 2^65 (n = 10,000: 3e-12), and the rank counts per prefix so such a pair still gets two values; a collision across files is harmless, as the value is the same for the same finding in two files anyway, and code scanning was observed to keep such a pair as two alerts (`pair`, 15 alerts for 15 results) |
+| The default | unchanged: off | 36 of 138 alerts did not stay with this key across a re-serialization; the default changes only when every condition of "Promotion to the default" holds (#191) |
 
 The default SARIF report, and the goldens `sarif_default`, `sarif_shapes` and `multi_file_sarif`, did not change; the two goldens
 `sarif_fingerprints` and `multi_file_sarif_fingerprints` pin the bytes of the flag.
@@ -280,7 +281,7 @@ A run that fails any of them leaves the flag opt-in; the choice itself is the ma
 
 ## Result
 
-One run observed it: [run 46123087281](https://github.com/arnaudgelas/ontolint/actions/runs/46123087281), dispatched on
+The first observation was [run 46123087281](https://github.com/arnaudgelas/ontolint/actions/runs/46123087281), dispatched on
 2026-11-28 from the branch `observe-sarif-fingerprints` at commit `26ddd42`, every job green. The kitchen sink gave 138 results,
 3 of them without a region (ONT002, LEX007, SEC007). The job summary, and the reports and alert lists kept as the run's
 artifact, say (a category is that of an alert's most recent instance):
@@ -322,8 +323,25 @@ Not shown: the run did not try a result that moves inside its file without a re-
 line, or a sibling finding added or removed (the experiments 1, 5 and 6 of the matrix on issue #149), and it started from alerts a
 previous run had left open, so it does not isolate what one upload does to an empty branch.
 
-The outcome is recorded on issue #149 with the run's URL. Until a run that writes `primaryLocationLineHash` shows alerts that
-stay, the answer to "should it be the default?" is no.
+The outcome is recorded on issue #149 with the run's URL. The runs that wrote `primaryLocationLineHash` are below; the
+answer to "should it be the default?" is still no.
+
+### The first run that wrote the key (2026-12-23)
+
+[Run 51367090830](https://github.com/arnaudgelas/ontolint/actions/runs/51367090830) installed `ontolint==0.19.0` on the
+branch `observe-sarif-fingerprints-2`, whose ref had no alert, open or fixed, when it started. Its token ran out of
+requests half way ("Observe"), so most rows are *not read*. The `fp` row was complete before that:
+
+* first upload: 138 results, 138 alerts (numbers 430 to 567, all new);
+* re-serialized upload: 138 results, **102 kept, 36 on new numbers (568 to 603), 36 no longer open**, no number naming
+  another finding. The `primaryLocationLineHash` of every result was the same in both reports;
+* the 36 are exactly the results whose `startColumn` or `endColumn` changed. The 99 other results with a region kept
+  their columns (their lines moved), and they and the 3 without a region kept their alerts. This is a correlation in one
+  input, not a known rule of code scanning: a run that changes columns alone would test it;
+* its `plain` upload, without the flag, made 138 alerts (numbers 292 to 429) for 138 results, the three without a region
+  included.
+
+Its evidence artifact expires on about 2027-01-22.
 
 ### The first runs of the repaired workflow (#401, 2026-12-26)
 
@@ -389,9 +407,10 @@ not to new ones (see the last point below).
 
 What they show:
 
-* **Code scanning keeps an alert by the `primaryLocationLineHash` ontolint writes.** `move-fp` kept all 14 numbers with
-  the same finding behind each, in both runs. `move-plain`, where code scanning computes the value itself, replaced
-  the 5 findings whose line moved. With the flag, `sibling-fp` kept the 11 findings that were already there. Without
+* **Code scanning uses the `primaryLocationLineHash` ontolint writes**, on these inputs, whose columns do not change.
+  `move-fp` kept all 14 numbers with the same finding behind each, in both runs. `move-plain`, where code scanning
+  computes the value itself, kept the 9 findings whose line moved and replaced the 5 on line 5, which did not move.
+  With the flag, `sibling-fp` kept the 11 findings that were already there. Without
   it, `sibling-plain` replaced every one.
 * **The handoff of #368 happens, one alert per experiment, in both runs.** In `handoff-fp`, alert #716 kept its
   number and now names the sibling that ranks first (SHACL001 "TODO b"). The finding it named before ("TODO m") went
@@ -400,22 +419,21 @@ What they show:
   triage, go to the other finding. This is the *reassigned* row of "Read it". It applies to SHACL001 on a SPARQL
   constraint without `?value` (#375) and to any other shared identity.
 * **Adopting the flag re-opens every alert once.** All 138 findings of `adopt` moved to new numbers, and their first
-  numbers were closed. The README's "may re-open" is what was observed, for every alert of the category.
+  numbers were closed. Every alert of the category was re-opened.
 * **Two files with one identity stayed two alerts, and three results of one rule on one line stayed three alerts**,
   with and without the flag.
-* **The re-serialized `fp` row is not evidence: these runs did not start from a clean repository.** Alert numbers
-  are matched across refs. The first uploads of run 51972897532 took over numbers 292 to 876, the alerts run
-  51367090830 opened on 2026-12-23 and left open on `observe-sarif-fingerprints-2`. Of `fp`, 102 findings kept their
-  number, and the 36 others moved to alerts that run had created (568 to 603), not to new ones. Run 51991807160 also took
-  over the numbers of run 51972897532's alerts, which its cleanup had closed on its own branch. That is
-  why its `sibling-fp` reads *no*: the 3 added findings went to existing alerts #891 to #893, not new ones. A new
-  branch is therefore not a clean baseline. `preflight` reads only its own ref, so it cannot see this.
+* **The re-serialization of the kitchen sink lost 36 of 138 alerts.** `fp` read as in run 51367090830: the same 36 findings, which are the ones
+  whose column changed, moved to numbers 568 to 603 although their value did not change.
+* **These runs did not start from a repository without alerts.** Alert numbers are matched across refs. The first
+  uploads of run 51972897532 took over numbers 292 to 876, the 585 alerts run 51367090830 opened, 549 of which it left
+  open on `observe-sarif-fingerprints-2`. Run 51991807160 also took over the numbers of run 51972897532's alerts, which its
+  cleanup had closed on its own branch. That is why its `sibling-fp` reads *no*: the 3 added findings went to existing
+  alerts #891 to #893, not new ones. A new branch is therefore not a clean baseline. `preflight` reads only its own ref,
+  so it cannot see this (#534). It does not explain the 36, which run 51367090830 lost on a ref with no alerts.
 
 For "Promotion to the default", these runs settle conditions 1 (every upload *complete*, run 51972897532), 3
 (`pair` and `line-fp`) and 5 (`adopt`: every alert re-opened once). Condition 4 is read: one SHACL001 alert reassigned in
-each of `handoff-fp` and `handback-fp`, in both runs. Condition 2 reads *no* (`fp`: 36 of 138), but the cause above
-makes that row evidence of nothing. For condition 6, the three results without a region (ONT002, LEX007, SEC007) were
-on an alert after every kitchen-sink upload, with and without the flag. The analysis names no line for them, and those
-numbers were also taken over from the 2026-12-23 run. **Conditions 2 and 6 are therefore still to be read, and only a
-run on a ref whose uploads cannot meet another ref's alerts can read them (#534).** Neither run does that, and a new
-branch alone does not either. The flag stays opt-in.
+each of `handoff-fp` and `handback-fp`, in both runs. **Condition 2 reads *no*** (`fp`: 36 of 138). For condition 6, the
+three results without a region (ONT002, LEX007, SEC007) were on an alert after every kitchen-sink upload, with and
+without the flag, as in run 51367090830; the analysis names no line for them. Neither run of 2026-12-26
+started from a repository without alerts, and a new branch alone does not give one (#534). The flag stays opt-in.

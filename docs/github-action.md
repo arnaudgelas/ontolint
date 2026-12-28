@@ -100,8 +100,8 @@ release that predates #367 still stops that invocation with exit `2` before lint
   check out what you lint into the workspace first.
 - Code scanning ignores SARIF property bags, so `properties.evidence` and the suggestions do not reach its
   interface (the SARIF file and the `--format json` report keep them). With the default settings,
-  code scanning computes fingerprints from the source line, and results that
-  share a rule and a line may be shown as one alert.
+  code scanning computes fingerprints from the source line, so an ontology that
+  is re-serialized re-opens its alerts.
 - `--convert-with-robot` (Docker) is not available in the Action.
 
 There is no `--format github`: workflow commands cap the annotations per step and job, so findings reach
