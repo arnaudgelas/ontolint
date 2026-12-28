@@ -346,6 +346,7 @@ recorded before it:
 | 2026-11-28 | 3104 | 15 min | 95 min | 1.8 s | run 46122669870 |
 | 2026-12-14 | 3188 | 20.0 min | 117.7 min | 2.2 s | run 49374035799 (`mutation_runs.py`) |
 | 2026-12-21 | 3183 | 19.3 min | 116.0 min | 2.2 s | run 50783913446 (`mutation_runs.py`) |
+| 2026-12-28 | 3228 | 20.1 min | 122.5 min | 2.3 s | run 52288472377 (`mutation_runs.py`) |
 
 - The count did not keep growing at 28% a fortnight: 3104 to 3188 is 2.7% in sixteen days. The estimate "used up in
   about a month" rested on two points and is withdrawn.
@@ -420,6 +421,13 @@ skip the mutation job, so nothing before the merge runs the job under it. The ac
 *finished*, with a complete `gremlins.json`, its phases and "at least N mutants timed out in the pool"; #300 stays open until it
 does. A run that the 300 minutes still cut fails it, and then the timed-out mutants are capped (5) or the run is
 sharded (1) without waiting for a report, since none will come.
+
+**That run failed it (2026-12-28).** Scheduled run 52288472377, the first Monday run under the 300 minute limit,
+printed `Progress 3228/3228` and then nothing for 157.2 minutes until the limit cut it: no report, no score, no count
+of timeouts. The supervisor did not end it for silence, so, unless the supervisor failed, processes kept registering
+with its hook (#357). That is what confirming timed-out mutants looks like, and also what a hang that keeps starting
+processes would look like; `mutation.log` does not tell them apart (#485). By the condition above, option 5 or
+option 1 is now due. Which one is not decided (#356).
 
 ## Operators
 
