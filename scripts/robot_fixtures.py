@@ -118,6 +118,11 @@ def observe_materialised(image: str, name: str) -> dict[str, Any]:
         directory = Path(tmp)
         copy = directory / f"{Path(name).stem}.materialised.nt"
         entry = materialise(FIXTURES / name, copy)
+        # The image runs as ``nonroot``, not as this user, and a temporary directory is 0700: a Linux daemon enforces
+        # that and ROBOT cannot open the copy (#356; Docker Desktop does not, so it passes there).  The copy is made
+        # from a committed fixture, so anyone may read it; only the owner may write.
+        directory.chmod(0o755)
+        copy.chmod(0o644)
         entry["commands"] = {
             label: reduce(command, measure.run_once(directory, copy.name, command)) for label, command in COMMANDS
         }
