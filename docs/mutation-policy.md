@@ -427,7 +427,7 @@ printed `Progress 3228/3228` and then nothing for 157.2 minutes until the limit 
 of timeouts. The supervisor did not end it for silence, so, unless the supervisor failed, processes kept registering
 with its hook (#357). That is what confirming timed-out mutants looks like, and also what a hang that keeps starting
 processes would look like; `mutation.log` does not tell them apart (#485). By the condition above, option 5 or
-option 1 is now due. Which one is not decided (#356).
+option 1 is now due. Which one is not decided: #300 was closed before the run, so #356 carries the choice.
 
 ## Operators
 
