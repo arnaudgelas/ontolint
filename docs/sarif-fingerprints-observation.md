@@ -217,11 +217,17 @@ The default SARIF report, and the goldens `sarif_default`, `sarif_shapes` and `m
 
 ### The rank and a sibling
 
-Decided on #368 (2026-12-07), for the opt-in only: the rank stays ordered by the version 1 fingerprint, and the flag stays
-opt-in with that cost written down. The decision for a default is not taken here: it waits for the hosted reading of
-`handoff-*` and `handback-*`, which measures the cost this section only names. Within one identity (one rule, one focus, one subject), a sibling whose message ranks first takes `:1` from the
-finding that had it alone (`test_a_sibling_that_ranks_first_takes_over_the_hash_the_other_result_had_alone`). If code
-scanning keeps alerts by this value, the alert that kept its number then names the other finding.
+Decided on #368 (2026-12-07), for the opt-in only: the rank stays ordered by the version 1 fingerprint, and the
+flag stays opt-in with that cost written down. Within one identity (one rule, one focus, one subject), a sibling whose
+message ranks first takes `:1` from the finding that had it alone
+(`test_a_sibling_that_ranks_first_takes_over_the_hash_the_other_result_had_alone`). If code scanning keeps the alert
+number with the value, as it did in the uploads below, that alert then names the other finding.
+
+The hosted reading of `handoff-*` and `handback-*` is in (2026-12-26, "Result"): in `handoff-fp` and in `handback-fp`,
+one SHACL001 alert kept its number and now names the other finding of the same identity, which is what those inputs
+force. It is no reason to revisit the choice of rank: the source of the shared identity is the known one, and the
+reading cannot show the other case that would be a reason (a handoff between different identities, below). The decision
+for a default is still not taken: condition 4 of "Promotion to the default" leaves it to the maintainer.
 
 Why the rank is kept:
 
@@ -248,13 +254,12 @@ findings whose full identities differ. The observation cannot show the second: t
 and after, the `ontolintIdentity/v2` of the result it came from, joined by location and message to the report of the same
 upload (the instances API returns location, message and commit, not the result's fingerprints), and enough instances of
 real ontologies to see a collision at all. Either changes condition 4 of "Promotion to the default" from a note into a
-fix. Accepting the same cost for every user of a default is a separate decision, taken after that reading.
+fix. Accepting the same cost for every user of a default is a separate decision, still to be taken.
 
-**Observing it** needs a release that carries the key: the Action under test installs the ontolint release `pyproject.toml`
-names from PyPI, so run `observe-sarif-fingerprints.yml` (from a new branch, see "Observe") on a commit whose `pyproject.toml`
-names 0.19.0 or later. The table then answers whether the alerts of `fp`, `move-fp` and `sibling-fp` keep their numbers
-with the same finding behind each (`kept` = the first upload's alerts, `another finding` = 0, as expected = yes) while those of the `-plain`
-experiments do not, and what `handoff-fp` and `handback-fp` do to the finding behind a kept number.
+**Observed** with 0.20.0 (runs 51972897532 and 51991807160, "Result"): `move-fp` and `sibling-fp` kept their alerts with
+the same finding behind each while the `-plain` experiments replaced some, and `handoff-fp` and `handback-fp` each
+reassigned one. The re-serialized `fp` did not keep every alert: 36 of 138 were replaced. A further run installs the
+release `pyproject.toml` names (see "Observe").
 
 ## Promotion to the default
 
@@ -421,12 +426,15 @@ What they show:
   `move-plain`, where code scanning computes the value itself, kept the 9 findings whose line moved and replaced the 5
   on line 5, which did not move. With the flag, `sibling-fp` kept the 11 findings that were already there. Without it,
   `sibling-plain` replaced every one.
-* **The handoff of #368 happens, one alert per experiment, in both runs.** In `handoff-fp`, alert #716 kept its
+* **The handoff of #368 happens, one alert per experiment.** In `handoff-fp`, alert #716 kept its
   number and now names the sibling that ranks first (SHACL001 "TODO b"). The finding it named before ("TODO m") went
   to a new alert, #908. In `handback-fp`, the remaining finding ("TODO m") took #737, the number of the sibling that
-  went, and its own #738 was closed. The incumbent's alert is not re-opened: its number, and so its history and
-  triage, go to the other finding. This is the *reassigned* row of "Read it". It applies to SHACL001 on a SPARQL
-  constraint without `?value` (#375) and to any other shared identity.
+  went, and its own #738 was closed. In both, the message and location of "TODO m" were the same in the two reports;
+  only its `partialFingerprints` differed. The incumbent's alert is not re-opened: its number, and so its history and
+  triage, go to the other finding. This is the *reassigned* row of "Read it". The inputs show it for SHACL001 on a
+  SPARQL constraint without `?value` (#375). The rank works the same way for any shared identity, but no other source
+  has been found or observed. Run 51991807160 read the same on the same alert numbers, which code scanning had given it
+  from run 51972897532, so it repeats that reading rather than confirm it independently.
 * **Adopting the flag re-opened every alert of the category once.** All 138 findings of `adopt` moved to new numbers, and their first
   numbers were closed. This is one category in one repository, and none of its alerts had been dismissed.
 * **Two files with one identity stayed two alerts, and three results of one rule on one line stayed three alerts**,
