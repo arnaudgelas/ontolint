@@ -224,8 +224,9 @@ The layout is for people and may change in a minor release; parse JSON or SARIF 
 ## SARIF `partialFingerprints`
 
 Without them, GitHub code scanning computes its own fingerprint (`primaryLocationLineHash`) from the rule and about 100
-characters of source from the result's start line, so results of one rule that start on one line can be shown as one alert,
-and re-serializing an ontology moves its lines and re-opens its alerts. `--sarif-fingerprints` (with `--format sarif`;
+characters of source from the result's start line, so re-serializing an ontology, which changes the text its results start
+in, re-opens its alerts.
+`--sarif-fingerprints` (with `--format sarif`;
 the Action's `sarif-fingerprints: true`) writes `partialFingerprints` on every result:
 
 * `primaryLocationLineHash`: the one key code scanning documents (experimental, see below). Its value is `<16 hex digits>:<n>`, the
@@ -242,21 +243,21 @@ the Action's `sarif-fingerprints: true`) writes `partialFingerprints` on every r
 * `ontolintFingerprint/v1`: the version 1 baseline hash, without the path, only on a result whose identity another
   result of the same file shares, so those results stay apart.
 
-**Experimental.** The hypothesis is that code scanning uses the `primaryLocationLineHash` it finds in a report instead of the
-one it computes, so that alerts follow the identity of the finding and not the text of its line. That has not been observed:
-GitHub may ignore, normalize or reject the value, and early users may see alert churn. The flag stays off by default, and the
-first observation after a release that carries it decides whether that default ever changes.
+**Experimental.** Code scanning uses the `primaryLocationLineHash` it finds in a report, but it does **not** keep every
+alert across a re-serialization. Observed on 2026-12-23 with ontolint 0.19.0, from a repository ref with no alerts, and
+again on 2026-12-26 with 0.20.0: of 138 alerts, 102 stayed after the ontology was re-serialized and 36 were closed, their
+findings moving to other alert numbers, although every value of the key was the same. The 36 are exactly the results whose column
+changed; why that matters to code scanning is not known. Without the key (2026-11-28) only the three results without a
+region stayed. On small inputs uploaded twice with the flag, all 14 findings kept their alert when a comment was added
+above some of them, and the 11 findings already there kept theirs when a sibling class was added; without the flag 5 of
+the 14 and all 11 got new alerts. This is GitHub's behaviour on those days, not a promise of the SARIF format.
 
-It is off by default, for two reasons. Adopting it changes the fingerprint of every alert that already exists: GitHub matches
-alerts by fingerprint, so the next upload may close the old alerts and open new ones (a user of the flag before this key
-existed may see that once more; adopting the flag in a category that holds alerts has not been observed). And a result without
-a region (ONT002, LEX007, SEC007 and any result of a ROBOT-converted file) may become an alert at line 1 with the flag: on
-the three such results of the kitchen sink (issue #149) alerts existed with the flag and none was seen without it, in a run
-that started from alerts a previous run had left open. They describe the ontology as a whole.
+The flag stays opt-in, off by default, for two reasons. First, **adopting it re-opens every alert once**: the first upload with the flag
+into a category that already holds alerts closed all 138 of them and opened 138 new ones, so their history and triage are
+not carried over. Second, it does not yet do all it was written for: the 36 above. A result without a region (ONT002,
+LEX007, SEC007 and any result of a ROBOT-converted file) got an alert with and without the flag on 2026-12-23 and
+2026-12-26; the run of 2026-11-28 saw none without it. Such results describe the ontology as a whole.
 
-What has been observed (issue #149, run 46123087281): code scanning did not use `ontolintIdentity/v2` or
-`ontolintFingerprint/v1` to match alerts (135 of 138 alerts were new after a re-serialization). Whether alerts follow
-`primaryLocationLineHash` is **not yet observed** (issue #289); until one run meets every condition of "Promotion to the default" there, the flag stays opt-in in 0.17.0 and later
-(issue #191), see [docs/sarif-fingerprints-observation.md](https://github.com/arnaudgelas/ontolint/blob/main/docs/sarif-fingerprints-observation.md).
-The [SARIF observation record](sarif-fingerprints-observation.md) says what is and is not
-verified for this experimental integration.
+The default changes only when one run meets every condition of "Promotion to the default" in the
+[SARIF observation record](https://github.com/arnaudgelas/ontolint/blob/main/docs/sarif-fingerprints-observation.md),
+which also says what is and is not verified (issues #191 and #289).
