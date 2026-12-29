@@ -433,8 +433,9 @@ What they show:
   only its `partialFingerprints` differed. The incumbent's alert is not re-opened: its number, and so its history and
   triage, go to the other finding. This is the *reassigned* row of "Read it". The inputs show it for SHACL001 on a
   SPARQL constraint without `?value` (#375). The rank works the same way for any shared identity, but no other source
-  has been found or observed. Run 51991807160 read the same on the same alert numbers, which code scanning had given it
-  from run 51972897532, so it repeats that reading rather than confirm it independently.
+  has been found or observed. Run 51991807160 read the same on the same alert numbers, which
+  code scanning had given it again (#716, #737 and #738 date from run 51367090830, #908 from run 51972897532), so it
+  repeats that reading rather than confirm it independently.
 * **Adopting the flag re-opened every alert of the category once.** All 138 findings of `adopt` moved to new numbers, and their first
   numbers were closed. This is one category in one repository, and none of its alerts had been dismissed.
 * **Two files with one identity stayed two alerts, and three results of one rule on one line stayed three alerts**,
