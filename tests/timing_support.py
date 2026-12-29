@@ -20,8 +20,10 @@ How the comparison is made:
   out, and load that changes during the test affects both sizes alike.  ``scripts/contention_check.py`` runs the suite
   twice at once beside CPU-bound loops to check that this holds (#362).
 - A disturbance can outlast ``REPEATS`` rounds (a hosted runner measured 6.7x for a linear scan), so while the best
-  times are over the limit, more rounds are taken, up to ``MAX_REPEATS``.  The limit does not move: a quadratic scan
-  is over it in every round.
+  times are over the limit, more rounds are taken, up to ``MAX_REPEATS``.  The limit does not move, and a scan far
+  over it, such as the backtracking these tests guard, fails as before.  Near the limit the extra rounds are extra
+  chances to pass: simulated with 5 % Gaussian timing noise, a ratio of 6.2x failed 57 % of the time, against 73 %
+  with three rounds, and one of 6.6x 93 % against 96 %.
 
 What a ratio can see: a cost ``L + Q`` at the small size (linear part ``L``, quadratic part ``Q``) becomes
 ``4L + 16Q`` at four times the size, which stays under the 6x limit while ``Q < L / 5``. At the large size, where the
