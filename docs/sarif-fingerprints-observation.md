@@ -413,6 +413,9 @@ not to new ones (see the last point below).
 
 What they show:
 
+* **`upload-sarif` warns about the differing value and keeps it.** In run 51972897532, the job that uploaded `fp`
+  logged 135 times "Calculated fingerprint of … but found existing inconsistent fingerprint value …" on its first
+  upload with the flag (138 results, 3 without a region), then uploaded the file; processing completed.
 * **Code scanning was observed to use the `primaryLocationLineHash` ontolint writes**, on these inputs, where no
   retained result changed its column. `move-fp` kept all 14 numbers with the same finding behind each, in both runs.
   `move-plain`, where code scanning computes the value itself, kept the 9 findings whose line moved and replaced the 5
