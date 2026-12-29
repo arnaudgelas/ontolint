@@ -33,6 +33,7 @@ Use `ontolint --list-rules --format json` to discover which rules are implemente
 - [SARIF observation record](https://github.com/arnaudgelas/ontolint/blob/main/docs/sarif-fingerprints-observation.md): evidence and limitations for experimental GitHub matching.
 - [Performance](https://github.com/arnaudgelas/ontolint/blob/main/docs/performance.md): benchmarks and budgets.
 - [Severity and confidence decisions](https://github.com/arnaudgelas/ontolint/blob/main/docs/severity-decisions.md): rationale for the rule policy.
-- [Development](https://github.com/arnaudgelas/ontolint/blob/main/docs/development.md): local checks, CI, and contributing.
+- [Development](https://github.com/arnaudgelas/ontolint/blob/main/docs/development.md): local checks and CI.
+- [Contributing](https://github.com/arnaudgelas/ontolint/blob/main/CONTRIBUTING.md): what a change needs before it is merged.
 - [Roadmap](https://github.com/arnaudgelas/ontolint/blob/main/docs/roadmap.md): project constraints and issue milestones.
 - [Security policy](https://github.com/arnaudgelas/ontolint/blob/main/SECURITY.md): supported versions and private vulnerability reporting.

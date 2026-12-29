@@ -1,4 +1,4 @@
-"""The relative links and anchors of the README, ``llms.txt`` and ``docs/`` resolve, offline (test audit B).
+"""The relative links and anchors of the README, ``CONTRIBUTING.md``, ``llms.txt`` and ``docs/`` resolve, offline.
 
 A probe that broke a README link failed no test.  ``tests/doc_links.py`` reads each file as CommonMark, so a link in
 a code block or a code span is not a link, and checks what a link names against the checkout; no site is fetched.
@@ -17,7 +17,7 @@ import pytest
 from ontolint import main
 
 ROOT = Path(__file__).parent.parent
-SOURCES = sorted([ROOT / "README.md", ROOT / "llms.txt", *(ROOT / "docs").rglob("*.md")])
+SOURCES = sorted([ROOT / "README.md", ROOT / "CONTRIBUTING.md", ROOT / "llms.txt", *(ROOT / "docs").rglob("*.md")])
 
 
 @pytest.mark.parametrize("source", SOURCES, ids=lambda p: str(p.relative_to(ROOT)))
@@ -25,10 +25,10 @@ def test_every_repository_link_of_a_page_resolves(source: Path) -> None:
     assert doc_links.broken_links(source, ROOT) == []
 
 
-def test_the_checked_pages_are_the_readme_llms_txt_and_every_page_of_docs() -> None:
+def test_the_checked_pages_are_the_root_pages_and_every_page_of_docs() -> None:
     names = {str(p.relative_to(ROOT)) for p in SOURCES}
 
-    assert {"README.md", "llms.txt", "docs/rules.md", "docs/releasing.md"} <= names
+    assert {"README.md", "CONTRIBUTING.md", "llms.txt", "docs/rules.md", "docs/releasing.md"} <= names
     assert len(names) > 40, "docs/ has about fifty pages; a glob that finds few has stopped looking"
 
 
