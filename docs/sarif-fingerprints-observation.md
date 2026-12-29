@@ -430,9 +430,9 @@ What they show:
   with and without the flag.
 * **The re-serialization of the kitchen sink lost 36 of 138 alerts.** `fp` read as in run 51367090830: the same 36
   findings, which are the ones whose column changed, moved to numbers 568 to 603 although their value did not change.
-  Those are the numbers run 51367090830 had created for them (see the next point), and the two reports are the same as
-  that run's, so the runs of 2026-12-26 repeat its reading rather than confirm it independently.
-* **These runs did not start from a repository without alerts.** Alert numbers are matched across refs. The first
+  Those are the numbers run 51367090830 had created for them (see the next point), and the results in the two
+  reports are the same as that run's, so the runs of 2026-12-26 repeat its reading rather than confirm it independently.
+* **These runs did not start from a repository without alerts.** Alert numbers are matched across refs. The
   uploads of run 51972897532 took over numbers 292 to 876, the 585 alerts run 51367090830 opened, 549 of which it left
   open on `observe-sarif-fingerprints-2`. Run 51991807160 also took over the numbers of run 51972897532's alerts, which
   its cleanup had closed on its own branch. That is why its `sibling-fp` reads *no*: the 3 added findings went to
