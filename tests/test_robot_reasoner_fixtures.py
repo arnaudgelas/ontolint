@@ -239,11 +239,12 @@ def test_every_command_runs_on_the_copy_alone_in_its_own_directory(monkeypatch: 
 
 
 @pytest.mark.skipif(sys.platform == "win32", reason="POSIX permission bits")
-def test_the_image_user_can_read_the_materialised_copy(monkeypatch: pytest.MonkeyPatch) -> None:
-    """The image's ``nonroot`` user is not the owner of the mount, and a Linux daemon enforces the bits (#356).
+def test_the_materialised_copy_is_readable_by_a_user_other_than_the_owner(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The image's ``nonroot`` user does not own the mount, and a Linux daemon enforces the bits (#356).
 
     A temporary directory is 0700, so every run on the copy failed there with ``Permission denied``, while Docker
-    Desktop, which does not enforce them, passed.
+    Desktop, which does not enforce them on a host mount, passed.  This checks the bits only; that the image reads the
+    copy is checked by the test that runs it, on a Linux daemon.
     """
     modes: list[tuple[int, int]] = []
 
