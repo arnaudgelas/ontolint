@@ -236,9 +236,10 @@ def build_parser() -> argparse.ArgumentParser:
         "--sarif-fingerprints",
         action="store_true",
         help="Add partialFingerprints to every SARIF result: primaryLocationLineHash (the baseline identity and an "
-        "occurrence index; the one key code scanning documents, experimental), ontolintIdentity/v2 "
+        "occurrence index; the one key code scanning documents; experimental, as not every alert was kept across an "
+        "observed re-serialization), ontolintIdentity/v2 "
         "and, for a result whose identity another result shares, ontolintFingerprint/v1; requires --format sarif. "
-        "Adopting it re-opens existing code scanning alerts once",
+        "Expect the first upload with it to re-open every existing code scanning alert once",
     )
     ap.add_argument(
         "--write-quality-snapshot",

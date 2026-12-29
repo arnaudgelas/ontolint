@@ -17,11 +17,12 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+import yaml
 from jsonschema.validators import validator_for
 from rdflib import Graph
 
 from ontolint import reporting
-from ontolint.cli import main
+from ontolint.cli import build_parser, main
 from ontolint.models import Finding
 from ontolint.reporting import (
     FINGERPRINT_KEY,
@@ -37,6 +38,7 @@ from ontolint.reporting import (
     to_sarif_report,
 )
 
+ROOT = Path(__file__).parents[1]
 FIXTURES = Path(__file__).parent / "fixtures"
 KITCHEN = FIXTURES / "kitchen_sink.ttl"
 USAGE_ERROR = 2
@@ -91,6 +93,15 @@ def test_the_option_needs_the_sarif_format(capsys: pytest.CaptureFixture[str]) -
         main([str(KITCHEN), "--sarif-fingerprints"])
     assert stop.value.code == USAGE_ERROR
     assert "--sarif-fingerprints requires --format sarif" in capsys.readouterr().err
+
+
+def test_the_option_and_the_action_input_warn_that_adopting_it_re_opens_alerts() -> None:
+    """Adopting the flag costs every existing alert's history (observed, #289): both places that offer it say so."""
+    (option,) = [a for a in build_parser()._actions if "--sarif-fingerprints" in a.option_strings]
+    action = yaml.safe_load((ROOT / "action.yml").read_text(encoding="utf-8"))
+
+    for text in (option.help or "", action["inputs"]["sarif-fingerprints"]["description"]):
+        assert "re-open" in text and "every" in text, text
 
 
 def test_the_kitchen_sink_report_validates_and_carries_the_baseline_identities(
@@ -223,8 +234,9 @@ def test_a_sibling_coming_or_going_keeps_the_identity_and_adds_only_the_version_
 #
 # Run 46123087281 showed that code scanning ignored the two keys above and matched alerts on a value it computed itself:
 # the rule and about 100 characters of source from the start line, so a re-serialized file reopened 135 of 138 alerts.
-# The one key it documents is ``primaryLocationLineHash``; later runs showed that it uses it, though not alone (#289).
-# That is GitHub's behaviour, which no test here can pin; these pin the value ontolint writes.
+# The one key it documents is ``primaryLocationLineHash``; in later runs it was observed to use it, without keeping
+# every alert with it (#289).  That is GitHub's behaviour, which no test here can pin; these pin the value ontolint
+# writes.
 
 LINE_HASH = re.compile(r"[0-9a-f]{16}:[1-9][0-9]*")
 HASH_PREFIX = 16

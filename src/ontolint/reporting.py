@@ -258,10 +258,10 @@ def sarif_fingerprints(report: FileReport) -> list[dict[str, str]]:
     identity holds no message, so a reworded message, a moved line or a re-serialized file keeps the 64-bit prefix
     (shared by every result of that identity); the rank keeps results that share an identity apart and follows their
     messages, so a sibling can take over a value.  Run 46123087281 showed that code scanning ignored the two ontolint
-    keys below and matched on a value it computed itself (the rule and the source of the start line).  Later runs
-    showed that it uses this key, and not this key alone: across a re-serialization 36 of 138 alerts were re-opened
-    although their value was the same, the ones whose column changed (#289).  The strategy stays experimental and
-    opt-in; adopting it re-opens every alert once.
+    keys below and matched on a value it computed itself (the rule and the source of the start line).  In later runs
+    it was observed to use this key, and that did not keep every alert: across a re-serialization 36 of 138 were
+    re-opened although their value was the same.  They are the results whose column changed; why is not known (#289).
+    The strategy stays experimental and opt-in; in the run of 2026-12-26, adopting it re-opened all 138 alerts once.
 
     Every result also gets its full :func:`identity` under :data:`IDENTITY_KEY`, and a result whose identity another
     result of the report shares (a rule's subject is incomplete, as in :mod:`ontolint.baseline`) gets the path-free
