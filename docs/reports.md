@@ -265,8 +265,7 @@ flag on 2026-12-23 and 2026-12-26 (the run of 2026-11-28 saw none without it); a
 
 Expect warnings in the upload log too: `github/codeql-action/upload-sarif` computes a fingerprint of its own and warns
 ("found existing inconsistent fingerprint value") where a result already carries another one. The upload of the
-kitchen sink on 2026-12-26 logged 135 such warnings for 138 results, 3 of them without a region, succeeded, and its
-alerts followed ontolint's value.
+kitchen sink on 2026-12-26 logged 135 such warnings for 138 results, 3 of them without a region, and succeeded.
 
 The default changes only when one run meets every condition of "Promotion to the default" in the
 [SARIF observation record](https://github.com/arnaudgelas/ontolint/blob/main/docs/sarif-fingerprints-observation.md),
