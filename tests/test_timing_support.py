@@ -155,9 +155,22 @@ def test_a_disturbance_longer_than_the_first_rounds_is_outlasted(
     clock: FakeClock, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setattr(timing_support, "repeats_for", lambda run: 1)
-    slow = [7.0] * timing_support.REPEATS  # over the limit in every one of the first rounds
-    large = _costs(clock, *slow, 4.0)  # one quiet round; a further call would raise StopIteration
-    assert_linear(_costs(clock, *[1.0] * (len(slow) + 1)), large)
+    rounds = timing_support.MAX_REPEATS
+    large = _costs(clock, *[7.0] * (rounds - 1), 4.0)  # over the limit in every round but the last
+    assert_linear(_costs(clock, *[1.0] * rounds), large)
+
+
+def test_a_round_under_the_limit_after_the_first_ones_does_not_end_the_measurement(
+    clock: FakeClock, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # After round four the best times are 2 and 11 (5.5x); a later small round of 1 makes them 11x.  Only the best of
+    # all the rounds is judged, so a scan near the limit does not get a chance to pass at every round.
+    monkeypatch.setattr(timing_support, "repeats_for", lambda run: 1)
+    first, rest = timing_support.REPEATS + 1, timing_support.MAX_REPEATS - timing_support.REPEATS - 1
+    small = _costs(clock, *[2.0] * first, *[1.0] * rest)
+    large = _costs(clock, *[13.0] * timing_support.REPEATS, *[11.0] * (rest + 1))
+    with pytest.raises(AssertionError, match="11.0x"):
+        assert_linear(small, large)
 
 
 def test_a_scan_over_the_limit_in_every_round_fails_after_the_most_rounds(

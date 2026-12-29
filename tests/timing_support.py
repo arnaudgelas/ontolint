@@ -19,11 +19,12 @@ How the comparison is made:
 - The small and large runs alternate, and the best of ``REPEATS`` of each is kept: a spike that hits one run is left
   out, and load that changes during the test affects both sizes alike.  ``scripts/contention_check.py`` runs the suite
   twice at once beside CPU-bound loops to check that this holds (#362).
-- A disturbance can outlast ``REPEATS`` rounds (a hosted runner measured 6.7x for a linear scan), so while the best
-  times are over the limit, more rounds are taken, up to ``MAX_REPEATS``.  The limit does not move, and a scan far
-  over it, such as the backtracking these tests guard, fails as before.  Near the limit the extra rounds are extra
-  chances to pass: simulated with 5 % Gaussian timing noise, a ratio of 6.2x failed 57 % of the time, against 73 %
-  with three rounds, and one of 6.6x 93 % against 96 %.
+- A disturbance may outlast ``REPEATS`` rounds (a hosted runner measured 6.7x for a linear scan; why is not known,
+  #460), so when the best times after them are at or over the limit, the rounds go on to ``MAX_REPEATS`` and the best
+  of all of them is judged, once.  Stopping at the first round that falls under the limit would give a scan near it
+  many more chances to pass.  The limit does not move, and a scan far over it, such as the backtracking these tests
+  guard, still fails.  Near the limit a regression is caught less often: simulated with 5 % Gaussian timing noise, a
+  ratio of 6.2x failed about 62 % of the time, against 73 % with three rounds only, and one of 5.8x 11 % against 27 %.
 
 What a ratio can see: a cost ``L + Q`` at the small size (linear part ``L``, quadratic part ``Q``) becomes
 ``4L + 16Q`` at four times the size, which stays under the 6x limit while ``Q < L / 5``. At the large size, where the
@@ -48,7 +49,7 @@ CLOCK = time.thread_time
 # dominate.
 MIN_MEASURED_SECONDS = max(0.02, 10 * time.get_clock_info("thread_time").resolution)
 REPEATS = 3
-# The most rounds taken while the ratio is over the limit.
+# The rounds taken when the ratio is at or over the limit after REPEATS.
 MAX_REPEATS = 10
 
 
@@ -70,14 +71,14 @@ def repeats_for(run: Callable[[], object], least: float = MIN_MEASURED_SECONDS) 
 def measure(small: Callable[[], object], large: Callable[[], object]) -> tuple[float, float]:
     """The best time of ``small`` and of ``large``, each called the same number of times, the runs alternating.
 
-    ``REPEATS`` rounds, then one more at a time while ``large`` is over the limit, up to ``MAX_REPEATS``.
+    ``REPEATS`` rounds; when the best times are then at or over the limit, ``MAX_REPEATS`` rounds in all.
     """
     times = repeats_for(small)
     small_seconds = large_seconds = float("inf")
     for done in range(1, MAX_REPEATS + 1):
         small_seconds = min(small_seconds, _seconds(small, times))
         large_seconds = min(large_seconds, _seconds(large, times))
-        if done >= REPEATS and large_seconds < small_seconds * LINEAR_RATIO_LIMIT:
+        if done == REPEATS and large_seconds < small_seconds * LINEAR_RATIO_LIMIT:
             break
     return small_seconds, large_seconds
 
