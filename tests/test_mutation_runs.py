@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import importlib.util
 import json
+import subprocess
 import sys
 from collections.abc import Sequence
 from datetime import UTC, datetime, timedelta
@@ -269,6 +270,48 @@ def test_the_table_gives_the_phases_and_the_timeouts_of_a_run() -> None:
         "; at least 16 mutants timed out in the pool (the report counts 12 timeouts and 4 too slow even without the "
         "mutant; one that then finished alone is reported zapped or survived, #299)."
     ) in script.render([reading])
+
+
+NONCE = "0123456789abcdef"
+SAID = (
+    "the command ended 157.2 min after its last output; started in between: 120 mutant runs, 40 unmutated runs, "
+    "900 other processes; the first after 0.0 min, the last after 156.9 min"
+)
+
+
+def test_what_started_after_the_last_output_is_read_from_the_supervisors_line() -> None:
+    log = (
+        f"mutation supervisor token: {NONCE}\n"
+        f"pytest-gremlins: Progress 3/3mutation supervisor {NONCE}: {SAID}\n::error::the supervisor got SIGINT\n"
+    )
+    assert script.starts(log) == SAID
+    assert script.starts("pytest-gremlins: Progress 3/3\n") == ""  # a run before #485
+    assert script.starts(None) == ""
+    reading = script.read(_evidence(log, report=False))
+    assert f"Run 1, as the supervisor saw it: {SAID}." in script.render([reading])
+    assert "as the supervisor saw it" not in script.render([script.read(_evidence(FINISHED_LOG))])
+
+
+def test_what_the_command_printed_is_not_taken_for_the_supervisors_line() -> None:
+    """A failed test of the supervisor prints a log of its own inside the log of the run, before or after its line."""
+    other = f"mutation supervisor token: {'f' * 16}\nmutation supervisor {'f' * 16}: {SAID.replace('120', '1')}\n"
+    bare = f"mutation supervisor: {SAID.replace('120', '2')}\n"
+    first, real = f"mutation supervisor token: {NONCE}\n", f"mutation supervisor {NONCE}: {SAID}\n"
+    assert script.starts(first + other + bare + real + other + bare) == SAID
+    assert script.starts(first + other + bare) == ""  # the supervisor was killed before its line
+    assert script.starts(PROGRESS + other) == ""  # the token is the log's first line or there is none
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="the supervisor imports fcntl")
+def test_the_line_read_is_the_one_the_supervisor_writes(tmp_path: Path) -> None:
+    """The writer and the reader are two scripts: a reworded line would otherwise be dropped without a word."""
+    log = tmp_path / "mutation.log"
+    supervisor = str(ROOT / ".github" / "scripts" / "mutation_watchdog.py")
+    command = [sys.executable, supervisor, str(log), "60", "--", sys.executable, "-c", "print('done')"]
+    subprocess.run(command, check=True, stdout=subprocess.DEVNULL, timeout=60)  # noqa: S603
+    assert script.starts(log.read_text(encoding="utf-8")).startswith(
+        "the command ended 0.0 min after its last output; "
+    )
 
 
 def test_a_timeout_the_plugin_did_not_count_as_a_kill_is_counted_with_the_timeouts() -> None:
