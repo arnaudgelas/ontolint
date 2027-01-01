@@ -23,6 +23,8 @@ section by hand if a subject reads badly; the script will not touch earlier sect
 ## Steps
 
 1. Run the script, then review `git diff` and edit `CHANGELOG.md` if needed.
+   When `CHANGELOG.md` has an `[Unreleased]` section, the script leaves it below the new one: move its text to the top of
+   the new section and delete its heading.
    Write the upgrade notes by hand from the `Upgrade note` paragraphs and `BREAKING CHANGE`
    trailers of the `!` commits. A commit that changes a finding's focus or subject changes its
    baseline identity: name each such rule under the baseline entries that stop matching once. A
