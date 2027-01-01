@@ -95,13 +95,13 @@ def test_the_option_needs_the_sarif_format(capsys: pytest.CaptureFixture[str]) -
     assert "--sarif-fingerprints requires --format sarif" in capsys.readouterr().err
 
 
-def test_the_option_and_the_action_input_warn_that_adopting_it_re_opens_alerts() -> None:
-    """Adopting the flag costs every existing alert's history (observed, #289): both places that offer it say so."""
+def test_the_option_and_the_action_input_warn_that_adopting_it_may_re_open_alerts() -> None:
+    """Both places that offer the flag warn of what adopting it cost, as one dated observation and not a rule (#289)."""
     (option,) = [a for a in build_parser()._actions if "--sarif-fingerprints" in a.option_strings]
     action = yaml.safe_load((ROOT / "action.yml").read_text(encoding="utf-8"))
 
     for text in (option.help or "", action["inputs"]["sarif-fingerprints"]["description"]):
-        assert "re-open" in text and "every" in text, text
+        assert "may re-open" in text and "in the one adoption observed, on 2026-12-26, all 138" in text, text
 
 
 def test_the_kitchen_sink_report_validates_and_carries_the_baseline_identities(

@@ -44,8 +44,8 @@ inputs:
     description: >-
       Add `partialFingerprints` to the SARIF report (`true` or `false`): `primaryLocationLineHash`, derived from the
       finding's baseline identity, and two ontolint keys (experimental: in observed runs, a re-serialization
-      still re-opened 36 of 138 alerts). Expect switching it on to re-open, once, every alert of earlier uploads
-      (observed on 2026-12-26: 138 of 138).
+      still re-opened 36 of 138 alerts). Switching it on may re-open the alerts of earlier uploads (in the one adoption
+      observed, on 2026-12-26, all 138 once).
     required: false
     default: "false"
 
