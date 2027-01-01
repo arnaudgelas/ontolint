@@ -256,10 +256,11 @@ is not a promise of the SARIF format, and GitHub can change it):
   above some of them, and the 11 findings already there kept theirs when a sibling class was added. Without the flag, 5
   of the 14 and all 11 got new alerts.
 
-The flag stays opt-in, off by default, for two reasons. First, **expect adopting it to re-open every alert once**: in
-the run of 2026-12-26, the first upload with the flag into a category that already held 138 alerts closed all of them
-and opened 138 new ones, so their history, and any triage on them, stayed with the closed alerts. Second, it does not
-yet do all it was written for: the 36 above. A result without a region (ONT002, LEX007, SEC007 and any result of a
+The flag stays opt-in, off by default, for two reasons. First, **adopting it may re-open the alerts
+you already have**: in the one adoption observed (2026-12-26), the first upload with the flag into a category that
+already held 138 alerts closed all of them and opened 138 new ones, so their history stayed with the closed alerts.
+Plan for that; no other repository, and no alert that had been dismissed, was tried. Second, it does not yet do all it
+was written for: the 36 above. A result without a region (ONT002, LEX007, SEC007 and any result of a
 ROBOT-converted file) describes the ontology as a whole. The first three became alerts at line 1 with and without the
 flag on 2026-12-23 and 2026-12-26 (the run of 2026-11-28 saw none without it); a ROBOT-converted file was not tried.
 

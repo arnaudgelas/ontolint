@@ -239,7 +239,8 @@ def build_parser() -> argparse.ArgumentParser:
         "occurrence index; the one key code scanning documents; experimental, as not every alert was kept across an "
         "observed re-serialization), ontolintIdentity/v2 "
         "and, for a result whose identity another result shares, ontolintFingerprint/v1; requires --format sarif. "
-        "Expect the first upload with it to re-open every existing code scanning alert once",
+        "The first upload with it may re-open existing code scanning alerts (in the one adoption observed, on "
+        "2026-12-26, all 138 once)",
     )
     ap.add_argument(
         "--write-quality-snapshot",

@@ -427,8 +427,8 @@ What they show:
   went, and its own #738 was closed. The incumbent's alert is not re-opened: its number, and so its history and
   triage, go to the other finding. This is the *reassigned* row of "Read it". It applies to SHACL001 on a SPARQL
   constraint without `?value` (#375) and to any other shared identity.
-* **Adopting the flag re-opens every alert once.** All 138 findings of `adopt` moved to new numbers, and their first
-  numbers were closed. Every alert of the category was re-opened.
+* **Adopting the flag re-opened every alert of the category once.** All 138 findings of `adopt` moved to new numbers, and their first
+  numbers were closed. This is one category in one repository, and none of its alerts had been dismissed.
 * **Two files with one identity stayed two alerts, and three results of one rule on one line stayed three alerts**,
   with and without the flag.
 * **The re-serialization of the kitchen sink lost 36 of 138 alerts.** `fp` read as in run 51367090830: the same 36
