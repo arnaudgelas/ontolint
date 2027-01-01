@@ -253,6 +253,7 @@ def test_the_materialised_copy_is_readable_by_a_user_other_than_the_owner(monkey
         return {"exit": 0, "log": []}
 
     monkeypatch.setattr(fixtures.measure, "run_once", run_once)
+    # observe_materialised assigns measure.IMAGE; registering it here puts the value back after the test
     monkeypatch.setattr(fixtures.measure, "IMAGE", fixtures.measure.IMAGE)
     previous = os.umask(0o077)  # the strictest a developer's shell is likely to have
     try:
