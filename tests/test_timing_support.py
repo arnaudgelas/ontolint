@@ -7,7 +7,7 @@ from collections.abc import Callable
 
 import pytest
 import timing_support
-from timing_support import MIN_MEASURED_SECONDS, SIZE_FACTOR, assert_linear
+from timing_support import CONFIRMED_RATIO_LIMIT, LINEAR_RATIO_LIMIT, MIN_MEASURED_SECONDS, SIZE_FACTOR, assert_linear
 
 
 def _linear(n: int) -> int:
@@ -71,7 +71,8 @@ def test_a_cheap_run_is_repeated_until_it_is_measurable(clock: FakeClock, cost: 
 
 def test_both_sizes_are_called_as_many_times_as_the_small_one_needs(clock: FakeClock) -> None:
     small, large = MIN_MEASURED_SECONDS / 4, MIN_MEASURED_SECONDS  # the small run needs 4 calls, the large 1
-    assert timing_support.measure(clock.costing(small), clock.costing(large)) == pytest.approx((4 * small, 4 * large))
+    best = timing_support.measure(clock.costing(small), clock.costing(large))
+    assert best == pytest.approx((4 * small, 4 * large, LINEAR_RATIO_LIMIT))
 
 
 def test_the_best_run_of_each_size_is_kept(clock: FakeClock) -> None:
@@ -80,7 +81,7 @@ def test_the_best_run_of_each_size_is_kept(clock: FakeClock) -> None:
     def run() -> None:
         clock.now += next(costs)
 
-    assert timing_support.measure(run, run) == pytest.approx((0.1, 0.4))
+    assert timing_support.measure(run, run) == pytest.approx((0.1, 0.4, LINEAR_RATIO_LIMIT))
 
 
 @pytest.mark.parametrize(
@@ -95,7 +96,7 @@ def test_the_best_run_of_each_size_is_kept(clock: FakeClock) -> None:
     ],
 )
 def test_the_limit_is_a_plain_ratio(monkeypatch: pytest.MonkeyPatch, small: float, large: float, passes: bool) -> None:
-    monkeypatch.setattr(timing_support, "measure", lambda _small, _large: (small, large))
+    monkeypatch.setattr(timing_support, "measure", lambda _small, _large: (small, large, LINEAR_RATIO_LIMIT))
     if passes:
         assert_linear(lambda: None, lambda: None)
     else:
@@ -104,7 +105,7 @@ def test_the_limit_is_a_plain_ratio(monkeypatch: pytest.MonkeyPatch, small: floa
 
 
 def test_the_message_names_what_was_timed(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(timing_support, "measure", lambda _small, _large: (0.01, 0.16))
+    monkeypatch.setattr(timing_support, "measure", lambda _small, _large: (0.01, 0.16, LINEAR_RATIO_LIMIT))
     with pytest.raises(AssertionError, match=r"^has_userinfo: 4 times the input took 0\.160s against 0\.010s: 16\.0x"):
         assert_linear(lambda: None, lambda: None, "has_userinfo")
 
@@ -181,3 +182,27 @@ def test_a_scan_over_the_limit_in_every_round_fails_after_the_most_rounds(
     with pytest.raises(AssertionError, match="16.0x"):
         assert_linear(_costs(clock, *[1.0] * rounds), _costs(clock, *[16.0] * rounds))
     assert clock.now == 17.0 * rounds
+
+
+@pytest.mark.parametrize(("confirmed", "passes"), [(CONFIRMED_RATIO_LIMIT - 0.1, True), (CONFIRMED_RATIO_LIMIT, False)])
+def test_the_extra_rounds_are_judged_by_the_lower_limit(
+    clock: FakeClock, monkeypatch: pytest.MonkeyPatch, confirmed: float, passes: bool
+) -> None:
+    # A scan over 6x after the first rounds is not acquitted by one that falls just under 6x: it has to come near 4x.
+    monkeypatch.setattr(timing_support, "repeats_for", lambda run: 1)
+    rounds = timing_support.MAX_REPEATS
+    small, large = _costs(clock, *[1.0] * rounds), _costs(clock, *[7.0] * (rounds - 1), confirmed)
+    if passes:
+        assert_linear(small, large)
+    else:
+        with pytest.raises(AssertionError, match=r"5\.5x, not about 4x"):
+            assert_linear(small, large)
+
+
+def test_a_first_look_between_the_two_limits_passes_without_more_rounds(
+    clock: FakeClock, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(timing_support, "repeats_for", lambda run: 1)
+    between = (CONFIRMED_RATIO_LIMIT + LINEAR_RATIO_LIMIT) / 2
+    assert_linear(clock.costing(1.0), clock.costing(between))
+    assert clock.now == pytest.approx(timing_support.REPEATS * (1.0 + between))

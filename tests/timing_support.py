@@ -21,10 +21,12 @@ How the comparison is made:
   twice at once beside CPU-bound loops to check that this holds (#362).
 - A disturbance may outlast ``REPEATS`` rounds (a hosted runner measured 6.7x for a linear scan; why is not known,
   #460), so when the best times after them are at or over the limit, the rounds go on to ``MAX_REPEATS`` and the best
-  of all of them is judged, once.  Stopping at the first round that falls under the limit would give a scan near it
-  many more chances to pass.  The limit does not move, and a scan far over it, such as the backtracking these tests
-  guard, still fails.  Near the limit a regression is caught less often: simulated with 5 % Gaussian timing noise, a
-  ratio of 6.2x failed about 62 % of the time, against 73 % with three rounds only, and one of 5.8x 11 % against 27 %.
+  of all of them is judged, once, against the lower ``CONFIRMED_RATIO_LIMIT``.  More rounds alone would let a scan just
+  over 6x pass more often, since each one is another chance of a low ratio; the lower limit takes most of that back,
+  and a linear scan that is no longer disturbed (about 4x) is still well under it.  Simulated with 5 % Gaussian timing
+  noise, a ratio of 6.2x fails 72 % of the time with three rounds only, 61 % with ten judged against 6x and 72 % with
+  ten judged against 5.5x.  With 10 % noise it is 61 %, 45 % and 57 %: a second look can only acquit, so some detection
+  near the limit is lost when the noise is large.
 
 What a ratio can see: a cost ``L + Q`` at the small size (linear part ``L``, quadratic part ``Q``) becomes
 ``4L + 16Q`` at four times the size, which stays under the 6x limit while ``Q < L / 5``. At the large size, where the
@@ -49,8 +51,9 @@ CLOCK = time.thread_time
 # dominate.
 MIN_MEASURED_SECONDS = max(0.02, 10 * time.get_clock_info("thread_time").resolution)
 REPEATS = 3
-# The rounds taken when the ratio is at or over the limit after REPEATS.
+# The rounds taken when the ratio is at or over the limit after REPEATS, and the limit their best times are judged by.
 MAX_REPEATS = 10
+CONFIRMED_RATIO_LIMIT = 5.5
 
 
 def _seconds(run: Callable[[], object], times: int) -> float:
@@ -68,10 +71,11 @@ def repeats_for(run: Callable[[], object], least: float = MIN_MEASURED_SECONDS) 
     return times
 
 
-def measure(small: Callable[[], object], large: Callable[[], object]) -> tuple[float, float]:
-    """The best time of ``small`` and of ``large``, each called the same number of times, the runs alternating.
+def measure(small: Callable[[], object], large: Callable[[], object]) -> tuple[float, float, float]:
+    """The best time of ``small`` and of ``large``, and the limit their ratio is judged by.
 
-    ``REPEATS`` rounds; when the best times are then at or over the limit, ``MAX_REPEATS`` rounds in all.
+    Each is called the same number of times, the runs alternating: ``REPEATS`` rounds against ``LINEAR_RATIO_LIMIT``,
+    or, when the best times are then at or over it, ``MAX_REPEATS`` rounds in all against ``CONFIRMED_RATIO_LIMIT``.
     """
     times = repeats_for(small)
     small_seconds = large_seconds = float("inf")
@@ -79,17 +83,17 @@ def measure(small: Callable[[], object], large: Callable[[], object]) -> tuple[f
         small_seconds = min(small_seconds, _seconds(small, times))
         large_seconds = min(large_seconds, _seconds(large, times))
         if done == REPEATS and large_seconds < small_seconds * LINEAR_RATIO_LIMIT:
-            break
-    return small_seconds, large_seconds
+            return small_seconds, large_seconds, LINEAR_RATIO_LIMIT
+    return small_seconds, large_seconds, CONFIRMED_RATIO_LIMIT
 
 
 def assert_linear(small: Callable[[], object], large: Callable[[], object], what: str = "") -> None:
-    """Fail when ``large`` (``SIZE_FACTOR`` times the work of ``small``) takes ``LINEAR_RATIO_LIMIT`` times as long.
+    """Fail when ``large`` (``SIZE_FACTOR`` times the work of ``small``) takes too many times as long (:func:`measure`).
 
     Build the inputs before calling: only the two callables are timed, and each runs several times.
     """
-    small_seconds, large_seconds = measure(small, large)
-    assert large_seconds < small_seconds * LINEAR_RATIO_LIMIT, (
+    small_seconds, large_seconds, limit = measure(small, large)
+    assert large_seconds < small_seconds * limit, (
         f"{what + ': ' if what else ''}{SIZE_FACTOR} times the input took {large_seconds:.3f}s against "
         f"{small_seconds:.3f}s: {large_seconds / max(small_seconds, 1e-9):.1f}x, not about {SIZE_FACTOR}x"
     )
