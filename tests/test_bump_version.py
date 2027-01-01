@@ -109,6 +109,24 @@ def test_changelog_groups_commits_since_the_previous_tag(repo: Path) -> None:
     assert "- first thing" in text.split("## [0.1.0]")[1]
 
 
+@pytest.mark.parametrize(
+    ("body", "breaking"),
+    [
+        ("Why.\n\nBREAKING CHANGE: output moved", True),
+        ("Why.\n\nBREAKING-CHANGE: output moved", True),
+        ("Why.\n\nBREAKING CHANGE:\noutput moved", True),
+        ("Why.\n\nBREAKING CHANGE #12", True),
+        ("The generator files a removal only from a `type!:` commit or a BREAKING CHANGE trailer.", False),
+        ("A removal needs a\nBREAKING CHANGE trailer, or a `type!:` commit.", False),
+    ],
+)
+def test_only_the_trailer_makes_a_commit_breaking(repo: Path, body: str, breaking: bool) -> None:
+    _commit(repo, "docs: say how a removal is named", body)
+    new = bump.apply(repo, "minor", today=TODAY, lock=None).files[repo / "CHANGELOG.md"].split("\n## ")[1]
+    section = new.split("### Breaking changes")[-1].split("\n### ")[0] if "### Breaking changes" in new else ""
+    assert ("say how a removal is named" in section) is breaking
+
+
 def test_changelog_section_is_prepended_to_an_existing_file(repo: Path) -> None:
     (repo / "CHANGELOG.md").write_text("# Changelog\n\nintro\n\n## [0.1.0] - 2026-01-01\n\n- old\n")
     _git(repo, "add", ".")
