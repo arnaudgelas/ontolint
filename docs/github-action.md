@@ -101,7 +101,8 @@ release that predates #367 still stops that invocation with exit `2` before lint
 - Code scanning ignores SARIF property bags, so `properties.evidence` and the suggestions do not reach its
   interface (the SARIF file and the `--format json` report keep them). With the default settings,
   code scanning computes fingerprints from the source line, so re-serializing an
-  ontology can re-open its alerts (135 of 138 in the observed run of 2026-11-28).
+  ontology can re-open its alerts (135 of 138 in the run of 2026-11-28, whose report held no
+  `primaryLocationLineHash`, so code scanning computed it).
 - `--convert-with-robot` (Docker) is not available in the Action.
 
 There is no `--format github`: workflow commands cap the annotations per step and job, so findings reach

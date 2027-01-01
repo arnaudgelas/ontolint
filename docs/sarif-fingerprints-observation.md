@@ -9,8 +9,8 @@ each reading decides.
 
 ## Why it stays opt-in
 
-Turning the flag on changes the value code scanning is given for every alert that exists, so expect the next upload to
-close the old alerts and open new ones once. That cost was observed (`adopt`: 138 of 138, 2026-12-26). The benefit is
+Turning the flag on changes the value code scanning is given for every alert that exists, so the next upload
+may close the old alerts and open new ones. In the one adoption observed it did, once (`adopt`: 138 of 138, 2026-12-26). The benefit is
 alerts that survive what moves lines; it has been observed in part: 102 of 138 alerts survived a re-serialization of a
 whole ontology, against 3 without the key. A default that reopens its users' alerts is not worth shipping while the
 other 36 are not explained.
@@ -108,7 +108,7 @@ reports and the snapshots kept as an artifact for 30 days:
 | four lines of comment added above three classes (`move-*.ttl`), without and with the flag | `ontolint-observe-move-plain`, `ontolint-observe-move-fp` | whether a finding that moves inside its file stays one alert |
 | one SHACL001 result of an identity, then a second of that identity whose message ranks first (`handoff-*.ttl` with `handoff-shapes.ttl`), without and with the flag | `ontolint-observe-handoff-plain`, `ontolint-observe-handoff-fp` | whether an alert that keeps its number still names the same finding when a sibling of its identity takes over its `primaryLocationLineHash` (#368) |
 | the same two files in the other order: the sibling that ranked first goes | `ontolint-observe-handback-plain`, `ontolint-observe-handback-fp` | the same question when the remaining finding takes back the value the sibling had |
-| the kitchen sink without the flag, then with it, to one category | `ontolint-observe-adopt` | what adopting the flag costs a category that already holds alerts: the reports guide says to expect them re-opened, as observed on 2026-12-26 |
+| the kitchen sink without the flag, then with it, to one category | `ontolint-observe-adopt` | what adopting the flag costs a category that already holds alerts: the reports guide says that it may re-open them, and gives the reading of 2026-12-26 |
 
 The table reads, per experiment:
 
