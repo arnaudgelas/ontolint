@@ -2,7 +2,7 @@ name: Timing controls
 
 # The negative controls of the linear-time tests (scripts/run_timing_controls.py, #338, #361): each guarded test must
 # pass as it is and fail when its callable is made quadratic.  The runner is outside the gate and the pull-request jobs
-# (about three minutes of pytest runs), so a change to tests/timing_support.py or to a guarded test could lose a control
+# (about six minutes of pytest runs), so a change to tests/timing_support.py or to a guarded test could lose a control
 # unnoticed; this is the weekly run (#398).  It exits 1 when a control is not seen or a run is broken, and that is the
 # job's failure.  POSIX only (#362): ubuntu.  See docs/ci-schedule.md.
 on:

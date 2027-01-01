@@ -199,6 +199,21 @@ def test_the_extra_rounds_are_judged_by_the_lower_limit(
             assert_linear(small, large)
 
 
+def test_a_first_look_at_the_limit_itself_takes_the_extra_rounds(
+    clock: FakeClock, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(timing_support, "repeats_for", lambda run: 1)
+    rounds = timing_support.MAX_REPEATS
+    large = _costs(clock, *[LINEAR_RATIO_LIMIT] * (rounds - 1), 4.0)
+    assert_linear(_costs(clock, *[1.0] * rounds), large)
+
+
+def test_the_rounds_and_limits_are_those_the_documented_detection_was_simulated_with() -> None:
+    # The figures in the docstring of timing_support hold for these values only: simulate again when one changes.
+    rule = timing_support.REPEATS, LINEAR_RATIO_LIMIT, timing_support.MAX_REPEATS, CONFIRMED_RATIO_LIMIT
+    assert rule == (3, 6.0, 10, 5.5)
+
+
 def test_a_first_look_between_the_two_limits_passes_without_more_rounds(
     clock: FakeClock, monkeypatch: pytest.MonkeyPatch
 ) -> None:

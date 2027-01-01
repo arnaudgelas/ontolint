@@ -4,7 +4,7 @@
 once without a control (it must pass) and once with its control (it must fail), each in a pytest of its own, and
 prints a Markdown table (#338, #361):
 
-    uv run python scripts/run_timing_controls.py                 # every row, about three minutes
+    uv run python scripts/run_timing_controls.py                 # every row, about six minutes
     uv run python scripts/run_timing_controls.py --control _scan # the rows of one control
     uv run python scripts/run_timing_controls.py --base 1000000  # a smaller quadratic term
 
