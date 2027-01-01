@@ -25,8 +25,9 @@ How the comparison is made:
   over 6x pass more often, since each one is another chance of a low ratio; the lower limit takes most of that back,
   and a linear scan that is no longer disturbed (about 4x) is still well under it.  Simulated with 5 % Gaussian timing
   noise, a ratio of 6.2x fails 72 % of the time with three rounds only, 61 % with ten judged against 6x and 72 % with
-  ten judged against 5.5x.  With 10 % noise it is 61 %, 45 % and 57 %: a second look can only acquit, so some detection
-  near the limit is lost when the noise is large.
+  ten judged against 5.5x.  With 10 % noise it is 61 %, 45 % and 57 %, and with 20 % noise 56 %, 38 % and 44 %: a
+  second look can only acquit, so some detection near the limit is lost when the noise is large.  This lowers the
+  odds of a false failure; it does not remove the unknown disturbance behind it.
 
 What a ratio can see: a cost ``L + Q`` at the small size (linear part ``L``, quadratic part ``Q``) becomes
 ``4L + 16Q`` at four times the size, which stays under the 6x limit while ``Q < L / 5``. At the large size, where the
