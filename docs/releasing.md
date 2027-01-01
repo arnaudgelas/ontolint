@@ -15,7 +15,7 @@ have uncommitted changes, when the two version lines disagree, or when the new v
 than the current one. Pre-release versions (`1.0.0rc1`) are not supported.
 
 `CHANGELOG.md` is generated from the conventional-commit subjects since the previous `vX.Y.Z` tag,
-grouped as Breaking changes (`type!:` or a `BREAKING CHANGE` trailer), Added (`feat`), Fixed (`fix`),
+grouped as Breaking changes (`type!:`, or a line of the body that starts with `BREAKING CHANGE:`), Added (`feat`), Fixed (`fix`),
 Performance (`perf`), Documentation (`docs`) and Maintenance (everything else). `chore: release` commits
 are left out. When the file does not exist yet it is built from the whole tag history. Edit the new
 section by hand if a subject reads badly; the script will not touch earlier sections.
@@ -23,6 +23,11 @@ section by hand if a subject reads badly; the script will not touch earlier sect
 ## Steps
 
 1. Run the script, then review `git diff` and edit `CHANGELOG.md` if needed.
+   When `CHANGELOG.md` has an `[Unreleased]` section, the script leaves it below the new one: move its text to the top of
+   the new section and delete its heading. The gate fails until that is done.
+   Check that the notes are complete: read each commit of `git log vPREV..HEAD -- src action action.yml docker` and file it
+   as needing a note (a user must act, or will read an output differently), as an ordinary fix or addition (its generated
+   line is enough), or as invisible to users. Notes written before the release cover only the commits up to then.
    Write the upgrade notes by hand from the `Upgrade note` paragraphs and `BREAKING CHANGE`
    trailers of the `!` commits. A commit that changes a finding's focus or subject changes its
    baseline identity: name each such rule under the baseline entries that stop matching once. A
