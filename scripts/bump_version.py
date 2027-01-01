@@ -41,6 +41,9 @@ SECTIONS = (
     ("other", "Maintenance"),
 )
 OTHER_TYPES = frozenset({"test", "ci", "chore", "build", "refactor", "style", "revert"})
+# The two spellings of Conventional Commits, at the start of a line and with the colon it requires; a body that only
+# talks about the trailer breaks nothing.
+BREAKING_TRAILER = re.compile(r"^BREAKING[ -]CHANGE:", re.MULTILINE)
 NOT_IN_CHANGELOG = re.compile(r"chore(\([^)]*\))?: release ")
 
 Version = tuple[int, int, int]
@@ -138,7 +141,7 @@ def commits_between(root: Path, start: str | None, end: str) -> list[Entry]:
             continue
         short_hash, subject, body = (record.strip("\n").split("\x1f") + ["", ""])[:3]
         entry = classify(subject.strip(), short_hash.strip())
-        if entry is not None and "BREAKING CHANGE" in body:
+        if entry is not None and BREAKING_TRAILER.search(body):
             entry = Entry("breaking", entry.text, entry.short_hash)
         if entry is not None:
             entries.append(entry)

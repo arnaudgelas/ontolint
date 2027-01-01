@@ -5,6 +5,7 @@
 from __future__ import annotations
 
 import importlib.util
+import re
 import subprocess
 import sys
 from datetime import date
@@ -12,7 +13,8 @@ from pathlib import Path
 
 import pytest
 
-SCRIPT = Path(__file__).parent.parent / "scripts" / "bump_version.py"
+ROOT = Path(__file__).parent.parent
+SCRIPT = ROOT / "scripts" / "bump_version.py"
 spec = importlib.util.spec_from_file_location("bump_version", SCRIPT)
 assert spec is not None
 assert spec.loader is not None
@@ -107,6 +109,24 @@ def test_changelog_groups_commits_since_the_previous_tag(repo: Path) -> None:
     assert "first thing" not in new
     assert "## [0.1.0] - " in text
     assert "- first thing" in text.split("## [0.1.0]")[1]
+
+
+@pytest.mark.parametrize(
+    ("body", "breaking"),
+    [
+        ("Why.\n\nBREAKING CHANGE: output moved", True),
+        ("Why.\n\nBREAKING-CHANGE: output moved", True),
+        ("Why.\n\nBREAKING CHANGE:\noutput moved", True),
+        ("The rule that files a\nBREAKING CHANGE #289 asked about is unchanged.", False),
+        ("The generator files a removal only from a `type!:` commit or a BREAKING CHANGE trailer.", False),
+        ("A removal needs a\nBREAKING CHANGE trailer, or a `type!:` commit.", False),
+    ],
+)
+def test_only_the_trailer_makes_a_commit_breaking(repo: Path, body: str, breaking: bool) -> None:
+    _commit(repo, "docs: say how a removal is named", body)
+    new = bump.apply(repo, "minor", today=TODAY, lock=None).files[repo / "CHANGELOG.md"].split("\n## ")[1]
+    section = new.split("### Breaking changes")[-1].split("\n### ")[0] if "### Breaking changes" in new else ""
+    assert ("say how a removal is named" in section) is breaking
 
 
 def test_changelog_section_is_prepended_to_an_existing_file(repo: Path) -> None:
@@ -234,3 +254,14 @@ def test_a_release_workflow_without_exactly_one_pin_is_refused(repo: Path, text:
 def test_the_real_release_workflow_has_one_pin_of_the_action() -> None:
     text = (SCRIPT.parent.parent / RELEASE_WORKFLOW).read_text()
     assert len(bump.ACTION_PIN.findall(text)) == 1
+
+
+def test_the_unreleased_notes_are_not_left_below_a_release() -> None:
+    """``bump_version.py`` puts its section above ``[Unreleased]``, whose text is then moved by hand.
+
+    The release runs the gate, so a version cannot be published with its notes left under the wrong heading.
+    """
+    headings = re.findall(r"^## \[([^]]+)\]", (ROOT / "CHANGELOG.md").read_text(encoding="utf-8"), re.MULTILINE)
+    assert "Unreleased" not in headings[1:], (
+        "move the text of [Unreleased] into the new section, and delete its heading"
+    )
