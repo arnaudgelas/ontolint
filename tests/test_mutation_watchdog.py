@@ -5,6 +5,7 @@ from __future__ import annotations
 import errno
 import importlib.util
 import os
+import re
 import signal
 import subprocess
 import sys
@@ -71,6 +72,7 @@ def test_the_dump_hook_registers_a_file_and_writes_the_stacks_there(tmp_path: Pa
     assert "alive" in done.stdout
     (dump,) = tmp_path.glob("*.dump")
     assert "most recent call first" in dump.read_text(encoding="utf-8")
+    assert not (tmp_path / "starts").exists()  # the supervisor makes it: without one, nothing is recorded
 
 
 def test_a_process_that_loaded_the_hook_ends_silently_under_warnings_as_errors(tmp_path: Path) -> None:
@@ -167,6 +169,175 @@ def test_a_command_that_starts_a_new_process_every_so_often_is_not_silent(tmp_pa
     )
     status = watchdog.supervise(tmp_path / "mutation.log", [sys.executable, "-c", code], idle_seconds=1.5, **FAST)
     assert status == 0
+
+
+@pytest.mark.parametrize(
+    ("argv", "active", "kind"),
+    [
+        (["{bootstrap}"], "cli_ab12_g001", "mutant"),
+        (["{bootstrap}"], None, "unmutated"),
+        (["{bootstrap}"], "", "unmutated"),
+        (["-c", "pass"], "cli_ab12_g001", "other"),  # a process a test starts inherits the variable
+        (["-c", "pass"], None, "other"),
+        (["-c", "pass", "x", "{bootstrap}"], "cli_ab12_g001", "other"),  # named, not run
+    ],
+)
+def test_the_hook_says_which_kind_of_process_started(
+    tmp_path: Path, argv: list[str], active: str | None, kind: str
+) -> None:
+    bootstrap = tmp_path / "gremlin_bootstrap.py"
+    bootstrap.write_text("")
+    (tmp_path / "starts").touch()
+    env = {k: v for k, v in os.environ.items() if k != "ACTIVE_GREMLIN"}
+    env |= {"PYTHONPATH": str(SCRIPTS / "hang_dump"), "HANG_DUMP_DIR": str(tmp_path)}
+    if active is not None:
+        env["ACTIVE_GREMLIN"] = active
+    before = time.monotonic()
+    command = [sys.executable, *(a.format(bootstrap=bootstrap) for a in argv)]
+    with subprocess.Popen(command, env=env, stderr=subprocess.PIPE) as started:  # noqa: S603
+        assert started.communicate(timeout=BUDGET)[1] == b""
+    assert started.returncode == 0
+    found, pid, stamp = (tmp_path / "starts").read_text().split()
+    assert found == kind
+    assert int(pid) == started.pid
+    assert before <= int(stamp) / 1e9 <= time.monotonic()  # the clock the supervisor compares it with
+
+
+def _starts(tmp_path: Path, *lines: str) -> Path:
+    (tmp_path / "starts").write_text("".join(f"{line}\n" for line in lines))
+    return tmp_path
+
+
+def test_only_what_started_after_the_last_output_and_before_the_end_is_counted(tmp_path: Path) -> None:
+    _starts(
+        tmp_path,
+        "mutant 7 60000000000",  # at the last output: not after it
+        "mutant 7 120000000000",
+        "mutant 7 240000000000",  # the same pid again is another process
+        "unmutated 8 180000000000",
+        "other 9 600000000000",
+        "other 9 660000000001",  # after the end
+    )
+    assert watchdog.started_since(tmp_path, 60.0, 660.0) == (
+        "the command ended 10.0 min after its last output; started in between: "
+        "2 mutant runs, 1 unmutated runs, 1 other processes; the first after 1.0 min, the last after 9.0 min"
+    )
+    assert watchdog.started_since(tmp_path, 700.0, 699.0) == (  # the last output was read just after the end
+        "the command ended 0.0 min after its last output; nothing started in between"
+    )
+
+
+def test_a_count_that_misses_processes_says_so(tmp_path: Path) -> None:
+    """A full disk, say, keeps the hook from writing a start: the smaller count must not look like a whole one."""
+    _starts(tmp_path, "mutant 7 120000000000", "mutant 8", "unknown 9 120000000000", "mutant 10 soon", "")
+    for pid in (7, 11, 12):
+        (tmp_path / f"{pid}.dump").write_text("")
+    said = watchdog.started_since(tmp_path, 60.0, 660.0)
+    assert "1 mutant runs, 0 unmutated runs, 0 other processes" in said
+    assert said.endswith("; incomplete: 6 starts of the run were not recorded")  # four lines, two dump files
+
+
+def test_a_run_whose_gremlins_commands_are_not_recognized_says_so(tmp_path: Path) -> None:
+    """A plugin that starts its test commands in another way would have them all counted as other processes."""
+    warning = "; no test command of pytest-gremlins was recognized in the whole run"
+    assert watchdog.started_since(_starts(tmp_path, "other 7 120000000000"), 60.0, 660.0).endswith(warning)
+    for kind in ("mutant", "unmutated"):  # one before the last output is enough
+        assert warning not in watchdog.started_since(_starts(tmp_path, f"{kind} 7 1"), 60.0, 660.0)
+
+
+@pytest.mark.skipif(os.name == "posix" and os.geteuid() == 0, reason="root may write a read-only file")
+def test_a_start_the_hook_cannot_write_is_missed_by_the_process_and_told_by_the_supervisor(tmp_path: Path) -> None:
+    _starts(tmp_path).joinpath("starts").chmod(0o400)
+    env = {**os.environ, "PYTHONPATH": str(SCRIPTS / "hang_dump"), "HANG_DUMP_DIR": str(tmp_path)}
+    done = subprocess.run([sys.executable, "-c", ""], env=env, capture_output=True, text=True, check=True)  # noqa: S603
+    assert done.stderr == ""
+    assert "incomplete: 1 starts" in watchdog.started_since(tmp_path, 0.0, time.monotonic())
+
+
+def test_processes_that_start_together_leave_whole_lines(tmp_path: Path) -> None:
+    _starts(tmp_path)
+    env = {**os.environ, "PYTHONPATH": str(SCRIPTS / "hang_dump"), "HANG_DUMP_DIR": str(tmp_path)}
+    children = [subprocess.Popen([sys.executable, "-c", ""], env=env) for _ in range(24)]  # noqa: S603
+    assert [child.wait(BUDGET) for child in children] == [0] * 24
+    said = watchdog.started_since(tmp_path, 0.0, time.monotonic())
+    assert "24 other processes" in said
+    assert "incomplete" not in said
+
+
+def test_a_count_that_cannot_be_read_is_said_and_raises_nothing(tmp_path: Path) -> None:
+    written: list[bytes] = []
+
+    class Output:
+        write = staticmethod(written.append)
+
+    watchdog._report_starts(Output(), "t", tmp_path, 0.0, 1.0)  # no starts file
+    assert b"could not be read" in b"".join(written)
+
+
+def test_each_run_has_a_token_of_its_own(tmp_path: Path) -> None:
+    """A fixed one would be in every log a test prints, and so would tell nothing apart."""
+    firsts = []
+    for name in ("one.log", "two.log"):
+        assert watchdog.supervise(tmp_path / name, [sys.executable, "-c", ""], 60, **FAST) == 0
+        firsts.append((tmp_path / name).read_text(encoding="utf-8").splitlines()[0])
+    assert all(re.fullmatch(r"mutation supervisor token: [0-9a-f]{16}", first) for first in firsts)
+    assert firsts[0] != firsts[1]
+
+
+CONFIRMING = """\
+import os, subprocess, sys, time
+print("Progress 1/1", end="", flush=True)
+def run(active):
+    env = {{k: v for k, v in os.environ.items() if k != "ACTIVE_GREMLIN"}} | active
+    subprocess.run([sys.executable, {bootstrap!r}], env=env, check=True)
+run({{"ACTIVE_GREMLIN": "a"}})
+run({{"ACTIVE_GREMLIN": "b"}})
+run({{}})
+subprocess.run([sys.executable, "-c", "pass"], check=True)
+open({ready!r}, "w").write("1")
+{then}
+"""
+SAID = re.compile(r"mutation supervisor [0-9a-f]{16}: ")
+STARTED = "started in between: 2 mutant runs, 1 unmutated runs, 1 other processes; the first after "
+
+
+def _confirming(tmp_path: Path, then: str) -> tuple[list[str], Path]:
+    bootstrap, ready = tmp_path / "gremlin_bootstrap.py", tmp_path / "ready"
+    bootstrap.write_text("")
+    code = CONFIRMING.format(bootstrap=str(bootstrap), ready=str(ready), then=then)
+    return [sys.executable, "-c", code], ready
+
+
+def test_a_run_ended_for_its_silence_says_what_started_in_it_before_the_stacks(tmp_path: Path) -> None:
+    log = tmp_path / "mutation.log"
+    command, _ = _confirming(tmp_path, "time.sleep(600)")
+    assert watchdog.supervise(log, command, idle_seconds=3, **FAST) == watchdog.TIMED_OUT
+    text = log.read_text(encoding="utf-8")
+    assert STARTED in text
+    assert len(SAID.findall(text)) == 1
+    assert text.index(STARTED) < text.index("no output for")
+
+
+def test_a_cancelled_run_says_what_started_in_its_silence(tmp_path: Path) -> None:
+    log = tmp_path / "mutation.log"
+    command, ready = _confirming(tmp_path, "time.sleep(600)")
+    supervisor = [sys.executable, str(SCRIPTS / "mutation_watchdog.py"), str(log), "600", "--", *command]
+    status, _ = _cancel_after_ready(supervisor, ready, [(0.0, signal.SIGINT)])
+    assert status == 128 + signal.SIGINT
+    text = log.read_text(encoding="utf-8")
+    assert STARTED in text
+    assert text.index(STARTED) < text.index("the supervisor got SIGINT")
+
+
+def test_a_run_that_ends_by_itself_counts_from_the_last_thing_it_printed(tmp_path: Path) -> None:
+    log = tmp_path / "mutation.log"
+    command, _ = _confirming(tmp_path, "print('report')")
+    assert watchdog.supervise(log, command, 60, **FAST) == 0
+    text = log.read_text(encoding="utf-8")
+    assert len(SAID.findall(text)) == 1
+    token = text.splitlines()[0].removeprefix("mutation supervisor token: ")
+    said = f"report\nmutation supervisor {token}: the command ended 0.0 min after its last output; nothing started"
+    assert said in text
 
 
 def test_a_process_outside_the_group_is_not_signalled(tmp_path: Path) -> None:
