@@ -3,6 +3,10 @@
 Thank you for helping. This page says what a change needs before it is merged. The commands and their details are in
 [docs/development.md](docs/development.md); it is not repeated here.
 
+What it says about workflows and repository settings was read from them on 2027-01-01 and is kept up to date by hand: a
+test checks that the links resolve, not that the statements are still true. Where the two disagree, the files in
+[.github/workflows](.github/workflows) and [scripts/gate.py](scripts/gate.py) are right; please correct this page.
+
 **Security problems are reported privately**, never in a public issue or pull request: see [SECURITY.md](SECURITY.md).
 
 ## Set up
@@ -26,16 +30,18 @@ for your system and for Windows, the tests with warnings as errors and at least 
 tests included), `pip-audit` (needs the network) and `uv build`. CI runs this same script. A bare `pytest` run does not
 turn warnings into errors, so it can pass where the gate fails.
 
-`main` does not require these checks to pass before a merge ([#543](https://github.com/arnaudgelas/ontolint/issues/543)):
-read them yourself.
+On 2027-01-01 the rules of `main` did not require any check to pass before a merge
+([#543](https://github.com/arnaudgelas/ontolint/issues/543)): read them yourself.
 
 ## Branches and commits
 
-- Branch from `main` and open the pull request against `main`. CI and the smoke jobs run only for pull requests into
-  `main`, so a pull request stacked on another branch gets neither, and merging it puts it on that branch, not on
-  `main`. If one change needs another, say which merges first.
-- `main` has a linear history: rebase on `origin/main`, do not merge it into your branch. Pull requests are merged by
-  rebase, so every commit lands on `main` as written.
+- Branch from `main` and open the pull request against `main`. On a pull request, CI and the smoke jobs run only when
+  its base is `main`, so one stacked on another branch gets neither, and merging it puts it on that branch, not on
+  `main`. (They have other triggers, which do not help there: CI also runs on a push to `main` and in the release, the
+  smoke jobs on a push to a `ci/**` branch.) If one change needs another, say which merges first.
+- `main` has a linear history: rebase on `origin/main`, do not merge it into your branch. By convention the maintainer
+  merges pull requests with GitHub's "Rebase and merge" and does not squash, so write each commit to stand on `main` by
+  itself. This is a convention: the repository settings allow a squash too.
 - Subjects follow [Conventional Commits](https://www.conventionalcommits.org/) (`feat`, `fix`, `docs`, `test`,
   `refactor`, `perf`, `ci`, `build`, `chore`, `style`); mark a breaking change with `!` or `BREAKING CHANGE`. The
   changelog is generated from them.
