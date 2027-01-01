@@ -98,8 +98,34 @@ a hang is open in #366). What the wait does to the job's budget is #300's to dec
 The supervisor therefore counts a new registered process as activity: the clock of the silence starts again when a
 process that loads the hook leaves a new dump file, which each of those unmutated runs does, and it still ends a run
 that prints nothing and starts nothing for 25 minutes. A hang that keeps starting processes is not caught by this;
-the job's time limit bounds it. A finished run's `gremlins.json` gives at best a lower bound of what its tail
+the job's time limit bounds it. Since #485 `mutation.log` says what started in the silence, so the two can be told
+apart (below, "What started after the last output"). A finished run's `gremlins.json` gives at best a lower bound of what its tail
 costs, as above.
+
+What started after the last output (#485). When the command ends, for whatever reason, the supervisor writes one line to
+`mutation.log`, before the teardown of a run that was cut: how long ago the last output was, how many processes that
+load the hook started since then, and when the first and the last of them did. It counts three kinds: *mutant runs* and
+*unmutated runs*, which are the test commands of pytest-gremlins (`gremlin_bootstrap.py`, with and without
+`ACTIVE_GREMLIN`), and *other processes*, such as those the tests start. In a run cut after its last `Progress`:
+
+- the mutant runs are the pool's timeouts that were run again alone: a count, no longer an estimate from time, of those
+  the wait had reached. It says nothing of how many were left;
+- the unmutated runs are the selections run to confirm a timeout, and the checks of the collection kills before them;
+- a last start long before the end means the run was stuck in one process, or waiting for none. Starts that go on to
+  the end mean it was still working. They do not prove that it would have ended.
+
+The line says when its count is not to be trusted: `incomplete: N starts of the run were not recorded` (a full disk, for
+one) and `no test command of pytest-gremlins was recognized in the whole run` (the plugin starts them in another way, so
+they were counted as other processes). A process killed in the instant before the hook runs is missed without a word. A
+finished run prints its report after the wait, so its line says nothing of the wait.
+
+The log also holds what the tests print, and a failed test of the supervisor prints lines worded like its own. So the log
+begins with a token, new for each run, the line carries it, and `mutation_runs.py` takes no other. This guards against an
+accident, not against a command that means to deceive, which can write to the log itself.
+
+`tests/test_mutation_watchdog_plugin.py` runs the locked pytest-gremlins on a small project, on every pull request, and
+cancels it in the wait: the line counts the two mutants reached and the one confirmed. The hook appends one line of
+about 30 bytes for each process to one file, beside the dump file it already made for each.
 
 ### Reading the runs (#357, #365)
 
@@ -273,7 +299,7 @@ in its log and artifact: the cancel came after `Progress 3183/3183`, that is aft
 the last at 13:04:28, and 44.6 minutes into the silent wait that follows the last mutant (described above, #299; how to
 tell that silence from a hang is open in #366, #357 being closed); the supervisor wrote that it got SIGINT and ended the
 command, `mutation.log` records exit status 130, and the runner's cleanup listed no orphan. Not in the log, but what the
-code of that commit does (neither file has changed since): the step's trap passes SIGINT to the supervisor alone, the
+code of that commit does (#485 has since added a count before the teardown, and changed nothing else of it): the step's trap passes SIGINT to the supervisor alone, the
 command runs in a session of its own, so the runner's signal does not reach it, and the supervisor's teardown sends
 SIGTERM to the command's process group and to the registered processes (`end_owned` in `mutation_watchdog.py`). So
 pytest got SIGTERM, not SIGINT. Not observed at all: what `results.db` held when the run was cut. The workflow neither
@@ -426,7 +452,7 @@ sharded (1) without waiting for a report, since none will come.
 printed `Progress 3228/3228` and then nothing for 157.2 minutes until the limit cut it: no report, no score, no count
 of timeouts. The supervisor did not end it for silence, so, unless the supervisor failed, processes kept registering
 with its hook (#357). That is what confirming timed-out mutants looks like, and also what a hang that keeps starting
-processes would look like; `mutation.log` does not tell them apart (#485). By the condition above, option 5 or
+processes would look like; that run's `mutation.log` does not tell them apart (runs since #485 say what started). By the condition above, option 5 or
 option 1 is now due. Which one is not decided: #300 was closed before the run, so #356 carries the choice.
 
 ## Operators
