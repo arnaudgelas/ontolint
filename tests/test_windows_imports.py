@@ -79,9 +79,9 @@ def test_the_check_refuses_the_form_of_360_on_the_real_supervisor() -> None:
     checker = WindowsImports(REPO, (TESTS, REPO / "src"))
     assert checker.problems(module, text) == []
     assert checker.problems(module, text.replace(GUARDED, "watchdog = _load()")) == [
-        "tests/test_mutation_watchdog.py:34 calls _load()"
-        " -> tests/test_mutation_watchdog.py:27 loads .github/scripts/mutation_watchdog.py"
-        " -> .github/scripts/mutation_watchdog.py:48 imports fcntl, which Windows does not have"
+        "tests/test_mutation_watchdog.py:35 calls _load()"
+        " -> tests/test_mutation_watchdog.py:28 loads .github/scripts/mutation_watchdog.py"
+        " -> .github/scripts/mutation_watchdog.py:55 imports fcntl, which Windows does not have"
     ]
 
 

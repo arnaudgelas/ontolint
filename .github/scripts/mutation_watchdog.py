@@ -38,6 +38,13 @@ is bounded, so a surviving writer cannot keep the step waiting.  ``IDLE_SECONDS`
 run showed: the coverage pre-scan prints nothing for up to 15 minutes.  The unit is time since the last byte of
 output, not log size.
 
+When the command ends, for whatever reason, one line of the log says how long ago the last output was and what started
+since then, by kind (``started_since``, issue #485): a run cut while pytest-gremlins silently confirms its timed-out
+mutants so leaves a count of them, and a silence that starts nothing is told from one that does.  The first line of the
+log is a token, new for each run, and that line carries it: the log also holds the command's output, and a failed test
+of this supervisor prints lines worded like its own.  It is no defence against a command that means to deceive, which
+can write to the log itself.
+
 Usage: ``mutation_watchdog.py LOG IDLE_SECONDS -- COMMAND...`` (``0`` for the default idle time).
 """
 
@@ -49,6 +56,7 @@ import fcntl
 import math
 import os
 import queue
+import secrets
 import signal
 import subprocess
 import sys
@@ -72,6 +80,8 @@ CANCEL_GRACE_SECONDS = 2
 TIMED_OUT = 124
 CANCEL_SIGNALS = (signal.SIGINT, signal.SIGTERM, signal.SIGHUP)
 HOOK_DIR = Path(__file__).parent / "hang_dump"
+STARTS = "starts"
+START_KINDS = {"mutant": "mutant runs", "unmutated": "unmutated runs", "other": "other processes"}
 
 
 def is_idle(last_output: float, now: float, idle_seconds: float) -> bool:
@@ -101,6 +111,55 @@ class _Registrations:
             self.seen |= names
             self.latest = now
         return self.latest
+
+
+def started_since(dump_dir: Path, last_output: float, ended: float) -> str:
+    """What the hook saw start between the last output and the end of the command (monotonic times), in one line.
+
+    It says when the count cannot be trusted: a process that left a dump file and no start (its line could not be
+    written) or a line that cannot be read, and a run in which no test command of pytest-gremlins was recognized, whose
+    runs would then be counted as other processes.
+    """
+    counts = dict.fromkeys(START_KINDS, 0)
+    times: list[float] = []
+    pids: set[str] = set()
+    unread = 0
+    recognized = False
+    with (dump_dir / STARTS).open(encoding="utf-8", errors="replace") as lines:
+        for line in lines:
+            kind, pid, stamp = [*line.split(), "", "", ""][:3]
+            if kind not in counts or not stamp.isdigit():
+                unread += 1
+                continue
+            pids.add(pid)
+            recognized = recognized or kind != "other"
+            at = int(stamp) / 1e9
+            if last_output < at <= ended:
+                counts[kind] += 1
+                times.append(at)
+    silence = max(0.0, ended - last_output)  # the last output may be read just after the command has ended
+    parts = [f"the command ended {silence / 60:.1f} min after its last output"]
+    if times:
+        first, last = ((at - last_output) / 60 for at in (min(times), max(times)))
+        parts.append(
+            "started in between: " + ", ".join(f"{counts[kind]} {label}" for kind, label in START_KINDS.items())
+        )
+        parts.append(f"the first after {first:.1f} min, the last after {last:.1f} min")
+    else:
+        parts.append("nothing started in between")
+    if missing := unread + len({path.stem for path in _dump_files(dump_dir)} - pids):
+        parts.append(f"incomplete: {missing} starts of the run were not recorded")
+    if not recognized:
+        parts.append("no test command of pytest-gremlins was recognized in the whole run")
+    return "; ".join(parts)
+
+
+def _report_starts(output: _Output, token: str, dump_dir: Path, last_output: float, ended: float) -> None:
+    try:
+        said = started_since(dump_dir, last_output, ended)
+    except OSError as error:  # a count that failed is said, and the teardown goes on
+        said = f"what started after the last output could not be read: {error}"
+    output.write(f"mutation supervisor {token}: {said}\n".encode())
 
 
 def holds_registration(path: Path) -> bool:
@@ -398,6 +457,9 @@ def _supervise(  # noqa: PLR0913
     with tempfile.TemporaryDirectory(prefix="hang-dump-") as tmp, log.open("wb") as out:
         output = _Output(out, console)
         dump_dir = Path(tmp)
+        (dump_dir / STARTS).touch(mode=0o600)
+        token = secrets.token_hex(8)
+        output.write(f"mutation supervisor token: {token}\n".encode())
         env = {**os.environ, "HANG_DUMP_DIR": str(dump_dir)}
         env["PYTHONPATH"] = os.pathsep.join(p for p in (str(HOOK_DIR), env.get("PYTHONPATH", "")) if p)
         proc = subprocess.Popen(  # noqa: S603
@@ -407,13 +469,19 @@ def _supervise(  # noqa: PLR0913
         group = proc.pid  # a session leader: its group id is its pid
         copier = _Copier(proc.stdout.fileno(), output)
         copier.start()
-        timed_out = False
+        timed_out = finished = False
+        ended = math.inf
         try:  # the command is owned from here: whatever ends the wait, the teardown below runs
-            timed_out = _wait(proc, copier, idle_seconds, poll, cancelled, dump_dir=dump_dir)
+            try:
+                timed_out = _wait(proc, copier, idle_seconds, poll, cancelled, dump_dir=dump_dir)
+            finally:
+                ended = time.monotonic()
+            finished = not timed_out
             if timed_out:
+                _report_starts(output, token, dump_dir, copier.last_output, ended)
                 _dump_stacks(output, dump_dir, idle_seconds, dump_wait, cancelled)
-        except _Cancelled:
-            pass
+        except _Cancelled:  # before the teardown: the runner may kill the supervisor in the middle of it
+            _report_starts(output, token, dump_dir, copier.last_output, ended)
         finally:  # no failure of the diagnosis, and no cancellation, may skip the teardown
             if cancelled:
                 grace = drain = min(grace, CANCEL_GRACE_SECONDS)
@@ -425,6 +493,8 @@ def _supervise(  # noqa: PLR0913
             output.write(b"::warning::output was not closed after the command ended\n")
         else:
             proc.stdout.close()
+        if finished:  # after the drain: what the command printed as it ended was not all read before
+            _report_starts(output, token, dump_dir, copier.last_output, ended)
         if console.dropped or console.failed:
             output.write(f"::warning::the console missed {console.dropped} bytes; the log has them\n".encode())
         status = _status(output, proc.returncode, idle_seconds, timed_out=timed_out, cancelled=cancelled.signum)
