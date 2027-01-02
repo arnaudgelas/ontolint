@@ -121,9 +121,11 @@ finally runs the [GitHub Action](github-action.md#github-action) at the new tag 
 
 - ROBOT Docker image build and smoke test (also on pull requests that touch
   `docker/` and carry the `validation` label). Logs are uploaded as artifacts.
-- Mutation testing with the command above plus JSON/HTML reports, followed by
-  `.github/scripts/mutation_gate.py`, which enforces the per-operator and
-  overall thresholds. Reports are uploaded as artifacts.
+- Mutation testing with the command above plus JSON/HTML reports, in one job
+  for each shard of `.github/mutation-shards.toml` (a new module must be put in
+  one), followed by `.github/scripts/mutation_gate.py` on their merged report,
+  which enforces the per-operator and overall thresholds. Reports are uploaded
+  as artifacts.
 
 The operators, thresholds, scope, waiver process and blocking/advisory rules
 are defined in [docs/mutation-policy.md](https://github.com/arnaudgelas/ontolint/blob/main/docs/mutation-policy.md).

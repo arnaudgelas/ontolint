@@ -40,7 +40,7 @@ def test_the_job_timeout_is_the_one_the_schedule_page_states() -> None:
 
 
 def test_a_run_on_main_is_never_cancelled_by_the_next_one_but_a_pull_request_s_is() -> None:
-    """#478 raised the mutation job to 300 minutes.  With ``cancel-in-progress: true`` a dispatch on main while the
+    """The mutation jobs run for hours (#478).  With ``cancel-in-progress: true`` a dispatch on main while the
     Monday run (or another dispatch) was running cancelled it, so that hours of mutants gave no report.  Only a pull
     request's run is replaced; main has no push trigger, so a merge never starts, nor cancels, a run."""
     triggers = PARSED.get("on", PARSED.get(True))  # YAML 1.1 reads the key `on` as True
@@ -78,10 +78,12 @@ def test_the_targets_are_checked_after_the_checkout_and_before_anything_is_insta
 
 
 def test_the_paths_input_reaches_the_script_and_the_command_only_by_the_environment() -> None:
-    # Nothing but one environment value mentions the input, so no script interpolates what a dispatcher typed.
+    # Only the environment of the jobs that read it mentions the input, so no script interpolates what was typed.
     mentions = [text for text in _strings(PARSED) if "inputs.paths" in text]
-    assert mentions == ["${{ inputs.paths }}"]
-    assert PARSED["jobs"]["mutation"]["env"]["MUTATION_PATHS"] == "${{ inputs.paths }}"
+    assert set(mentions) == {"${{ inputs.paths }}"}
+    given = [job for job in PARSED["jobs"].values() if "MUTATION_PATHS" in job.get("env", {})]
+    assert given == [PARSED["jobs"]["mutation-plan"], PARSED["jobs"]["mutation"]] and len(mentions) == len(given)
+    assert all(job["env"]["MUTATION_PATHS"] == "${{ inputs.paths }}" for job in given)
 
 
 def test_the_narrowed_targets_are_passed_to_gremlins() -> None:

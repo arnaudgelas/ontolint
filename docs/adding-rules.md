@@ -15,7 +15,8 @@ guarantees that proposed rules are never reported as executed.
    `test_requirement` tell you what is expected.  Rules that need a backend ontolint does not have
    (SPARQL runner, OWL reasoner, ontology diff, network) stay `proposed`; do not fake them with
    RDFLib approximations.
-2. **Write the module** `src/ontolint/rules/<family>.py`:
+2. **Write the module** `src/ontolint/rules/<family>.py`, and put a new file in a shard of
+   `.github/mutation-shards.toml` (a test fails until it is):
    * `SPECS: tuple[RuleSpec, ...]` -- one `RuleSpec` per rule (id, family prefix, title matching the
      catalogue, severity, suggestion, category, backend, scope, `module="<family>"`);
    * `def run(ctx: RuleContext) -> None` -- emit with `ctx.add(rule_id, focus, message, confidence=...,

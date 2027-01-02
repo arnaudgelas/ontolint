@@ -101,6 +101,7 @@ line-ending = "auto"
 [tool.pytest-gremlins]
 # Mutation testing is opt-in. It is run without pytest-cov because gremlins
 # performs its own coverage-guided selection before executing mutations.
+# Each file in the scope is also in a shard of .github/mutation-shards.toml.
 paths = [
     "src/ontolint/baseline.py",
     "src/ontolint/context.py",
