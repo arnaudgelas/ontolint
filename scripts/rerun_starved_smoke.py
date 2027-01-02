@@ -28,7 +28,7 @@ from typing import Any
 
 WORKFLOW = ".github/workflows/smoke.yml"
 NOT_ACQUIRED = "The job was not acquired by Runner of type hosted even after multiple attempts"
-MAX_ATTEMPTS = 3  # the first attempt and at most two automatic re-runs; a person re-runs the rest by hand
+MAX_ATTEMPTS = 3  # the first attempt included; set here only, and a test compares what docs/ci-schedule.md says
 NOT_RED = frozenset({"success", "skipped", "neutral"})
 REPOSITORY = re.compile(r"[\w.-]+/[\w.-]+")
 NUMBER = re.compile(r"[1-9]\d{0,19}")
@@ -87,7 +87,7 @@ def _left_as_a_run(run: Mapping[str, Any], attempt: int) -> str | None:
     if run.get("conclusion") != "failure":
         return f"the run ended {run.get('conclusion')!r}, not 'failure'"
     if attempt >= MAX_ATTEMPTS:
-        return f"attempt {attempt} of {MAX_ATTEMPTS}; re-run it by hand if a runner is still missing"
+        return f"attempt {attempt} of {MAX_ATTEMPTS}; docs/ci-schedule.md says what a person does next"
     return None
 
 
