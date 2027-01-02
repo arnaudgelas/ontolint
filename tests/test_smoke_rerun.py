@@ -351,4 +351,37 @@ def test_the_schedule_page_says_a_starved_job_is_re_run_and_when_a_person_still_
     section = page[page.index("### A smoke job that never got a runner") :]
 
     assert "`smoke-rerun.yml`" in section
-    assert f"attempt {script.MAX_ATTEMPTS}" in section
+    assert f"up to attempt {script.MAX_ATTEMPTS}" in " ".join(section.split())
+
+
+def _said(pattern: str, text: str) -> list[str]:
+    """What ``pattern`` captures in ``text``, its line breaks and comment marks taken out."""
+    return re.findall(pattern, " ".join(re.sub(r"^\s*# ?", "", text, flags=re.MULTILINE).split()), re.IGNORECASE)
+
+
+def test_the_page_and_the_workflow_give_the_cap_of_the_script() -> None:
+    """``MAX_ATTEMPTS`` is the cap; the two texts repeat it for a reader, every time with this number."""
+    cap = str(script.MAX_ATTEMPTS)
+    page = (ROOT / "docs" / "ci-schedule.md").read_text(encoding="utf-8")
+    header = RERUN.read_text(encoding="utf-8").partition("\non:\n")[0]
+
+    assert _said(r"\bcap (?:is|of) (\w+)", page) == [cap]
+    assert _said(r"\bat most (\w+) automatic re-runs", page) == [str(script.MAX_ATTEMPTS - 1)]
+    assert set(_said(r"\battempt (\d+)", page)) == {cap}
+    assert _said(r"\bcap (?:is|of) (\w+)", header) == [cap]
+
+
+def test_the_page_says_what_a_person_does_after_the_last_attempt_and_the_log_names_the_page() -> None:
+    page = (ROOT / "docs" / "ci-schedule.md").read_text(encoding="utf-8")
+    after = page[page.index(f"After attempt {script.MAX_ATTEMPTS}, ") :].partition("\nA job cancelled with")[0]
+    steps = re.findall(r"^\d\. (.+(?:\n   .+)*)", after, re.MULTILINE)
+    last = _run(run_attempt=script.MAX_ATTEMPTS)
+    done = script.rerun(_env(RUN_ATTEMPT=str(script.MAX_ATTEMPTS)), FakeGh(run=last))
+
+    for step, command in zip(
+        steps,
+        ["gh run view RUN_ID", "gh pr view PR", "githubstatus.com", "gh run rerun RUN_ID --failed", "stop re-running"],
+        strict=True,
+    ):
+        assert command in step
+    assert "docs/ci-schedule.md" in done

@@ -94,8 +94,25 @@ re-run; its own smoke run then shows cancelled, and is re-run by hand. The workf
 checks (the annotation) and contents on its one job, nothing at the top; it runs from the default branch and never
 checks out the code of the run.
 
-After attempt 3, or when the re-run workflow did not run, re-run it by hand (`gh run rerun RUN_ID --failed`, or
-"Re-run failed jobs"), and merge only once the three smoke jobs passed on the head commit of the pull request.
+The cap is 3 attempts: the first one and at most 2 automatic re-runs. It is a policy, set in one place, `MAX_ATTEMPTS`
+in the script. A test fails while this page or the header of the workflow gives another number, so a pull request that
+changes the cap shows it here too.
+
+After attempt 3, or when the re-run workflow did not run, a person takes over. `RUN_ID` is the smoke run, the number
+after `/runs/` in the link of the red check.
+
+1. Check why it is red: `gh run view RUN_ID` lists the jobs and their annotations. Go on only if every red job has the
+   annotation above. Any other red job is a result to read, not a missing runner.
+2. Check that the run is of the head commit of the pull request: `gh run view RUN_ID --json headSha` and
+   `gh pr view PR --json headRefOid` give the same commit. If not, leave it and read the run of the head commit.
+3. Look at <https://www.githubstatus.com>. While it reports a problem with Actions, wait.
+4. Re-run the failed jobs once: `gh run rerun RUN_ID --failed` (or "Re-run failed jobs" on the page of the run), then
+   `gh run watch RUN_ID --exit-status`. Nothing re-runs this attempt for you: it is past the cap.
+5. If it got no runner again, stop for the day, and do steps 1 to 4 once more on the next day. If that gets no runner
+   either, stop re-running: open an issue with the run, its attempts and their dates, and leave the choice of what to do
+   about the runner to the maintainer.
+
+Whatever the attempt, merge only once the three smoke jobs passed on the head commit of the pull request.
 
 A job cancelled with `Canceling since a higher priority waiting request for Cross-platform smoke-<ref> exists` is
 something else: a newer push to the same branch or pull request started another smoke run, and `concurrency` with

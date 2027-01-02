@@ -5,7 +5,7 @@ name: Smoke re-run
 # is re-run here, so a starved runner neither leaves the pull request red for nothing nor waits for a person (#399).
 #
 # scripts/rerun_starved_smoke.py decides: only when every red job of the run is such a job, the attempt is the run's
-# latest and below its cap of three, and no newer smoke run of the same branch exists (a re-run joins smoke.yml's
+# latest and below the cap of 3, and no newer smoke run of the same branch exists (a re-run joins smoke.yml's
 # concurrency group and would cancel the newer run).  A job that failed for any other reason is never re-run.
 # This workflow reacts only once it is on the default branch; it checks out that branch, never the code of the run,
 # and gets the run's id and attempt through the environment.  See docs/ci-schedule.md.
