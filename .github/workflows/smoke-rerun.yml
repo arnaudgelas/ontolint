@@ -9,6 +9,15 @@ name: Smoke re-run
 # concurrency group and would cancel the newer run).  A job that failed for any other reason is never re-run.
 # This workflow reacts only once it is on the default branch; it checks out that branch, never the code of the run,
 # and gets the run's id and attempt through the environment.  See docs/ci-schedule.md.
+#
+# Trust boundary (#522): anyone who opens a pull request can start the run this reacts to, and the job below may write
+# `actions`.  So nothing of that run is executed here, and none of its text reaches a shell: no checkout of its commit
+# or repository, no artifact of it, only its two numbers from the event.  The script checks them, asks the API for the
+# rest, treats the answers as data (the branch name goes to `gh` as one argument, `-f`, which reads no file), and makes
+# one kind of write: re-run the failed jobs of that run.
+# tests/test_smoke_rerun_audit.py fails on any other trigger, permission, secret, step or input, so widening this is a
+# change of that test too.  A pull request can change both: review them together.  .github/CODEOWNERS asks the
+# maintainer for that review; GitHub blocks a merge without it only if the rules of `main` require code owner review.
 on:
   workflow_run:
     workflows: [Cross-platform smoke]
