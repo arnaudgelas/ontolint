@@ -106,7 +106,7 @@ The rule above, for the names a Python program imports and the options a command
 
 Every other module path (`ontolint.cli`, `ontolint.linter`, `ontolint.rules.specs`, `ontolint.ontolint`, ...) is internal, and a release may
 change or remove it without notice. A page that names such a path to say where something is implemented (`docs/rules/`,
-`docs/quality-budgets.md`) does not make it public. The rule does not forbid a window for an internal name: 0.21.0 plans one for
+`docs/quality-budgets.md`) does not make it public. The rule does not forbid a window for an internal name: 0.21.0 opened one for
 `ontolint.ontolint` (#499), the historical import surface of ontolint. This section does not cover the keys of a
 policy file or the inputs of the GitHub Action. Nor does it yet say how far a type from an internal module is public when a public
 signature uses it: `Linter(policy=...)` takes an `ontolint.policy.Policy`, `Linter.execute` takes an `ontolint.engine.RobotRequest` and
@@ -130,7 +130,7 @@ expects its warning (`pytest.deprecated_call` or `pytest.warns`), and nothing el
 The stderr warning of an option is not a Python warning and `-W error` does not see it; a deprecated option has one test that reads the
 warning and checks that the alias does what its replacement does, and keeping other uses out is left to review.
 
-The first names deprecated under this rule are planned for 0.21.0: the module `ontolint.ontolint` (#499), with everything it re-exports
+The first names deprecated under this rule, since 0.21.0, are the module `ontolint.ontolint` (#499), with everything it re-exports
 (`SEVERITY` and `FIXES` among them, which stay in `ontolint.rules.specs`, internal), and five static helpers of `Linter` (#500). Their
 removal is planned for 0.22.0 (#501).
 
