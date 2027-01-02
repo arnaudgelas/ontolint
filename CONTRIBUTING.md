@@ -59,7 +59,8 @@ On 2027-01-01 the rules of `main` did not require any check to pass before a mer
   Windows job whatever the marker.
 - Do not add wall-clock limits. To test that something is linear, use `assert_linear` from `tests/timing_support.py`;
   after changing it or a test that calls it, run `scripts/contention_check.py` (Linux or macOS) and paste its
-  table into the pull request.
+  table into the pull request. Give the same scan an operation count in `tests/test_linear_counts.py`, which fails on
+  every run where the clock may not; its table lists every test that calls `assert_linear`, and a test keeps it complete.
 - A timing test can fail on a busy runner although the code is linear
   ([#460](https://github.com/arnaudgelas/ontolint/issues/460)). Check the failing test's name before you blame or
   change your code, and say what you saw in the pull request. Do not loosen the test to get a green run.

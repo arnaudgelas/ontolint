@@ -64,6 +64,10 @@ uv run pytest -q --timeout=60
 uv run python scripts/contention_check.py                 # two full suites, one hog per two cores
 uv run python scripts/contention_check.py --timing-only   # only the files that call assert_linear
 
+# The operation counts of the same scans (#463): what each executes, reads and backtracks at one size and at four times
+# it, without a clock. tests/test_linear_counts.py lists every test that calls assert_linear and says which have one
+uv run pytest -q --no-cov tests/test_linear_counts.py tests/test_operation_counts.py
+
 # The package's layering (pytest-archon): rule modules never import the CLI, and so on
 uv run pytest -q --no-cov tests/test_architecture.py
 
