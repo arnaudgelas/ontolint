@@ -15,7 +15,7 @@ have uncommitted changes, when the two version lines disagree, or when the new v
 than the current one. Pre-release versions (`1.0.0rc1`) are not supported.
 
 `CHANGELOG.md` is generated from the conventional-commit subjects since the previous `vX.Y.Z` tag,
-grouped as Breaking changes (`type!:`, or a line of the body that starts with `BREAKING CHANGE:`), Added (`feat`), Fixed (`fix`),
+grouped as Breaking changes (`type!:`, or a line of the body that starts with `BREAKING CHANGE:` or `BREAKING-CHANGE:`), Added (`feat`), Fixed (`fix`),
 Performance (`perf`), Documentation (`docs`) and Maintenance (everything else). `chore: release` commits
 are left out. When the file does not exist yet it is built from the whole tag history. Edit the new
 section by hand if a subject reads badly; the script will not touch earlier sections.
@@ -62,7 +62,15 @@ section by hand if a subject reads badly; the script will not touch earlier sect
    reviewer does. The weekly `corpus.yml` job (`docs/ci-schedule.md`) runs the same checks between releases, so a
    change shows up in a red weekly run before the release, not for the first time at it (the job compares with the
    committed counts, so it stays red until the change is recorded).
-3. `git commit -am 'chore: release X.Y.Z'`
+   Then re-record the outputs that hold the version, and read the diff: only `sha256:` values may change, each with the same
+   number of characters.
+
+   ```bash
+   ONTOLINT_UPDATE_GOLDEN=1 uv run pytest tests/test_differential.py tests/test_single_graph_reports.py --no-cov
+   ```
+3. `git commit -am 'chore: release X.Y.Z'`, then run `uv run python scripts/gate.py` on that commit. **Do not tag while it
+   fails.** The release run repeats it and publishes nothing when it fails, but a pushed tag cannot be moved, so a
+   failure that a re-run does not clear costs the version number.
 4. `git tag -a vX.Y.Z -m 'ontolint X.Y.Z'`
 5. `git push && git push origin vX.Y.Z`, with the release commit as the head of `main`: do not push
    it together with later commits. CodeQL scans only the head of each push, so a tagged commit
