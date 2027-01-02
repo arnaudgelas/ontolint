@@ -266,8 +266,9 @@ def build_parser() -> argparse.ArgumentParser:
         "--compare-quality",
         nargs=2,
         metavar=("OLD", "NEW"),
-        help="Compare two quality snapshot files and print the trend (--format text, json or markdown); lints "
-        "nothing and takes no ONTOLOGY",
+        help="Compare two quality snapshot files and print the trend (--format text, json or markdown, --output); "
+        "lints nothing and takes no ONTOLOGY; every other option is refused, or ignored with a warning on stderr "
+        "and to be refused by a later release",
     )
     ap.add_argument("--output", help="Output file (default stdout)")
     ap.add_argument(
@@ -1446,6 +1447,44 @@ def _quality_usage_problem(args: argparse.Namespace) -> str | None:
     return None
 
 
+def _warn_deprecated(message: str) -> None:
+    """Print a deprecation warning on stderr; with no stderr, the stream ``main`` puts there discards it.
+
+    Best effort: a deprecation warning must not change the exit status, so a stderr with no reader is not the 141 that
+    a diagnostic of the run gives (``main``). Nothing is released: a later diagnostic still gives it.
+    """
+    with contextlib.suppress(OSError):
+        print(message, file=sys.stderr)
+
+
+_COMPARISON_OPTIONS = frozenset({"compare_quality", "format", "output"})
+"""The options ``--compare-quality`` uses, by destination (``tests/test_compare_quality_options.py`` has the rest)."""
+
+
+def _ignored_by_comparison(args: argparse.Namespace, argv: Sequence[str] | None) -> str | None:
+    """The warning that names every option given to ``--compare-quality`` that it ignores, or ``None`` (issue #406).
+
+    A comparison of saved measurements loads no policy and runs no rule. Releases up to 0.21.0 accepted these options
+    in silence, so this one only warns; ``--timing`` has a check of its own (#536). The options a comparison refuses
+    were refused before this is called; one of them is named here when its value was empty, since nothing used it.
+    """
+    if not args.compare_quality:
+        return None
+    # ``args`` does not show an option given with its default value. Parsing the same arguments again with every default
+    # None does, and argparse itself reads the abbreviations, ``--option=value`` and values that look like options.
+    parser = build_parser()
+    parser.set_defaults(**dict.fromkeys(vars(args)))
+    given = [dest for dest, value in vars(parser.parse_args(argv)).items() if value is not None]
+    apart = _COMPARISON_OPTIONS | {"ontology", "timing"}
+    ignored = ", ".join(f"--{dest.replace('_', '-')}" for dest in given if dest not in apart)
+    if not ignored:
+        return None
+    return (
+        f"TOOL002: warning: --compare-quality compares two saved snapshots and ignores {ignored}; a later release "
+        "refuses a comparison with such an option (exit 2)"
+    )
+
+
 def _main(argv: Sequence[str] | None, clock: timing.Clock | None = None) -> int:
     parser = build_parser()
     args = parser.parse_args(argv)
@@ -1456,11 +1495,9 @@ def _main(argv: Sequence[str] | None, clock: timing.Clock | None = None) -> int:
         return info
     if (problem := _usage_problem(args)) is not None:
         parser.error(problem)
-    if (unused := _unused_timing(args)) is not None and sys.stderr is not None:  # None: print would take stdout
-        # Best effort: a deprecation warning must not change the exit status, so a stderr with no reader is not the
-        # 141 that a diagnostic of the run gives (``main``). Nothing is released: a later diagnostic still gives it.
-        with contextlib.suppress(OSError):
-            print(unused, file=sys.stderr)
+    for warning in (_unused_timing(args), _ignored_by_comparison(args, argv)):
+        if warning is not None:
+            _warn_deprecated(warning)
     return _compare_quality(args) if args.compare_quality else _lint_and_finish(args, clock)
 
 
