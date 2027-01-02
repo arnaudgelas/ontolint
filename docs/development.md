@@ -119,8 +119,9 @@ finally runs the [GitHub Action](github-action.md#github-action) at the new tag 
 
 `.github/workflows/validation.yml` runs weekly and on manual dispatch:
 
-- ROBOT Docker image build and smoke test (also on pull requests that touch
-  `docker/` and carry the `validation` label). Logs are uploaded as artifacts.
+- ROBOT Docker image build and smoke test (also on pull requests that change a
+  file in the `paths` list of the workflow: `docker/`, the code that calls the
+  image, and the tests and fixtures of the job). Logs are uploaded as artifacts.
 - Mutation testing with the command above plus JSON/HTML reports, followed by
   `.github/scripts/mutation_gate.py`, which enforces the per-operator and
   overall thresholds. Reports are uploaded as artifacts.

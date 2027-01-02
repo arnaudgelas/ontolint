@@ -1,10 +1,12 @@
-"""The mutation job takes a narrowed target safely, supervises its command and always uploads (#151, #71, #357)."""
+"""The mutation job takes a narrowed target safely, supervises its command and always uploads (#151, #71, #357); the
+ROBOT job runs on the pull requests that can change what it tests, with read access only (#511)."""
 
 # ruff: noqa: PLR2004
 
 from __future__ import annotations
 
 import os
+import re
 import signal
 import subprocess
 import sys
@@ -175,3 +177,70 @@ def test_a_cancelled_step_passes_the_signal_to_the_supervisor_and_records_its_st
 def test_the_policy_step_names_the_status_it_judged_first() -> None:
     first = _step("Enforce mutation policy")["run"].splitlines()[0].strip()
     assert first == 'echo "mutation policy judged exit status: $PYTEST_STATUS"'  # scripts/mutation_runs.py reads it
+
+
+# --- the ROBOT job on a pull request (#511) ---------------------------------------------------------------------------
+
+ROBOT: dict[str, Any] = PARSED["jobs"]["robot-image"]
+TRIGGERS: dict[str, Any] = PARSED.get("on", PARSED.get(True))  # YAML 1.1 reads the key `on` as True
+PATHS: list[str] = TRIGGERS["pull_request"]["paths"]
+
+
+def _watched(path: str) -> bool:
+    return any(path == item or (item.endswith("/**") and path.startswith(item[:-2])) for item in PATHS)
+
+
+def test_the_robot_job_runs_on_every_pull_request_that_changes_a_watched_file() -> None:
+    """It waited for a label the repository did not have, so it was skipped on each pull request it was meant for."""
+    assert "if" not in ROBOT, "the paths filter is the only gate: no label, no other condition"
+    assert not [step["name"] for step in ROBOT["steps"] if "pull_request" in str(step.get("if"))]
+    assert set(TRIGGERS["pull_request"]) == {"branches", "paths"}, "the default types: opened, synchronize, reopened"
+    assert PARSED["jobs"]["mutation"]["if"] == "github.event_name != 'pull_request'", "hours long: never there"
+
+
+def test_every_watched_path_exists() -> None:
+    for item in PATHS:
+        target = REPO / item.removesuffix("/**")
+        assert target.is_dir() if item.endswith("/**") else target.is_file(), item
+        assert "*" not in item.removesuffix("/**"), f"{item}: _watched reads only a file or a whole directory"
+
+
+def test_the_watched_paths_hold_what_the_robot_job_runs() -> None:
+    """Read from the job's commands: a test file added to a step and not to ``paths`` fails here."""
+    commands = "\n".join(step.get("run", "") for step in ROBOT["steps"])
+    tests = sorted(set(re.findall(r"\btests/\w+\.py\b", commands)))
+    assert len(tests) >= 3
+    sources = "\n".join((REPO / path).read_text(encoding="utf-8") for path in tests)
+    scripts = {path.stem for path in (REPO / "scripts").glob("*.py") if f'"{path.name}"' in sources}
+    assert "robot_fixtures" in scripts
+    for name in sorted(scripts):  # and the sibling scripts those import
+        text = (REPO / "scripts" / f"{name}.py").read_text(encoding="utf-8")
+        scripts |= {m for m in re.findall(r"^import (\w+)", text, re.MULTILINE) if (REPO / f"scripts/{m}.py").is_file()}
+
+    assert 'docker build --tag "$ROBOT_IMAGE" docker/robot' in commands
+    needed = [
+        "docker/robot/Dockerfile",
+        ".github/workflows/validation.yml",
+        "src/ontolint/adapters/robot.py",
+        "tests/fixtures/robot/expected.json",
+        *tests,
+        *(f"scripts/{name}.py" for name in sorted(scripts)),
+    ]
+    assert [path for path in needed if not _watched(path)] == []
+
+
+def test_a_file_of_mutation_testing_alone_does_not_start_the_robot_job() -> None:
+    mutation = [*sorted((REPO / ".github" / "scripts").rglob("*.py")), *sorted((REPO / "docs").glob("mutation-*.md"))]
+    assert len(mutation) >= 4
+    assert [path for path in mutation if _watched(path.relative_to(REPO).as_posix())] == []
+
+
+def test_a_pull_request_from_a_fork_gets_no_secret_and_no_write_permission() -> None:
+    """The job runs the pull request's own Dockerfile and tests, so it may hold nothing worth taking."""
+    assert "pull_request_target" not in TRIGGERS and "workflow_run" not in TRIGGERS
+    assert PARSED["permissions"] == {"contents": "read"}
+    assert "permissions" not in ROBOT
+    assert not [text for text in _strings([PARSED["env"], ROBOT]) if re.search(r"\bsecrets\b|github\.token", text)]
+    checkout = ROBOT["steps"][0]
+    assert checkout["uses"].startswith("actions/checkout@")
+    assert checkout["with"] == {"persist-credentials": False}

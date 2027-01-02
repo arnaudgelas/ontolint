@@ -64,9 +64,9 @@ On 2027-01-01 the rules of `main` did not require any check to pass before a mer
   ([#460](https://github.com/arnaudgelas/ontolint/issues/460)). Check the failing test's name before you blame or
   change your code, and say what you saw in the pull request. Do not loosen the test to get a green run.
 - Pull requests do not run mutation testing (see the [mutation policy](docs/mutation-policy.md)), and they
-  build the Docker image of `docker/` only when they change a file `validation.yml` watches and carry the `validation`
-  label. That label did not exist on 2027-01-01 ([#511](https://github.com/arnaudgelas/ontolint/issues/511)), so test
-  such a change yourself, or ask the maintainer to dispatch `validation.yml` on your branch, and say how it was tested.
+  build the Docker image of `docker/` and run ROBOT only when they change a file in the `paths` list of
+  `validation.yml`. If your change can affect ROBOT through another file, test it yourself, or ask the maintainer to
+  dispatch `validation.yml` on your branch, and say how it was tested.
 
 ## Changes users notice
 
