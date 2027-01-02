@@ -51,6 +51,9 @@ SEVERITY_ORDER = ("error", "warning", "info")
 SARIF_LEVELS = {"error": "error", "warning": "warning", "info": "note"}
 FAIL_THRESHOLDS = {"error": 0, "warning": 1, "info": 2, "never": -1}
 SCHEMA_VERSION = 1
+CODE_SCANNING_RESULT_LIMIT = 25_000
+"""The results GitHub code scanning accepts in one SARIF run; it rejects the whole upload above it (issue #381)."""
+LIMIT_RULES_NAMED = 5
 # Statuses that mean a requested rule did not deliver a verdict; they gate like a tool failure.
 BROKEN = (ExecutionStatus.FAILED, ExecutionStatus.UNSUPPORTED)
 NOTIFICATION_LEVELS = {
@@ -539,6 +542,24 @@ def _sarif_location_notification(file: FileReport) -> dict[str, Any]:
     }
 
 
+def sarif_result_limit_message(report: RunReport) -> str | None:
+    """The warning for a SARIF run with more results than GitHub code scanning accepts, or ``None`` (issue #381).
+
+    ontolint writes every result all the same: the limit is one consumer's, and the report is valid SARIF.
+    """
+    counts = Counter(f.rule for f in report.findings)
+    total = counts.total()
+    if total <= CODE_SCANNING_RESULT_LIMIT:
+        return None
+    most = sorted(counts.items(), key=lambda entry: (-entry[1], entry[0]))[:LIMIT_RULES_NAMED]
+    return (
+        f"SARIF: {total:,} results in one run; GitHub code scanning rejects a run with more than "
+        f"{CODE_SCANNING_RESULT_LIMIT:,}. Rules with the most results: "
+        f"{', '.join(f'{rule} ({count:,})' for rule, count in most)}. Before an upload, leave rules out (--ignore, "
+        "--select), accept the existing findings (--baseline) or lint fewer files per run."
+    )
+
+
 def _sarif_invocation(report: RunReport, exit_status: int | None) -> dict[str, Any]:
     """Execution outcome; non-executed rules are notifications, so they never read as a clean pass."""
     invocation: dict[str, Any] = {
@@ -555,6 +576,11 @@ def _sarif_invocation(report: RunReport, exit_status: int | None) -> dict[str, A
             *(
                 [{"level": "note", "message": {"text": stale_baseline_message(len(report.stale_baseline))}}]
                 if report.stale_baseline
+                else []
+            ),
+            *(
+                [{"level": "warning", "message": {"text": message}}]
+                if (message := sarif_result_limit_message(report)) is not None
                 else []
             ),
         ],

@@ -71,6 +71,7 @@ from .reporting import (
     render_comparison,
     render_report,
     run_exit_code,
+    sarif_result_limit_message,
 )
 from .rule_info import UnknownRuleError, explain_rule, render_explanation, render_rule_list, rule_rows
 from .rules import budgets, measurements
@@ -1535,9 +1536,13 @@ def _finish(report: RunReport, args: argparse.Namespace) -> int:
     failures = ([] if failure is None else [failure]) + _write_secondary(report, args, code)
     if failures:  # set before the lines below: they may hit a closed stderr
         code = refuse(ExitReason("output_failed", failures[0]), announce=False)
+    formats = [*([] if closed else [args.format]), *(output_format for output_format, _ in args.also_write)]
+    oversized = sarif_result_limit_message(report) if "sarif" in formats else None
     try:
         for line in failures:
             print(line, file=sys.stderr)
+        if oversized is not None:
+            print(f"TOOL002: warning: {oversized}", file=sys.stderr)
         for path, x in report.broken:
             print(
                 f"TOOL001: rule {x.rule_id} {x.status.value} for {one_line(path)}: {one_line(x.detail)}",

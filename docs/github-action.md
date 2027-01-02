@@ -68,6 +68,22 @@ no SARIF file, so the upload step checks the default file path. Update that chec
 `summary: false` SARIF is the only report, so a baseline then needs a policy with a `delta` budget. An Action pinned to a
 release that predates #367 still stops that invocation with exit `2` before linting.
 
+### More than 25,000 results
+
+GitHub code scanning [rejects a SARIF file](https://docs.github.com/en/code-security/reference/code-scanning/sarif-files/sarif-support)
+with more than 25,000 results in one run, and the Action writes one run for all its `files`. The report is then complete and the
+lint step has its usual exit code, but the upload is refused and code scanning gets none of the findings, errors included. The log of
+the lint step says so before the upload, with the rules that have the most results:
+
+```text
+TOOL002: warning: SARIF: 78,012 results in one run; GitHub code scanning rejects a run with more than 25,000. Rules with the most results: ...
+```
+
+The job summary does not repeat it. To get under the limit, leave rules out (`--ignore` or `--select` in `args`), accept the existing findings with
+`--baseline`, or split `files` over several steps, each with its own `sarif-file` and its own `category` in the upload step.
+Between 5,000 and 25,000 results the upload is accepted and GitHub includes the 5,000 of highest severity; ontolint says nothing then
+([why](report-compatibility.md#more-results-than-github-code-scanning-accepts-issue-381)).
+
 ## Runner support and trust boundaries
 
 - It runs on Linux and macOS runners only: its steps are bash and its virtual environment has the POSIX layout

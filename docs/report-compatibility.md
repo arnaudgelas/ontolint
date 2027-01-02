@@ -150,6 +150,24 @@ name (`ontolintIdentity/v2`, `ontolintFingerprint/v1`): a changed meaning is a n
 `primaryLocationLineHash` is GitHub's own key (written experimentally; code scanning was observed to use it, and that did not keep every alert across a re-serialization), so it has no version in its name: its value is `<16 hex digits of the identity>:<rank>`, the 16 digits (64 bits) are a probabilistic prefix, not the identity (two distinct identities of one file share it with a chance of about n² / 2⁶⁵ for n identities, and the rank counts per prefix so they still get two values), and a change of that derivation moves with `IDENTITY_TAG` (a baseline break, `tests/golden/identities.json`) or is announced as one.
 A new `ontolint*` property is additive; the report still validates against the SARIF 2.1.0 schema (`tests/test_sarif_schema.py`).
 
+### More results than GitHub code scanning accepts (issue #381)
+
+GitHub code scanning [rejects a SARIF file](https://docs.github.com/en/code-security/reference/code-scanning/sarif-files/sarif-support)
+with more than 25,000 results in one run, and then shows none of them (its documentation, read on 2027-01-02). ontolint writes one
+run per report. Above that number it still **writes every result, with the same exit status**, and warns twice: one `TOOL002` line
+on stderr, and a `toolExecutionNotifications` entry of level `warning` in the run's invocation, which has only `level` and
+`message`. Both give the number of results and the five rules with the most. Only a run that writes SARIF (`--format sarif` or
+`--also-write sarif=FILE`) says it. What counts is the results in the file: those of every input together, without the findings
+`--baseline` accepts, which are not written. The text is for people and may be reworded; `executionSuccessful` is unaffected.
+
+Rejected: *exit 2* (the limit is one consumer's, and the report is valid for the others), *dropping results above the limit* (the
+report would no longer say everything the run found), and *several runs in one file* (GitHub limits those too, to 20, and it
+would change the shape of every consumer's report).
+
+There is no message above 5,000 results. GitHub accepts such a run and includes the 5,000 of highest severity; its documentation calls
+this a soft limit that often needs no change. A large ontology can stay there for years, so the warning would
+be in every run and would hide the one that matters.
+
 ## Frozen samples and the checks
 
 `tests/fixtures/reports/0.16.0/` holds real 0.16.0 outputs, generated from the `v0.16.0` tag (`manifest.json` records each command): the lint report in

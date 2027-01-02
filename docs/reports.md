@@ -84,6 +84,8 @@ ignored, unsupported or failed, in which case a `Rule execution:` block is appen
   `properties.graphs` where JSON has `details`, `evidence` and `graphs`), and a run `invocation`.
   Skipped, unsupported and failed rules are `toolExecutionNotifications` (levels `note`,
   `warning`, `error`); `executionSuccessful` is `false` when any rule failed or is unsupported.
+  A run with more than 25,000 results, which GitHub code scanning rejects, has one more of level
+  `warning` ([details](report-compatibility.md#more-results-than-github-code-scanning-accepts-issue-381)).
 * SARIF findings for Turtle, N3, TriG, N-Triples, N-Quads and RDF/XML inputs include the source line
   and column of their focus term when it can be resolved; a term of a dataset is located where it is
   first spelled, whichever graph that is in. JSON-LD findings include a region for an

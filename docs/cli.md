@@ -101,6 +101,10 @@ Exit `2` outranks `1`: when a requested backend did not deliver a verdict the ru
 pass, even with `--fail-on never`. The report is still written so you can see why. Rules that
 are `skipped` (no shapes supplied, no OWL profile requested, ignored) never change the exit code.
 
+A SARIF report with more than 25,000 results is written in full with the usual exit code, and `TOOL002` warns on stderr that GitHub
+code scanning would reject it; the report carries the same warning
+([details](report-compatibility.md#more-results-than-github-code-scanning-accepts-issue-381)).
+
 Advisory messages go to stderr and leave the exit code and report unchanged.
 `TOOL002` warns that `--base` selects none of the declared terms, or that `--timing` does nothing
 (a Markdown-only run, `--compare-quality`: see [Timing](reports.md#timing)), and `TOOL003` notes that a
