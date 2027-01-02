@@ -7,6 +7,9 @@ What it says about workflows and repository settings was read from them on 2027-
 test checks that the links resolve, not that the statements are still true. Where the two disagree, the files in
 [.github/workflows](.github/workflows) and [scripts/gate.py](scripts/gate.py) are right; please correct this page.
 
+A coding agent reads [AGENTS.md](AGENTS.md), the short version of this page. Using an agent, or any particular one, is up
+to you: a change is judged the same way.
+
 **Security problems are reported privately**, never in a public issue or pull request: see [SECURITY.md](SECURITY.md).
 
 ## Set up
