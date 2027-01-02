@@ -61,15 +61,21 @@ def _operator_failures(stats: dict[str, dict[str, int]]) -> list[str]:
     return failures
 
 
-def _failures(stats: dict[str, dict[str, int]]) -> list[str]:
+def _failures(stats: dict[str, dict[str, int]], max_pardons_pct: float | None) -> list[str]:
     failures: list[str] = []
     total = sum(s["total"] for s in stats.values())
+    pardoned = sum(s["pardoned"] for s in stats.values())
     if total == 0:
         failures.append("no mutants were generated")
-    overall = _score(sum(s["killed"] for s in stats.values()), total, sum(s["pardoned"] for s in stats.values()))
+    overall = _score(sum(s["killed"] for s in stats.values()), total, pardoned)
     print(f"overall: {overall:.1f}% (minimum {OVERALL_MIN}%)")
     if overall < OVERALL_MIN:
         failures.append(f"overall score {overall:.1f}% < {OVERALL_MIN}%")
+    if max_pardons_pct is not None and total:
+        share = 100.0 * pardoned / total
+        print(f"pardoned: {pardoned} of {total}, {share:.1f}% (maximum {max_pardons_pct}%)")
+        if share > max_pardons_pct:
+            failures.append(f"pardoned mutants {share:.1f}% > {max_pardons_pct}%")
     return failures + _operator_failures(stats)
 
 
@@ -77,12 +83,17 @@ def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("report", type=Path)
     ap.add_argument("--mode", choices=("blocking", "advisory"), default="advisory")
+    ap.add_argument(
+        "--max-pardons-pct",
+        type=float,
+        help="limit the share of pardoned mutants: pytest-gremlins applies its own limit to one run, a shard's here",
+    )
     args = ap.parse_args()
     if not args.report.is_file():
         print(f"::error::Mutation report not found: {args.report}")
         return 2
     stats, survivors = _collect(json.loads(args.report.read_text(encoding="utf-8"))["results"])
-    failures = _failures(stats)
+    failures = _failures(stats, args.max_pardons_pct)
     if survivors:
         print("Surviving or errored mutants (triage per docs/mutation-policy.md):")
         print("\n".join(f"  {line}" for line in survivors))

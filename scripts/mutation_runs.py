@@ -12,6 +12,10 @@ Without ``RUN_ID`` it reads the latest ``--limit`` runs of the workflow on ``--b
 runs).  It reads and never dispatches: the dispatches are the maintainer's (docs/mutation-policy.md, "Reading the
 runs").
 
+Since #356 a full run is one job for each shard of ``.github/mutation-shards.toml``, each with an artifact of its own,
+and a last job that applies the policy to the union of their reports.  Such a run is still one row with one verdict:
+it is *finished* only when every shard finished.  A narrowed run, and a run before #356, is one job.
+
 Each run gets one verdict (:data:`VERDICTS`).  Only a *finished* full dispatch counts towards the ten clean runs, and
 the count is of consecutive runs from the newest, so a hang resets it.  It is counted over the runs discovered, never
 over named ones: a list of ids could leave out the run that broke it.
@@ -40,6 +44,10 @@ ARTIFACT = "mutation-reports"
 RUN_STEP = "Run mutation tests"
 POLICY_STEP = "Enforce mutation policy"
 UPLOAD_STEP = "Upload mutation reports"
+SHARD_JOB = re.compile(rf"{JOB} \(([a-z0-9-]+)\)")
+SHARD_SCOPE = re.compile(r"shard (\S+) of (\d+)")
+UNION_JOB = "Mutation policy on the shards"
+UNION_LINE = re.compile(r"mutation policy judges the union of the shards$", re.MULTILINE)
 STATUS_LINE = re.compile(r"^mutation command exit status: (\d+)$", re.MULTILINE)
 SCOPE_LINE = re.compile(r"^mutation scope: (.+)$", re.MULTILINE)
 RUN_LINE = re.compile(r"^mutation run: (\d+) attempt (\d+) commit (\S+)$", re.MULTILINE)
@@ -61,7 +69,8 @@ CANCEL_LINE = re.compile(r"::error::the supervisor got (SIG[A-Z0-9]+) and ended 
 # last Progress, and the log also holds what the tests print, so it is taken only with the token of its first line.
 TOKEN_LINE = re.compile(r"mutation supervisor token: ([0-9a-f]{16})\n")
 TIMED_OUT = 124
-JOB_TIMEOUT_MINUTES = 300  # timeout-minutes of the mutation job: a job cut at it was not cancelled by hand
+JOB_TIMEOUT_MINUTES = 160  # timeout-minutes of the mutation job: a job cut at it was not cancelled by hand
+CUT_WITHIN_MINUTES = 10  # a job the limit cut ends soon after it (run 46433430634: 18 seconds)
 EXCEEDED = "has exceeded the maximum execution time"  # the runner's annotation on a job cut at its time limit
 FINISHED = "finished"
 UNCERTAIN = "uncertain"
@@ -123,6 +132,8 @@ class Evidence:
     report: Mapping[str, Any] | None = None
     annotations: str | None = None  # the job's annotations (where the runner says it cut the job at its time limit);
     # None: they could not be read, and only the job's duration is left to say whether the limit cut it
+    shard: str = ""  # the shard this is the evidence of
+    shards: list[Evidence] = field(default_factory=list)  # of a sharded run, whose own job is the one on the union
 
 
 @dataclass
@@ -146,6 +157,7 @@ class Reading:
     starts: str = ""  # what the supervisor saw start after the last output, in its own words; "" before #485
     timed_out_mutants: int | None = None
     too_slow_unmutated: int = 0  # timeouts the plugin did not count as kills (their unmutated selection timed out too)
+    shards: dict[str, Reading] = field(default_factory=dict)  # by shard name; empty for a run of one job
 
 
 def starts(log: str | None) -> str:
@@ -239,7 +251,8 @@ def _ran_to_the_limit(job: Mapping[str, Any] | None, annotations: str | None = N
     the runner wrote "has exceeded the maximum execution time" on each of the seven jobs its limit cut (2026-11-23 to
     2026-12-21, whatever the limit was then; run 46122669870 was cut at the former 120 minutes), so a job cancelled by
     hand a minute before the limit is not taken for one it cut.  Only when they could not be read is the job's
-    duration used: it ran for the whole of the present limit (:func:`_limit_from_duration` says so in the table)."""
+    duration used: it ran for the present limit, and not much longer, which a job under a former, higher limit could
+    (:func:`_limit_from_duration` says so in the table)."""
     if annotations is not None:
         return EXCEEDED in annotations
     try:
@@ -247,7 +260,8 @@ def _ran_to_the_limit(job: Mapping[str, Any] | None, annotations: str | None = N
         completed = datetime.fromisoformat(str((job or {})["completedAt"]))
     except (KeyError, ValueError):
         return False
-    return (completed - started).total_seconds() >= (JOB_TIMEOUT_MINUTES - 1) * 60
+    minutes = (completed - started).total_seconds() / 60
+    return JOB_TIMEOUT_MINUTES - 1 <= minutes <= JOB_TIMEOUT_MINUTES + CUT_WITHIN_MINUTES
 
 
 def _limit_from_duration(evidence: Evidence) -> bool:
@@ -276,11 +290,14 @@ def policy_section(job_log: str | None) -> tuple[int | None, str]:
     """The status the policy step says it judged, and what that step printed after (up to the next step); ``None``
     when the job log is missing or the step did not print it (before #365, or it did not run)."""
     found = list(JUDGED_LINE.finditer(job_log or ""))
-    if not found:
-        return None, ""
-    rest = (job_log or "")[found[-1].end() :]
+    return (int(found[-1][1]), _rest_of_step(job_log or "", found[-1])) if found else (None, "")
+
+
+def _rest_of_step(job_log: str, line: re.Match[str]) -> str:
+    """What the step that printed ``line`` printed after it."""
+    rest = job_log[line.end() :]
     end = rest.find(NEXT_STEP)
-    return int(found[-1][1]), rest if end < 0 else rest[:end]
+    return rest if end < 0 else rest[:end]
 
 
 def stacks(log: str | None) -> list[str]:
@@ -355,6 +372,8 @@ def checks(evidence: Evidence) -> dict[str, bool | None]:
         judged = False
     elif status == TIMED_OUT:
         judged = policy == "failure"
+    elif evidence.shard:  # the gate reads the union, in the last job; here the step accepts the shard or is red
+        judged = policy == ("success" if status in {0, 1} else "failure")
     else:
         judged = policy in {"success", "failure"} and GATE_READ.search(output) is not None
     found: dict[str, bool | None] = {
@@ -369,8 +388,67 @@ def checks(evidence: Evidence) -> dict[str, bool | None]:
     return found
 
 
+WORST_FIRST = (
+    "hang ended by the supervisor",
+    SUPERVISED_LIMIT,
+    HUNG_BEFORE_THE_SUPERVISOR,
+    UNCERTAIN,
+    "failed",
+    SUPERVISED_CANCEL,
+    "cancelled",
+    "no evidence",
+    FINISHED,
+)
+"""Which shard's verdict is the run's."""
+
+
+def _read_sharded(evidence: Evidence) -> Reading:
+    """One reading of a sharded run.  The scope is ``full`` when each job's log names its own shard and as many shards
+    as the run has jobs; otherwise a shard is missing, and the run is not finished."""
+    parts = {e.shard: read(e) for e in evidence.shards}
+    named = [SHARD_SCOPE.fullmatch(part.scope) for part in parts.values()]
+    whole = bool(parts) and all(
+        m is not None and m[1] == name and int(m[2]) == len(parts) for name, m in zip(parts, named, strict=True)
+    )
+    worst = min((part.verdict for part in parts.values()), key=WORST_FIRST.index, default="no evidence")
+    statuses = [part.status for part in parts.values()]
+    counts = [part.progress.split("/") for part in parts.values() if part.progress]
+    found: dict[str, bool | None] = {}
+    for check in next(iter(parts.values())).checks if parts else ():
+        values = [part.checks[check] for part in parts.values()]
+        found[check] = False if False in values else None if None in values else True
+    found["every shard read"] = whole
+    found["policy judged the union"] = _union_judged(evidence, finished=worst == FINISHED)
+    return Reading(
+        run_id=int(evidence.run.get("databaseId", 0)),
+        created_at=str(evidence.run.get("createdAt", "")),
+        event=str(evidence.run.get("event", "")),
+        sha=str(evidence.run.get("headSha", ""))[:7],
+        branch=str(evidence.run.get("headBranch", "")),
+        scope=FULL_SCOPE if whole else "shards, not all read",
+        verdict="no evidence" if worst == FINISHED and not whole else worst,
+        status=None if None in statuses else max((s for s in statuses if s is not None), default=None),
+        progress="/".join(str(sum(int(c[i]) for c in counts)) for i in (0, 1)) if counts else "",
+        checks=found,
+        shards=parts,
+    )
+
+
+def _union_judged(evidence: Evidence, *, finished: bool) -> bool | None:
+    """The last job's gate read the union; not run when a shard did not finish, since the job then refuses to merge."""
+    line = UNION_LINE.search(evidence.job_log or "")
+    if line is None:
+        return False if finished else None
+    policy = _steps(evidence.job).get(POLICY_STEP, "")
+    return (
+        policy in {"success", "failure"} and GATE_READ.search(_rest_of_step(evidence.job_log or "", line)) is not None
+    )
+
+
 def read(evidence: Evidence) -> Reading:
     """Read one run's evidence."""
+    if evidence.shards:
+        return _read_sharded(evidence)
     run = evidence.run
     return Reading(
         run_id=int(run.get("databaseId", 0)),
@@ -456,6 +534,53 @@ def clean_streak(readings: Sequence[Reading]) -> int:
     return count
 
 
+def _phase_lines(label: str, r: Reading) -> list[str]:
+    if r.phases is None:
+        return []
+    tail = (
+        ""
+        if r.phases.tail is None
+        else (f", then {r.phases.tail / 60:.1f} min from the last mutant to the output after it (the wait alone)")
+    )
+    timeouts = (
+        ""
+        if r.timed_out_mutants is None
+        else (
+            f"; at least {r.timed_out_mutants + r.too_slow_unmutated} mutants timed out in the pool (the report "
+            f"counts {r.timed_out_mutants} timeouts and {r.too_slow_unmutated} too slow even without the mutant; "
+            "one that then finished alone is reported zapped or survived, #299)"
+        )
+    )
+    return [
+        "",
+        f"{label} phases (read from the runner's stamps, so approximate): "
+        f"{r.phases.prescan / 60:.1f} min before the first mutant, "
+        f"{r.phases.mutants / 60:.1f} min on the mutants{tail}{timeouts}.",
+    ]
+
+
+def _start_lines(label: str, r: Reading) -> list[str]:
+    return ["", f"{label}, as the supervisor saw it: {r.starts}."] if r.starts else []
+
+
+def _limit_lines(label: str, r: Reading) -> list[str]:
+    if not r.limit_from_duration:
+        return []
+    return [
+        "",
+        f"{label}: its annotations could not be read, so only the job's duration says the time limit cut "
+        "it; a cancel by hand in the last minute of the limit would read the same.",
+    ]
+
+
+def _hang_lines(label: str, r: Reading) -> list[str]:
+    if not r.stacks and not r.orphans:
+        return []
+    lines = ["", f"{label}:"]
+    lines += [f"* stack of {s}" for s in r.stacks]
+    return lines + [f"* orphan ended by the runner: {o}" for o in r.orphans]
+
+
 def render(readings: Sequence[Reading], *, streak: bool = True) -> str:
     """The Markdown the maintainer pastes into #365 and #357; the streak only when the runs were discovered."""
     lines = [
@@ -483,41 +608,22 @@ def render(readings: Sequence[Reading], *, streak: bool = True) -> str:
         count,
         "Verdicts: " + (", ".join(f"{v}: {verdicts[v]}" for v in VERDICTS if verdicts[v]) or "none") + ".",
     ]
-    for r in sorted((r for r in readings if r.phases), key=lambda r: r.created_at, reverse=True):
-        assert r.phases is not None  # noqa: S101 -- narrowed by the filter above
-        tail = (
-            ""
-            if r.phases.tail is None
-            else (f", then {r.phases.tail / 60:.1f} min from the last mutant to the output after it (the wait alone)")
+    for r in sorted(readings, key=lambda r: r.created_at, reverse=True):
+        for name, part in r.shards.items():
+            failed = [check for check, ok in part.checks.items() if ok is False]
+            status = "" if part.status is None else f", exit status {part.status}"
+            lines += ["", f"Run {r.run_id}, shard {name}: {part.verdict}{status}."]
+            lines[-1] += f"  Checks failed: {', '.join(failed)}." if failed else ""
+    parts = [
+        (label, part)
+        for r in sorted(readings, key=lambda r: r.created_at, reverse=True)
+        for label, part in (
+            [(f"Run {r.run_id}, shard {name}", part) for name, part in r.shards.items()] or [(f"Run {r.run_id}", r)]
         )
-        timeouts = (
-            ""
-            if r.timed_out_mutants is None
-            else (
-                f"; at least {r.timed_out_mutants + r.too_slow_unmutated} mutants timed out in the pool (the report "
-                f"counts {r.timed_out_mutants} timeouts and {r.too_slow_unmutated} too slow even without the mutant; "
-                "one that then finished alone is reported zapped or survived, #299)"
-            )
-        )
-        lines += [
-            "",
-            f"Run {r.run_id} phases (read from the runner's stamps, so approximate): "
-            f"{r.phases.prescan / 60:.1f} min before the first mutant, "
-            f"{r.phases.mutants / 60:.1f} min on the mutants{tail}{timeouts}.",
-        ]
-    for r in sorted((r for r in readings if r.starts), key=lambda r: r.created_at, reverse=True):
-        lines += ["", f"Run {r.run_id}, as the supervisor saw it: {r.starts}."]
-    for r in sorted((r for r in readings if r.limit_from_duration), key=lambda r: r.created_at, reverse=True):
-        lines += [
-            "",
-            f"Run {r.run_id}: its annotations could not be read, so only the job's duration says the time limit cut "
-            "it; a cancel by hand in the last minute of the limit would read the same.",
-        ]
-    hung = [r for r in readings if r.stacks or r.orphans]
-    for r in hung:
-        lines += ["", f"Run {r.run_id}:"]
-        lines += [f"* stack of {s}" for s in r.stacks]
-        lines += [f"* orphan ended by the runner: {o}" for o in r.orphans]
+    ]
+    for details in (_phase_lines, _start_lines, _limit_lines, _hang_lines):
+        for label, part in parts:
+            lines += details(label, part)
     return "\n".join(lines) + "\n"
 
 
@@ -549,21 +655,56 @@ def fetch(gh: Gh, run: Mapping[str, Any], scratch: Path) -> Evidence | None:
     run_id = str(run["databaseId"])
     attempt = ["--attempt", str(run["attempt"])] if run.get("attempt") else []
     jobs = json.loads(gh(["gh", "run", "view", run_id, *attempt, "--json", "jobs"])).get("jobs", [])
+    sharded = [(m[1], j) for j in jobs if (m := SHARD_JOB.fullmatch(str(j.get("name", ""))))]
+    if sharded:
+        last = next((j for j in jobs if j.get("name") == UNION_JOB), None)
+        attempts = _artifacts(gh, run, [name for name, _ in sharded])
+        shards: list[Evidence] = []
+        for name, job in sharded:
+            number = attempts.get(name)
+            artifact = f"{ARTIFACT}-{name}-attempt-{number}" if number else ""
+            # the attempt its log must name is the one its artifact is of
+            shards.append(_fetch_job(gh, {**run, "attempt": number or 1}, job, scratch / f"{run_id}-{name}", artifact))
+            shards[-1].shard = name
+        job_log = None if last is None or last.get("conclusion") == "skipped" else _job_log(gh, last)
+        return Evidence(run, last, job_log=job_log, shards=shards)
     job = next((j for j in jobs if j.get("name") == JOB), None)
     if job is None or job.get("conclusion") == "skipped":
         return None if run.get("event") == "pull_request" else Evidence(run, job, job_log=None)
-    evidence = Evidence(run, job)
+    return _fetch_job(gh, run, job, scratch / run_id, ARTIFACT)
+
+
+def _job_log(gh: Gh, job: Mapping[str, Any]) -> str | None:
     try:
-        evidence.job_log = gh(["gh", "run", "view", "--job", str(job["databaseId"]), "--log"])
+        return gh(["gh", "run", "view", "--job", str(job["databaseId"]), "--log"])
     except RuntimeError:
-        evidence.job_log = None
+        return None
+
+
+def _artifacts(gh: Gh, run: Mapping[str, Any], shards: Sequence[str]) -> dict[str, int]:
+    """The attempt of each shard's latest artifact, up to the run's attempt: after "Re-run failed jobs" a shard that
+    had passed keeps the artifact of an earlier attempt.  Read from the run's list of artifacts, so that a download
+    that fails is not taken for an artifact that is not there."""
+    listing = f"repos/{{owner}}/{{repo}}/actions/runs/{run['databaseId']}/artifacts"
+    try:
+        listed = gh(["gh", "api", "--paginate", listing, "--jq", ".artifacts[].name"]).split()
+    except RuntimeError:
+        return {}
+    latest = range(int(run.get("attempt") or 1), 0, -1)
+    found = {shard: next((n for n in latest if f"{ARTIFACT}-{shard}-attempt-{n}" in listed), 0) for shard in shards}
+    return {shard: attempt for shard, attempt in found.items() if attempt}
+
+
+def _fetch_job(gh: Gh, run: Mapping[str, Any], job: Mapping[str, Any], target: Path, artifact: str) -> Evidence:
+    """What one job of the mutation run left; ``artifact`` is ``""`` when it left none."""
+    evidence = Evidence(run, job, _job_log(gh, job))
     with contextlib.suppress(RuntimeError):  # without them, the job's duration still says whether the limit cut it
         check_run = f"repos/{{owner}}/{{repo}}/check-runs/{job['databaseId']}/annotations"
         # every page: the runner's line can follow the step's own annotations, and a page holds 30
         evidence.annotations = gh(["gh", "api", "--paginate", check_run, "--jq", ".[].message"])
-    target = scratch / run_id
     try:
-        gh(["gh", "run", "download", run_id, "--name", ARTIFACT, "--dir", str(target)])
+        if artifact:
+            gh(["gh", "run", "download", str(run["databaseId"]), "--name", artifact, "--dir", str(target)])
     except RuntimeError:
         return evidence
     log = target / "mutation.log"

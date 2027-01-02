@@ -20,13 +20,15 @@ the scheduled run does not finish within the job's timeout. `pyproject.toml`
 therefore sets `coverage_timeout = 900`; raise it if the warning
 `coverage pre-scan exceeded` appears in `mutation.log`.
 
-The job's timeout is 300 minutes (#300; see "Growth of the run"). Run 46122669870 (3104 mutants, 2026-11-28) spent 15
+A full run is split into shards, one job each (`.github/mutation-shards.toml`), and a last job applies this policy to the
+union of their reports (#356; see "Growth of the run"). The timeout is 160 minutes for each shard, and for a narrowed
+run, which is one job. What follows led there. Run 46122669870 (3104 mutants, 2026-11-28) spent 15
 minutes on the pre-scan and 95 on the mutants, and the former 120 minute limit cut it before the reports were written,
 so there was no `gremlins.json`. In the confirmation of the timed-out mutants, the supervisor's 25 silent minutes
-ended the first supervised full run and the 180 minute limit that followed cut the second. Raise the timeout before a
-run is cut again.
+ended the first supervised full run, the 180 minute limit that followed cut the second, and the 300 minute limit after
+it cut the third.
 
-Four runs printed their last `Progress N/N` and then hung until that limit (#357). `.github/scripts/mutation_watchdog.py`
+Four runs printed their last `Progress N/N` and then hung until the 180 minute limit (#357). `.github/scripts/mutation_watchdog.py`
 supervises pytest in a process group of its own and copies its output to `mutation.log`, then to the console. After 25
 minutes without any output and without a new process registering (time since the last byte or the last new dump
 file, so a quiet healthy phase shorter than that is safe, and a hung worker whose siblings keep printing is not caught) it sends SIGUSR1 to the processes that registered a dump file
@@ -138,10 +140,16 @@ uv run python scripts/mutation_runs.py 47833940334 46433430634         # or name
 ```
 
 Since #365 the step ends `mutation.log`, after a blank line (a command may end without a newline), with
-`mutation run: ID attempt N commit SHA`, `mutation scope: full` (or the narrowed paths) and
+`mutation run: ID attempt N commit SHA`, `mutation scope: full` (or the narrowed paths, or the shard) and
 `mutation command exit status: N`, and the policy step first prints `mutation policy judged exit status: N`.
 
-Each run gets one verdict:
+A full run since #356 is one row: the table gives the run the verdict of its worst shard, and a line under it gives each
+shard's. It is *finished* only when every shard is, and when the shards that were read are all the run has (each log says
+`mutation scope: shard NAME of N`). Each check below must hold for every shard, and two more for the run: *every shard read*
+and *policy judged the union* (the last job's gate read the merged report). After "Re-run failed jobs" each shard is
+read from its latest artifact. A narrowed run, and a run before #356, is read from its one job.
+
+Each run gets one verdict, from its job or from each of its shards:
 
 - *finished*: the step ran to its end, pytest-gremlins exited 0 or 1, `gremlins.json` holds a result for each
   gremlin its summary counts, and the last `Progress`, if any, is complete (a run served wholly from the cache
@@ -161,9 +169,9 @@ Each run gets one verdict:
 Whether the time limit cut a job is read from the runner's annotations ("has exceeded the maximum execution time"),
 which it wrote on each of the seven jobs its limit cut from 2026-11-23 to 2026-12-21. When they were read they decide
 both ways, so a job cancelled by hand a minute before the limit is a cancel. Only when they could not be read is the
-duration used, and only against the present limit (a job that ran its whole 300 minutes): a duration at a former limit
-(120 or 180 minutes) cannot tell a run that limit cut from a run of the present job cancelled by hand at that minute,
-and the runs the former limits cut all carry the annotation. The table then says, under the run, that the verdict
+duration used, and only against the present limit (a job that ran for 160 minutes, and at most 10 more): a duration at
+a former limit (120, 180 or 300 minutes) cannot tell a run that limit cut from a run of the present job cancelled by
+hand at that minute, and the runs the former limits cut all carry the annotation. The table then says, under the run, that the verdict
 rests on the duration alone.
 
 It also checks, per run, what #365 item 1 asks: the artifact was uploaded and names this run, its attempt and its
@@ -261,7 +269,7 @@ the scope of `[tool.pytest-gremlins].paths` (a module outside it is judged by a 
 another scope, so it is refused). The check exists because pytest-gremlins takes a target that exists nowhere for
 "No gremlins found": it exits 0 after the whole coverage pre-scan and writes no report. A narrowed run is
 advisory (`blocking` is refused) and still runs the whole coverage pre-scan, so it saves the mutants, not the
-15 minutes. Read its gate output with that in mind: the per-operator minimums apply to a handful of mutants, and
+20 minutes. It is one job, not sharded, under the same 160 minute limit: dispatch the slower `rules/` modules a few at a time. Read its gate output with that in mind: the per-operator minimums apply to a handful of mutants, and
 `--gremlin-max-pardons-pct` is a share of the narrowed total, so a narrowed run can exit 1 on it after
 `gremlins.json` is written.
 
@@ -350,9 +358,11 @@ cannot be combined with it, which aborts that session with `coverage.exceptions.
 Can't combine branch coverage data with statement data`. If it happens, stop both runs,
 delete `.coverage` and `.coverage.*`, and start again.
 
-CI adds `--gremlin-report=console,json,html --gremlin-max-pardons-pct=5
---gremlin-audit-pardons`. Reports are written to `coverage/gremlins/`
-(`gremlins.json`, HTML) and uploaded as the `mutation-reports` artifact.
+CI adds `--gremlin-report=console,json,html --gremlin-audit-pardons`, and
+`--gremlin-max-pardons-pct=5` in a narrowed run. Reports are written to `coverage/gremlins/`
+(`gremlins.json`, HTML). A narrowed run uploads them as `mutation-reports`, a shard as
+`mutation-reports-SHARD-attempt-N`, and the last job uploads the merged `gremlins.json`, without the `selected_tests` of each mutant (they
+are nearly all of its size), as `mutation-union-attempt-N`.
 
 pytest-gremlins 1.15.1 has no minimum-score option. It does provide
 `--strict-pardons`, `--max-pardons` and `--gremlin-max-pardons-pct` for
@@ -453,7 +463,58 @@ printed `Progress 3228/3228` and then nothing for 157.2 minutes until the limit 
 of timeouts. The supervisor did not end it for silence, so, unless the supervisor failed, processes kept registering
 with its hook (#357). That is what confirming timed-out mutants looks like, and also what a hang that keeps starting
 processes would look like; that run's `mutation.log` does not tell them apart (runs since #485 say what started). By the condition above, option 5 or
-option 1 is now due. Which one is not decided: #300 was closed before the run, so #356 carries the choice.
+option 1 was due.
+
+**Decision (2027-01-02, #356): option 1, shards.** What was measured first, with the same job narrowed by `paths` on `main`
+(minutes, `mutation_runs.py`; *timed out* counts the timeouts of the report and the errors "too slow even without the
+mutant"):
+
+| Shard | Run | Mutants | Timed out | Before the first mutant | Mutants phase | After the last mutant |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| `core` | 53194627242 | 305 | 18 | 22.1 | 8.2 | 18.1 |
+| `reporting` | 53200682947 | 605 | 12 | 22.7 | 11.3 | 11.1 |
+| `adapters`, without `source_locations.py` | 53213623476 | 290 | 8 | 23.0 | 6.0 | 6.9 |
+| `rules-shapes` | 53252652307 | 519 | 75 | 18.9 | 23.4 | 62.1 |
+| `rules-owl` | 53263728022 | 533 | 64 | 23.2 | 27.9 | 53.4 |
+| `rules-metadata` | 53274414255 | 434 | 18 | 18.3 | 17.8 | 21.9 |
+| `rules-terms` | 53280569559 | 438 | 28 | 22.0 | 19.1 | 32.5 |
+
+- The silent wait was the confirmation, not a hang: each of these runs finished, and the wait grows with the mutants that
+  timed out, at close to a minute each.
+- The seven runs hold 223 such mutants and 206 minutes of confirmation. With the 142.6 minutes the full run spent before its
+  last mutant, that is 349 minutes: more than the 300 of the limit, which is why the run was cut, and too near the 360
+  that GitHub allows.
+- Two kinds of mutant time out, and shards remove neither. 43 of the 223 select the whole suite, since their line runs at import.
+  Most of the others, nearly all in `rules/`, select one test of the registry that took 26 s; #454 takes that test out of
+  the mutation run. That shortens the two slowest shards: `rules-shapes`, run again on the branch of #454 (run
+  53278473364, the same 519 mutants), took 19.8 / 20.4 / 19.4 minutes instead of 18.9 / 23.4 / 62.1, with 26 mutants
+  timed out instead of 75; `rules-owl` has the same cause and is not measured again. Without any confirmation the run
+  still needs 142.6 minutes, so the two changes add up: #454 makes the wait shorter, and shards make the run fit whatever is left of it.
+- Option 5 does not remove it. A shorter `mutant_timeout` makes each confirmation cheaper and more mutants time out; a
+  longer one makes the real hangs dearer. Nearly all the timed-out mutants are errors, which count against the score.
+
+How it works:
+
+- `.github/mutation-shards.toml` names the files of each shard. A test, and the plan job, fail when a file of the scope
+  is in no shard or in two, so **a new module must be put in a shard**.
+- Each shard pays the pre-scan (about 20 minutes): seven shards spend about 140 runner minutes on it, against 20. On a
+  public repository that costs nothing but runners.
+- The limit, 160 minutes, is the slowest shard measured (`rules-owl`, 104.5) plus half again. It was measured
+  before #454, so it is an upper bound: measure again before lowering it. When a shard nears it, move files to a
+  shorter shard or add one; change the limit, its comment and `mutation_runs.py` together.
+- The minimums and the limit on pardons are read on the union, in the last job. They would mean less in a shard:
+  `rules-shapes` alone scores 83.6%, under the overall minimum, and pardons gathered in one module could pass 5% of a shard.
+- The last job **fails in advisory mode too** when a shard has no report, an empty or partial one, one of another
+  run, attempt or commit, or mutants of another shard's files, or when its command did not run to its end (124, a
+  cancel, any status above 1). A union with a hole has no score.
+- A shard with such a report is red itself, so "Re-run failed jobs" runs that shard and the last job again. The others
+  keep their artifact, whose name holds the attempt, and the last job reads the latest of each. It trusts them only
+  when every shard job succeeded. In blocking mode a shard whose pytest exited with 1 stays green and the last job fails:
+  re-run that shard by its own button, which runs the last job again too.
+
+What would show this wrong: a full run on `main` in which a shard does not finish in 160 minutes. No sharded run has
+been made when this is written; #356 stays open until `mutation_runs.py` reads one on `main` as *finished* and the next
+scheduled run is green.
 
 ## Operators
 
@@ -481,7 +542,8 @@ In scope: the engine, linter, CLI, loader, the cached graph facts every rule rea
 `.github/`, and modules not listed in `paths`. Adding a source module
 to `paths` is a policy change: it enters in advisory mode until it meets the
 thresholds in a scheduled run, then becomes blocking. `paths` must be updated in the
-same change that moves logic, so that scope never silently shrinks.
+same change that moves logic, so that scope never silently shrinks. A new module in the scope, also one added to
+`adapters/` or `rules/`, is put in a shard of `.github/mutation-shards.toml`; a test fails until it is.
 
 ## Survivor triage and waivers
 
@@ -499,7 +561,8 @@ within the next two scheduled runs by one of:
    score, owner and expiry date (at most 30 days) and link it in the PR that
    lowers the constant in `mutation_gate.py`.
 
-Pardons are limited to 5% of mutants (`--gremlin-max-pardons-pct=5`). Run
+Pardons are limited to 5% of mutants: of the whole scope in a full run (`mutation_gate.py --max-pardons-pct 5`, in the
+last job), of the narrowed files in a narrowed one (`--gremlin-max-pardons-pct=5`). Run
 `uv run pytest -m 'not slow' --gremlins --gremlin-audit-pardons` to list active pardons;
 review them quarterly. `docs/mutation-pardons.md` lists them with their mutants and
 records each audit.
@@ -514,7 +577,8 @@ records each audit.
 
 Advisory mode reports violations as warnings and still uploads artifacts.
 Blocking mode fails the job on any threshold violation, an out-of-policy
-operator, a missing report, or a non-zero pytest exit status. Set
+operator, a missing report, or a non-zero pytest exit status. In a full run that is the last job, on the union of the
+shards; a shard without a usable report fails in both modes. Set
 `MUTATION_GATE_MODE=blocking` once a baseline run meets every threshold; the
 first scheduled runs establish that baseline, which is why the default is
 advisory. A release must not be cut while the latest scheduled run is red in
@@ -555,6 +619,6 @@ The reading is advisory and prints that: it is not a gate for deleting a test, w
 `--full-scope` must only be given for two whole-scope runs, since in a narrowed run a test that kills mutants elsewhere
 looks useless. A mutant that times out or errors without the layer is counted as unclear, never as layer-only.
 
-A full-scope pair of runs is two jobs of about two hours each; the job cannot yet be asked to leave the layer out
+A full-scope pair of runs is two runs of more than five hours each on one hosted runner (see "Growth of the run"); the job cannot yet be asked to leave the layer out
 (its `paths` input narrows the mutated files, not the tests), so the second run is made by a maintainer on a machine that
 can spend the time, or after the issue that adds that input. No test is deleted on the evidence of a narrowed run.

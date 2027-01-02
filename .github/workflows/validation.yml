@@ -127,22 +127,49 @@ jobs:
           retention-days: 14
           if-no-files-found: warn
 
-  mutation:
-    name: Mutation testing
+  mutation-plan:
+    name: Mutation plan
     if: github.event_name != 'pull_request'
     runs-on: ubuntu-latest
-    # The supervised full runs of 2026-12-14 and 2026-12-21 spent 135 to 138 minutes before the last mutant, then
-    # confirmed the timed-out mutants (#299) until something else ended them: the supervisor after 25.3 silent minutes
-    # (the first, before #357 counted a new process as activity), the former 180 minute limit after 44.6 (the second).
-    # No full run has written a report since 2026-11-11.  300 minutes is about 200 (138, with a confirmation of about
-    # an hour) plus half again, as 180 was the 120 minutes run 46122669870 lasted before the limit of then cut it;
-    # docs/mutation-policy.md, "Growth of the run" (#300).
-    timeout-minutes: 300
+    timeout-minutes: 5
+    env:
+      MUTATION_PATHS: ${{ inputs.paths }}
+    outputs:
+      sharded: ${{ steps.plan.outputs.sharded }}
+      matrix: ${{ steps.plan.outputs.matrix }}
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # The full run is one job for each shard of .github/mutation-shards.toml; a run narrowed by `paths` is one job.
+      - name: Plan the shards
+        id: plan
+        run: python3 .github/scripts/mutation_shards.py plan
+
+  mutation:
+    # "Mutation testing (SHARD)", or "Mutation testing" for a narrowed run (scripts/mutation_runs.py reads the names)
+    name: Mutation testing${{ matrix.shard && format(' ({0})', matrix.shard) }}
+    needs: mutation-plan
+    if: github.event_name != 'pull_request'
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.mutation-plan.outputs.matrix) }}
+    runs-on: ubuntu-latest
+    # The limit of each shard, and of a narrowed run.  The slowest shard measured needed 104.5 minutes (23.2 before the
+    # first mutant, 27.9 on the mutants, 53.4 confirming those that timed out, run 53263728022); 160 is that plus half
+    # again, an upper bound: it was measured before #454 took a slow test out of the run.  The whole scope in
+    # one job did not fit in 300 (docs/mutation-policy.md, "Growth of the run", #356).
+    timeout-minutes: 160
     env:
       # Scheduled runs use the repository variable MUTATION_GATE_MODE (default
       # advisory); manual runs choose explicitly. See docs/mutation-policy.md.
       MUTATION_GATE_MODE: ${{ inputs.mutation_mode || vars.MUTATION_GATE_MODE || 'advisory' }}
       MUTATION_PATHS: ${{ inputs.paths }}
+      MUTATION_SHARD: ${{ matrix.shard }}
+      MUTATION_SHARD_PATHS: ${{ matrix.paths }}
+      MUTATION_SHARD_COUNT: ${{ strategy.job-total }}
     steps:
       - name: Check out repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -172,16 +199,21 @@ jobs:
         # pytest's own status is evaluated by the policy gate below.
         run: |
           set +e
-          targets=()
-          if [ -n "$MUTATION_PATHS" ]; then
-            targets=(--gremlin-targets="$MUTATION_PATHS")
+          scope="${MUTATION_PATHS:-full}"
+          targets=(--gremlin-max-pardons-pct=5)
+          if [ -n "$MUTATION_SHARD" ]; then
+            # The share of pardons is limited over the whole scope, not in each shard: the last job checks it.
+            scope="shard $MUTATION_SHARD of $MUTATION_SHARD_COUNT"
+            targets=(--gremlin-targets="$MUTATION_SHARD_PATHS")
+          elif [ -n "$MUTATION_PATHS" ]; then
+            targets+=(--gremlin-targets="$MUTATION_PATHS")
           fi
           # Four runs hung after their last mutant (#357).  The supervisor copies the output to mutation.log, and
           # after 25 silent minutes dumps the stacks of the processes that loaded hang_dump (gremlins' test commands
           # included), ends what the command owns and exits with 124, which the policy step reports whatever the mode.
           python3 .github/scripts/mutation_watchdog.py mutation.log 0 -- \
             uv run pytest -p no:randomly -m 'not slow' --gremlins --no-cov \
-            --gremlin-parallel --gremlin-cache --gremlin-report=console,json,html --gremlin-max-pardons-pct=5 \
+            --gremlin-parallel --gremlin-cache --gremlin-report=console,json,html \
             --gremlin-audit-pardons "${targets[@]}" &
           # A cancelled job signals this shell; pass the signal on, so the supervisor ends what the command started
           # in sessions of its own and exits with 128 + N, then wait for it again until it has really exited.
@@ -198,7 +230,7 @@ jobs:
           # from mutation.log alone, and an artifact is not taken for another attempt's (scripts/mutation_runs.py).
           # The blank line first: the command may end without a newline.
           printf '\nmutation run: %s attempt %s commit %s\nmutation scope: %s\nmutation command exit status: %s\n' \
-            "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT" "$GITHUB_SHA" "${MUTATION_PATHS:-full}" "$status" >> mutation.log
+            "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT" "$GITHUB_SHA" "$scope" "$status" >> mutation.log
           echo "PYTEST_STATUS=$status" >> "$GITHUB_ENV"
 
       - name: Enforce mutation policy
@@ -208,6 +240,12 @@ jobs:
           if [ "$PYTEST_STATUS" = 124 ]; then
             echo "::error::the mutation run was ended after a long silence: its stacks are in mutation.log"
             exit 1
+          fi
+          if [ -n "$MUTATION_SHARD" ]; then
+            # The minimums hold for the whole scope, so the last job applies them to the union of the shards.  A shard
+            # is red only when it left no report that can be merged, so that "Re-run failed jobs" runs it again.
+            python3 .github/scripts/mutation_shards.py check "$MUTATION_SHARD" .
+            exit
           fi
           uv run python .github/scripts/mutation_gate.py \
             coverage/gremlins/gremlins.json --mode "$MUTATION_GATE_MODE"
@@ -220,9 +258,59 @@ jobs:
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: mutation-reports
+          # The attempt is in a shard's name: after "Re-run failed jobs" the last job reads the latest of each shard.
+          name: mutation-reports${{ matrix.shard && format('-{0}-attempt-{1}', matrix.shard, github.run_attempt) }}
           path: |
             coverage/gremlins/
             mutation.log
+          retention-days: 30
+          if-no-files-found: warn
+
+  mutation-policy:
+    name: Mutation policy on the shards
+    needs: [mutation-plan, mutation]
+    # Also when a shard is red or was cut: a union with a hole must fail here, not be skipped.
+    if: always() && needs.mutation-plan.outputs.sharded == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      MUTATION_GATE_MODE: ${{ inputs.mutation_mode || vars.MUTATION_GATE_MODE || 'advisory' }}
+      SHARDS_RESULT: ${{ needs.mutation.result }}
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Download the reports of the shards
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: mutation-reports-*
+          path: shards
+
+      # Refused in every mode when a shard's report is missing, empty or of another run, or its command was cut.
+      - name: Merge the reports of the shards
+        id: merge
+        run: python3 .github/scripts/mutation_shards.py merge shards union/gremlins.json
+
+      - name: Enforce mutation policy
+        env:
+          NONZERO: ${{ steps.merge.outputs.nonzero }}
+        # The first line is read by scripts/mutation_runs.py.
+        run: |
+          echo "mutation policy judges the union of the shards"
+          python3 .github/scripts/mutation_gate.py \
+            union/gremlins.json --mode "$MUTATION_GATE_MODE" --max-pardons-pct 5
+          if [ "$MUTATION_GATE_MODE" = blocking ] && [ -n "$NONZERO" ]; then
+            echo "::error::pytest exited with status 1 in: $NONZERO"
+            exit 1
+          fi
+
+      - name: Upload the merged report
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: mutation-union-attempt-${{ github.run_attempt }}
+          path: union/
           retention-days: 30
           if-no-files-found: warn

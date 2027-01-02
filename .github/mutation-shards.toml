@@ -1,0 +1,100 @@
+# The partition of the full mutation run (docs/mutation-policy.md, "Growth of the run"): one job for each shard.
+#
+# Every file in the scope of [tool.pytest-gremlins].paths stands in exactly one shard, each named as a file and not by
+# its directory, so that a new module fails tests/test_mutation_shards.py (and the plan job) until it is put in one.
+# Put it in the shard that takes the least time.  A shard's job pays about 20 minutes before its first mutant, and each
+# mutant that times out costs close to a minute after the last one.
+#
+# The minutes are of narrowed runs on main, 2026-12-31 to 2027-01-02: before the first mutant / on the mutants / after
+# the last.  They were measured before #454, so they are upper bounds for the shards of rules/.  timeout-minutes of the
+# mutation job is the slowest shard plus half again: adjust the two together.
+
+[shards]
+
+# 22.1 / 8.2 / 18.1 (run 53194627242, 305 mutants)
+core = [
+    "src/ontolint/cli.py",
+    "src/ontolint/context.py",
+    "src/ontolint/engine.py",
+    "src/ontolint/linter.py",
+]
+
+# 22.7 / 11.3 / 11.1 (run 53200682947, 605 mutants)
+reporting = [
+    "src/ontolint/baseline.py",
+    "src/ontolint/datasets.py",
+    "src/ontolint/dqv.py",
+    "src/ontolint/loader.py",
+    "src/ontolint/quality.py",
+    "src/ontolint/reporting.py",
+    "src/ontolint/worker.py",
+]
+
+# 23.0 / 6.0 / 6.9 without source_locations.py (run 53213623476, 290 mutants), whose 118 mutants ran alone in
+# run 53164457916 (27.9 minutes in all)
+adapters = [
+    "src/ontolint/adapters/__init__.py",
+    "src/ontolint/adapters/blank_node_text.py",
+    "src/ontolint/adapters/robot.py",
+    "src/ontolint/adapters/shacl.py",
+    "src/ontolint/imports.py",
+    "src/ontolint/source_locations.py",
+]
+
+# 18.9 / 23.4 / 62.1, one of the two slowest (run 53252652307, 519 mutants)
+rules-shapes = [
+    "src/ontolint/rules/shacl_authoring.py",
+    "src/ontolint/rules/shacl_quality.py",
+    "src/ontolint/rules/shapes.py",
+    "src/ontolint/rules/skos.py",
+    "src/ontolint/rules/skos_integrity.py",
+]
+
+# 23.2 / 27.9 / 53.4, one of the two slowest (run 53263728022, 533 mutants)
+rules-owl = [
+    "src/ontolint/rules/measurements.py",
+    "src/ontolint/rules/metrics.py",
+    "src/ontolint/rules/obo.py",
+    "src/ontolint/rules/owl.py",
+    "src/ontolint/rules/owl_axioms.py",
+    "src/ontolint/rules/owl_expressions.py",
+]
+
+# 18.3 / 17.8 / 21.9 (run 53274414255, 434 mutants)
+rules-metadata = [
+    "src/ontolint/rules/bounds.py",
+    "src/ontolint/rules/budgets.py",
+    "src/ontolint/rules/class_heuristics.py",
+    "src/ontolint/rules/fair_offline.py",
+    "src/ontolint/rules/governance.py",
+    "src/ontolint/rules/governance_metadata.py",
+    "src/ontolint/rules/hierarchy_quality.py",
+    "src/ontolint/rules/identifiers.py",
+    "src/ontolint/rules/iri_quality.py",
+    "src/ontolint/rules/lexical.py",
+    "src/ontolint/rules/metadata.py",
+    "src/ontolint/rules/registry.py",
+    "src/ontolint/rules/safe_loader.py",
+    "src/ontolint/rules/safety.py",
+]
+
+# 22.0 / 19.1 / 32.5 (run 53280569559, 438 mutants)
+rules-terms = [
+    "src/ontolint/rules/__init__.py",
+    "src/ontolint/rules/alignment.py",
+    "src/ontolint/rules/annotation_whitespace.py",
+    "src/ontolint/rules/builtin.py",
+    "src/ontolint/rules/classes.py",
+    "src/ontolint/rules/duplicate_ids.py",
+    "src/ontolint/rules/external.py",
+    "src/ontolint/rules/import_identity.py",
+    "src/ontolint/rules/imports_note.py",
+    "src/ontolint/rules/iri_lexical_extras.py",
+    "src/ontolint/rules/lexical_quality.py",
+    "src/ontolint/rules/library.py",
+    "src/ontolint/rules/literals.py",
+    "src/ontolint/rules/policy_rules.py",
+    "src/ontolint/rules/runtime.py",
+    "src/ontolint/rules/specs.py",
+    "src/ontolint/rules/support.py",
+]
