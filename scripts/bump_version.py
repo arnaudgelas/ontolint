@@ -41,8 +41,9 @@ SECTIONS = (
     ("other", "Maintenance"),
 )
 OTHER_TYPES = frozenset({"test", "ci", "chore", "build", "refactor", "style", "revert"})
-# The trailer at the start of a line; a body that only talks about it breaks nothing.
-BREAKING_TRAILER = re.compile(r"^BREAKING[ -]CHANGE(?::| #)", re.MULTILINE)
+# The two spellings of Conventional Commits, at the start of a line and with the colon it requires; a body that only
+# talks about the trailer breaks nothing.
+BREAKING_TRAILER = re.compile(r"^BREAKING[ -]CHANGE:", re.MULTILINE)
 NOT_IN_CHANGELOG = re.compile(r"chore(\([^)]*\))?: release ")
 
 Version = tuple[int, int, int]

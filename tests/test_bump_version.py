@@ -115,7 +115,7 @@ def test_changelog_groups_commits_since_the_previous_tag(repo: Path) -> None:
         ("Why.\n\nBREAKING CHANGE: output moved", True),
         ("Why.\n\nBREAKING-CHANGE: output moved", True),
         ("Why.\n\nBREAKING CHANGE:\noutput moved", True),
-        ("Why.\n\nBREAKING CHANGE #12", True),
+        ("The rule that files a\nBREAKING CHANGE #289 asked about is unchanged.", False),
         ("The generator files a removal only from a `type!:` commit or a BREAKING CHANGE trailer.", False),
         ("A removal needs a\nBREAKING CHANGE trailer, or a `type!:` commit.", False),
     ],
