@@ -115,8 +115,8 @@ and `ADL` 191 against 382. The survey counts each XML occurrence, and the same v
 term, or on a term the ontology does not own, is one pair or none in the graph; which of the two explains each
 difference was not broken down. **On these five files** the survey's figure is above the rule's; it is not an
 upper bound in general. A value on an `owl:Axiom` with two `owl:annotatedSource` terms is one XML occurrence and two
-(term, value) pairs for the rule (as for OBO015 and OBO016): on a three-class RDF/XML file holding one such axiom, the
-survey counts 1 unknown value and OBO017 reports "2 database cross-references on 2 terms". OWL 2 maps an annotated
+(term, value) pairs for the rule (OBO015 and OBO016 report such a value once, on the first of the two): on a
+three-class RDF/XML file holding one such axiom, the survey counts 1 unknown value and OBO017 reports "2 database cross-references on 2 terms". OWL 2 maps an annotated
 axiom to one source, so the case is malformed, but the rule reads it as written.
 
 ## What this says
@@ -167,9 +167,11 @@ stored each pair and sorted them all for three examples: at *n* = 1,200 (3,602 t
 rule took 2.2 s of thread CPU and the process peaked at 371 MB RSS (the reviewer measured 2.62 s and 392 MB). It now
 keeps each holder's terms and each value's holders, both bounded by the triples, and counts the pairs: the same graph
 takes 0.02 s and peaks at 51 MB; *n* = 5,000 (25 million pairs) 0.11 s and 75 MB. `tests/test_xref_prefixes.py` pins
-the count and examples at *n* = 1,000 and a traced peak under 20 MB. OBO015 and OBO016 still emit one finding per
-pair on such an axiom (90,000 OBO015 findings from 902 triples at *n* = 300); that is their contract, older than
-OBO017 (issue draft `obo-xref-multi-source-axiom-fan-out`).
+the count and examples at *n* = 1,000 and a traced peak under 20 MB. OBO015 and OBO016 gave one
+finding per pair on such an axiom (90,000 OBO015 findings from 902 triples at *n* = 300). Since issue #382 they give
+one per value, on the first source by IRI, and the message says how many other sources the axiom has: 300 findings
+here, each naming 299 others by number.
+OBO017 still counts the pairs, because a pair costs it no finding. `tests/test_xref_axiom_sources.py` pins this.
 
 ## Report volume: what is bounded and what is not
 

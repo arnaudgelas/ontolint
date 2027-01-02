@@ -12,8 +12,9 @@ so the ``OBO`` family is *opt-in*: see :data:`ontolint.profiles.OPT_IN_FAMILIES`
   finding per prefix as written, not per value: its focus is the lexically first ontology IRI of the graph (else
   ``urn:ontolint:graph``), its subject the prefix, and its message counts the values (distinct term and value
   pairs) and the terms and quotes the first three by term IRI, which are also its related terms.  A value on an axiom
-  annotation counts once per ``owl:annotatedSource``, as OBO015 and OBO016 report it once per source, so a malformed
-  axiom with many sources and many values counts their product; the pairs are counted, not stored, and the memory
+  annotation counts once per ``owl:annotatedSource`` term.  OBO015 and OBO016 report such a value once, on the first
+  source, because each of their findings is a result; here a pair only adds to a count, so a malformed axiom with
+  many sources and many values counts their product; the pairs are counted, not stored, and the memory
   is bounded by the graph.  The report grows with the number of distinct unknown prefixes, not values (one finding
   per value gave 61,067 on a ``go.owl``; per prefix, 2 to 64 on the five releases measured), but it has no cap: a
   graph with 25,001 distinct unknown prefixes gets 25,001 results, over the 25,000 GitHub accepts in a SARIF run,
@@ -28,19 +29,23 @@ so the ``OBO`` family is *opt-in*: see :data:`ontolint.profiles.OPT_IN_FAMILIES`
 * **OBO016.** An ``oboInOwl:hasDbXref`` on the same terms and axiom annotations as OBO015 whose value is written as a
   URL or an IRI, not as a ``PREFIX:local`` cross-reference: a literal that starts with a URI scheme and ``//``
   (``http://example.org/x``, ``https://...``, ``ftp://...``; the scheme is matched case-insensitively), or an IRI
-  object.  One finding per value.  OBO015 accepts these values (they match ROBOT's ``invalid_xref`` grammar), so the
-  two rules never report the same value.  Info and opt-in with the family: the OBO Flat File Format 1.4 expects an
+  object.  One finding per term and value; on a malformed axiom with several sources, one per value as in OBO015.
+  OBO015 accepts these values (they match ROBOT's ``invalid_xref`` grammar), so the two rules never report the same
+  value.  Info and opt-in with the family: the OBO Flat File Format 1.4 expects an
   xref to be an identifier that translates to an IRI (``PREFIX:local``), but ROBOT accepts URLs, so a URL is a style
   deviation from the convention and not a malformed value.  A literal such as ``mailto:x@y`` or ``urn:isbn:1`` has
   no ``//`` and is a ``PREFIX:local`` shape, so it is not reported.
 
 * **OBO015.** An ``oboInOwl:hasDbXref`` literal on a term (a local class, object property or datatype property;
   an ontology header, an annotation property, an individual or an untyped resource is not one), or on an
-  ``owl:Axiom`` whose ``owl:annotatedSource`` is such a term (one finding per source), must be a ``PREFIX:local``
-  cross-reference with no whitespace, using ROBOT's ``invalid_xref`` grammar
+  ``owl:Axiom`` whose ``owl:annotatedSource`` is such a term, must be a ``PREFIX:local`` cross-reference with no
+  whitespace, using ROBOT's ``invalid_xref`` grammar
   ``[A-Za-z_][A-Za-z0-9_.-]*[A-Za-z0-9_]:\\S+``.  A URL-shaped literal (``http://...``) is accepted, as in ROBOT:
   its prefix is ``http`` and its reference ``//...`` is a valid CURIE reference (W3C CURIE Syntax 1.0, section 3).
   The lexical form is checked whatever the datatype or language; an IRI or blank-node value is not read.
+  One finding per term and value.  OWL 2 gives an annotated axiom one source: on a malformed axiom with several such
+  terms as sources, each value is reported once, on the first by IRI, and the message counts the others, so the
+  findings are bounded by the triples and not by sources times values.
 
 Every rule is an asserted-graph check: nothing is entailed, no import is followed and no network is
 used.  Rules that would need outside data (a registry lookup, the full RO term list, a reasoner) are
@@ -75,7 +80,7 @@ from __future__ import annotations
 import heapq
 import re
 from collections import defaultdict
-from collections.abc import Iterable
+from collections.abc import Callable, Iterable
 from functools import cache
 from importlib import resources
 from typing import TYPE_CHECKING
@@ -571,39 +576,67 @@ def _xref_foci(holder: Node, terms: frozenset[URIRef], ctx: RuleContext) -> list
     return sorted((o for o in ctx.g.objects(holder, OWL.annotatedSource) if o in terms), key=str)  # type: ignore[misc]
 
 
-def _xref_syntax(ctx: RuleContext, terms: list[URIRef]) -> None:
+def _xrefs_by_term(
+    ctx: RuleContext, terms: list[URIRef], offends: Callable[[Node], bool]
+) -> list[tuple[URIRef, Node, str, str]]:
+    """The offending ``hasDbXref`` values, once per term they are reported on: (term, value, quoted value, note).
+
+    A value on an axiom annotation is reported on the first in-scope source only, and the note counts the others: OWL 2
+    gives an annotated axiom one source, so more are malformed input, and a finding for each would be quadratic in the
+    triples.  Each holder's sources are read once.  Values of one term that read the same in the message share one
+    note, that of the axiom with the most sources, so they stay one finding as on well-formed input.
+    """
     in_scope = frozenset(terms)
-    for holder, value in sorted(ctx.g.subject_objects(OIO_DB_XREF), key=lambda pair: (str(pair[0]), str(pair[1]))):
-        text = str(value)
-        if not isinstance(value, Literal) or XREF_PATTERN.fullmatch(text):
+    foci: dict[Node, list[URIRef]] = {}
+    found: set[tuple[URIRef, Node]] = set()
+    others: dict[tuple[URIRef, str], int] = defaultdict(int)  # term and quoted value -> sources not reported
+    for holder, value in ctx.g.subject_objects(OIO_DB_XREF):
+        if not offends(value):
             continue
-        for focus in _xref_foci(holder, in_scope, ctx):
-            ctx.add(
-                "OBO015",
-                focus,
-                f"Database cross-reference {_quote(text)} (oboInOwl:hasDbXref) is not a PREFIX:local CURIE.",
-                confidence="certain",
-                subject=(OIO_DB_XREF, value),
-            )
+        if holder not in foci:
+            foci[holder] = _xref_foci(holder, in_scope, ctx)
+        if on := foci[holder]:
+            found.add((on[0], value))
+            key = (on[0], _quote(str(value)))
+            others[key] = max(others[key], len(on) - 1)
+    rows: list[tuple[URIRef, Node, str, str]] = []
+    for term, value in sorted(found, key=lambda pair: (str(pair[0]), str(pair[1]))):
+        shown = _quote(str(value))
+        more = others[term, shown]
+        note = (
+            f" Its owl:Axiom has {_count(more, 'other owl:annotatedSource term')}, not reported apart." if more else ""
+        )
+        rows.append((term, value, shown, note))
+    return rows
+
+
+def _xref_syntax(ctx: RuleContext, terms: list[URIRef]) -> None:
+    def offends(value: Node) -> bool:
+        return isinstance(value, Literal) and not XREF_PATTERN.fullmatch(str(value))
+
+    for term, value, shown, note in _xrefs_by_term(ctx, terms, offends):
+        ctx.add(
+            "OBO015",
+            term,
+            f"Database cross-reference {shown} (oboInOwl:hasDbXref) is not a PREFIX:local CURIE.{note}",
+            confidence="certain",
+            subject=(OIO_DB_XREF, value),
+        )
 
 
 def _url_xref(ctx: RuleContext, terms: list[URIRef]) -> None:
-    in_scope = frozenset(terms)
-    for holder, value in sorted(ctx.g.subject_objects(OIO_DB_XREF), key=lambda pair: (str(pair[0]), str(pair[1]))):
-        if isinstance(value, Literal):
-            if not URL_SHAPED.match(str(value)):
-                continue
-        elif not isinstance(value, URIRef):
-            continue
-        for focus in _xref_foci(holder, in_scope, ctx):
-            ctx.add(
-                "OBO016",
-                focus,
-                f"Database cross-reference {_quote(str(value))} (oboInOwl:hasDbXref) is a URL or an IRI,"
-                " not a PREFIX:local CURIE.",
-                confidence="certain",
-                subject=(OIO_DB_XREF, value),
-            )
+    def offends(value: Node) -> bool:
+        return bool(URL_SHAPED.match(str(value))) if isinstance(value, Literal) else isinstance(value, URIRef)
+
+    for term, value, shown, note in _xrefs_by_term(ctx, terms, offends):
+        ctx.add(
+            "OBO016",
+            term,
+            f"Database cross-reference {shown} (oboInOwl:hasDbXref) is a URL or an IRI,"
+            f" not a PREFIX:local CURIE.{note}",
+            confidence="certain",
+            subject=(OIO_DB_XREF, value),
+        )
 
 
 @cache
@@ -620,9 +653,10 @@ def _unknown_prefix(ctx: RuleContext, terms: list[URIRef]) -> None:
     reported, or another term carrying it, changes the counts and examples of the message, not the baseline entry.
 
     The counts are those of the distinct (term, value) pairs, a value on an axiom annotation counting once per
-    ``owl:annotatedSource`` as in OBO015 and OBO016, but the pairs are not stored: what is kept is each holder's
-    terms and each value's holders, both bounded by the graph's triples.  A malformed ``owl:Axiom`` with many sources
-    and many values (the product is quadratic in its triples) is counted, not expanded, and quoted by its first terms.
+    ``owl:annotatedSource`` (not once in all, as in OBO015 and OBO016, where each pair would be a finding), but the
+    pairs are not stored: what is kept is each holder's terms and each value's holders, both bounded by the graph's
+    triples.  A malformed ``owl:Axiom`` with many sources and many values (the product is quadratic in its triples) is
+    counted, not expanded, and quoted by its first terms.
     """
     in_scope = frozenset(terms)
     known = _known_prefixes()

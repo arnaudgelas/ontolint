@@ -259,7 +259,7 @@ def _fan_out(sources: int) -> Graph:
 
 
 def test_obo017_counts_a_many_source_axiom_without_storing_its_pairs() -> None:
-    """Each source counts, as in OBO015, but the source-by-value product is counted, not held in memory."""
+    """Each source counts, unlike in OBO015, but the source-by-value product is counted, not held in memory."""
     graph = _fan_out(1000)  # 3,002 triples, 1,000,000 (term, value) pairs
     ctx = engine.build_context(graph, None, Policy())
     tracemalloc.start()

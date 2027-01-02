@@ -23,6 +23,11 @@ names the rule.  A pySHACL or rdflib upgrade that changes a SHACL001 subject fai
 
 The kitchen sink is left out: it changes with every rule, and ``tests/golden/differential.json`` already pins its
 fingerprints.  That no two findings of one run share an identity is ``tests/test_subject_contract.py``'s concern.
+
+Deliberate identity change (OBO015 and OBO016 on a malformed axiom, issue #382): an ``owl:Axiom`` with several
+``owl:annotatedSource`` terms gave one finding per source and value, quadratic in the triples, and now gives one per
+value, on the first source.  The entries of ``ex:B`` in the two "axiom with several sources" cases are gone; those of
+``ex:A`` kept their identity.  An axiom with one source, the only form OWL 2 allows, is not affected.
 """
 
 from __future__ import annotations
