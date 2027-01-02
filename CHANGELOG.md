@@ -9,6 +9,9 @@ ran, and the first Python names are deprecated. Gates at `warning` can fail on f
 
 ### Upgrade notes
 
+These are the changes that can require an action, or that make an output read differently. The other fixes and additions are
+in the lists of this release.
+
 - **SKOS001 reports more resources, at warning** (#281). A scheme, a collection, a class, an untyped or otherwise typed
   resource, or a blank node with two `skos:prefLabel` values in one language is now reported; a concept stays an error.
   - `--fail-on error` and the `recommended` profile are not affected, unless a policy sets SKOS001 to `error` in
