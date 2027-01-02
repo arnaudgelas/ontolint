@@ -468,8 +468,11 @@ def test_the_metric_findings_of_the_default_policy_are_those_of_a_policy_with_no
     assert not any(f["rule"] == "METRIC014" for f in plain)
 
 
-def test_the_ci_snippet_greps_the_notice_the_command_line_prints() -> None:
+def test_the_ci_snippet_greps_the_notice_the_command_line_prints(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
     """``docs/quality-budgets.md`` tells a CI job to grep this text of stderr: it must stay what the CLI writes."""
     notice = "METRIC014 is not selected"
-    assert notice in (ROOT / "docs" / "quality-budgets.md").read_text(encoding="utf-8")
-    assert notice in (ROOT / "src" / "ontolint" / "cli.py").read_text(encoding="utf-8")
+    assert f'grep -q "{notice}"' in (ROOT / "docs" / "quality-budgets.md").read_text(encoding="utf-8")
+    _, _, err = _run(tmp_path, {"unresolved_imports": {"maximum": 0}}, "--ignore", "METRIC014", capsys=capsys)
+    assert notice in err

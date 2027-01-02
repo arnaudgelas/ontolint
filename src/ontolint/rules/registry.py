@@ -46,6 +46,10 @@ class RuleRegistry:
         """Return specifications in deterministic identifier order."""
         return tuple(self._specs[rule_id] for rule_id in sorted(self._specs))
 
+    def budget_rules(self) -> tuple[str, ...]:
+        """The rules that check the policy's ``quality_budgets`` (:attr:`RuleSpec.evaluates_budgets`), in order."""
+        return tuple(spec.rule_id for spec in self.all() if spec.evaluates_budgets)
+
     def select(self, selectors: Iterable[str]) -> tuple[RuleSpec, ...]:
         """Select rule identifiers or complete families (case-insensitive).
 

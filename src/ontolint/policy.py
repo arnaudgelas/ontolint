@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import math
 import re
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Collection, Mapping
 from dataclasses import dataclass, fields
 from pathlib import Path
 from typing import Any
@@ -53,6 +53,10 @@ METRIC_QUANTITY_DEFAULTS: dict[str, float] = {
     "metric_max_property_class_ratio": 5.0,
     "metric_min_definition_words": 4.0,
 }
+
+# The rules that evaluate ``quality_budgets``, for a policy read without a registry: a policy is below the rules and
+# cannot ask for them.  The command line passes those of its registry; a test keeps this set equal to the catalogue's.
+BUDGET_RULES: frozenset[str] = frozenset({"METRIC014"})
 
 
 class PolicyBudgetError(ValueError):
@@ -179,8 +183,12 @@ class Policy:
         return dict(self.severity_overrides)
 
     @classmethod
-    def from_mapping(cls, data: Mapping[str, Any]) -> Policy:
-        """Create policy from JSON-compatible data and reject malformed values."""
+    def from_mapping(cls, data: Mapping[str, Any], *, budget_rules: Collection[str] = BUDGET_RULES) -> Policy:
+        """Create policy from JSON-compatible data and reject malformed values.
+
+        ``budget_rules`` are the rules that evaluate ``quality_budgets``
+        (:meth:`ontolint.rules.registry.RuleRegistry.budget_rules`), which an enforced budget may not ignore.
+        """
         _check_version(data)
         base = data.get("base")
         languages = data.get("languages", [])
@@ -229,7 +237,7 @@ class Policy:
             alignment_namespaces=_iri_list(data, "alignment_namespaces"),
             alignment_min_coverage=_optional_ratio(data, "alignment_min_coverage"),
             quality_budgets=_quality_budgets(data),
-            enforce_quality_budgets=_enforce_budgets(data, ignored_rules),
+            enforce_quality_budgets=_enforce_budgets(data, ignored_rules, budget_rules),
             max_parse_seconds=_seconds(data, "max_parse_seconds"),
             max_validation_seconds=_seconds(data, "max_validation_seconds"),
             module_annotation=grouping[0],
@@ -405,16 +413,17 @@ def _quality_budgets(data: Mapping[str, Any]) -> tuple[Budget, ...]:
     return tuple(budgets)
 
 
-def _enforce_budgets(data: Mapping[str, Any], ignored_rules: list[str]) -> bool:
-    """Validate ``enforce_quality_budgets``: a boolean that needs budgets and does not ignore METRIC014."""
+def _enforce_budgets(data: Mapping[str, Any], ignored_rules: list[str], budget_rules: Collection[str]) -> bool:
+    """Validate ``enforce_quality_budgets``: a boolean that needs budgets and ignores no rule that evaluates them."""
     value = data.get("enforce_quality_budgets", False)
     if not isinstance(value, bool):
         raise PolicyBudgetError("enforce_quality_budgets must be true or false")
     if value and not data.get("quality_budgets"):
         raise PolicyBudgetError("enforce_quality_budgets is true but quality_budgets sets no budget to enforce")
-    if value and "METRIC014" in ignored_rules:
+    if value and (ignored := sorted(set(budget_rules) & set(ignored_rules))):
         raise PolicyBudgetError(
-            "enforce_quality_budgets is true but ignored_rules ignores METRIC014, which evaluates them"
+            f"enforce_quality_budgets is true but ignored_rules ignores {' and '.join(ignored)}, "
+            f"which {'evaluates' if len(ignored) == 1 else 'evaluate'} them"
         )
     return value
 
