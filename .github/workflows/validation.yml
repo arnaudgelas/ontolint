@@ -167,7 +167,11 @@ jobs:
       - name: Install dependencies
         run: uv sync --frozen --group dev
 
+      - name: Note when the mutation tests start
+        run: echo "MUTATION_STARTED=$(date +%s)" >> "$GITHUB_ENV"
+
       - name: Run mutation tests
+        id: mutation-tests
         # Same command as the README, plus JSON/HTML reports and pardon limits.
         # pytest's own status is evaluated by the policy gate below.
         run: |
@@ -200,6 +204,15 @@ jobs:
           printf '\nmutation run: %s attempt %s commit %s\nmutation scope: %s\nmutation command exit status: %s\n' \
             "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT" "$GITHUB_SHA" "${MUTATION_PATHS:-full}" "$status" >> mutation.log
           echo "PYTEST_STATUS=$status" >> "$GITHUB_ENV"
+
+      # A step cut by the limit or a cancel is the one to warn about, so this runs whatever the step came to.  It is an
+      # annotation: it changes no result.  The limit is read from timeout-minutes above.
+      - name: Warn when the mutation tests came near the time limit
+        if: always() && env.MUTATION_STARTED != ''
+        continue-on-error: true
+        env:
+          STEP_OUTCOME: ${{ steps.mutation-tests.outcome }}
+        run: python3 .github/scripts/mutation_duration.py
 
       - name: Enforce mutation policy
         # The first line names the status judged here, for scripts/mutation_runs.py to set against the artifact's.

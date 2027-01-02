@@ -52,6 +52,10 @@ JUDGED_LINE = re.compile(r"mutation policy judged exit status: (\d+)$", re.MULTI
 GATE_READ = re.compile(r"overall: \d+(?:\.\d+)?% \(minimum ")
 NEXT_STEP = "##[group]Run "
 LOG_LINE = re.compile(r"^[^\t]*\t[^\t]*\t(\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d+)?)Z (.*)$")
+# What mutation_duration.py said of the step's time (#453), after the header of its own step: the log also holds what
+# the tests print.  The runner writes ``::warning::`` as ``##[warning]``.
+DURATION_STEP = NEXT_STEP + "python3 .github/scripts/mutation_duration.py"
+DURATION_LINE = re.compile(r'"Run mutation tests" lasted [\d.]+ minutes, .*$', re.MULTILINE)
 START_MARK = "mutation_watchdog.py mutation.log"
 # The supervisor's last lines (.github/scripts/mutation_watchdog.py, ``_status``), matched whole at the end of a line:
 # the text alone, printed by anything else, is not the supervisor's.
@@ -143,6 +147,7 @@ class Reading:
     checks: dict[str, bool | None] = field(default_factory=dict)  # None: a check the run gave nothing to hold to
     limit_from_duration: bool = False  # the verdict says the limit cut the job, read from its duration alone
     phases: Phases | None = None
+    duration: str = ""  # how long the step took, in the words of the job's own step; "" before #453
     starts: str = ""  # what the supervisor saw start after the last output, in its own words; "" before #485
     timed_out_mutants: int | None = None
     too_slow_unmutated: int = 0  # timeouts the plugin did not count as kills (their unmutated selection timed out too)
@@ -158,6 +163,13 @@ def starts(log: str | None) -> str:
         return ""
     found = re.search(rf"mutation supervisor {token[1]}: (.+)$", log or "", re.MULTILINE)
     return found[1] if found else ""
+
+
+def duration(job_log: str | None) -> str:
+    """How long the step took and what share of its limit that was, as the job said it (#453); ``""`` before."""
+    _, header, rest = (job_log or "").rpartition(DURATION_STEP)
+    found = DURATION_LINE.search(rest) if header else None
+    return found[0] if found else ""
 
 
 def _steps(job: Mapping[str, Any] | None) -> dict[str, str]:
@@ -387,6 +399,7 @@ def read(evidence: Evidence) -> Reading:
         checks=checks(evidence),
         limit_from_duration=_limit_from_duration(evidence),
         phases=phases(evidence.job_log),
+        duration=duration(evidence.job_log),
         starts=starts(evidence.mutation_log),
         timed_out_mutants=_timed_out(evidence.report),
         too_slow_unmutated=_too_slow_unmutated(evidence.report),
@@ -505,6 +518,8 @@ def render(readings: Sequence[Reading], *, streak: bool = True) -> str:
             f"{r.phases.prescan / 60:.1f} min before the first mutant, "
             f"{r.phases.mutants / 60:.1f} min on the mutants{tail}{timeouts}.",
         ]
+    for r in sorted((r for r in readings if r.duration), key=lambda r: r.created_at, reverse=True):
+        lines += ["", f"Run {r.run_id}: {r.duration}."]
     for r in sorted((r for r in readings if r.starts), key=lambda r: r.created_at, reverse=True):
         lines += ["", f"Run {r.run_id}, as the supervisor saw it: {r.starts}."]
     for r in sorted((r for r in readings if r.limit_from_duration), key=lambda r: r.created_at, reverse=True):
