@@ -119,11 +119,10 @@ fingerprints, quality snapshots and DQV files never hold it. In the [Action](git
 
 The values are wall-clock times of one run and vary from run to run: do not compare them with a threshold in a gate.
 
-The timing needs a report that holds it: `--format text`, `json` or `sarif`, or an `--also-write` file in one of them. A run whose
-every report is Markdown, and `--compare-quality` (which lints nothing), accept `--timing` and do nothing with it; since 0.21.0
-they say so on stderr (`TOOL002: warning: --timing does nothing ...`), with the same report and exit status, and a later release
-refuses them (exit `2`), as `--measurements` without `--format json` is refused (#267). The warning is best effort: with stderr
-closed or read by nobody it is dropped, and the run goes on as it would without `--timing`. Keep the timing beside a Markdown
+The timing needs a report that holds it: `--format text`, `json` or `sarif`, or an `--also-write` file in one of them. On a run whose
+every report is Markdown, and with `--compare-quality` (which lints nothing), `--timing` is a usage error: exit `2`, and nothing
+is run or written (#536). 0.21.0 accepted both, did nothing with the option and warned that a later release would refuse it;
+earlier releases said nothing. Drop the option there, or keep the timing beside a Markdown
 summary with `--format markdown --also-write json=run.json --timing`: only `run.json` gets it. The Action is not affected: its
 report is SARIF.
 

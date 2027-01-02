@@ -136,8 +136,8 @@ removal is planned for 0.22.0 (#501).
 
 Refusing a combination of options that a release accepted changes the exit status of a command line that worked, so it gets the
 same window: the release that decides it warns on stderr and keeps the report and the exit status, and a later minor release refuses
-it. The first is `--timing` with no report that holds it, or with `--compare-quality` (#267): 0.21.0 warns
-([Timing](reports.md#timing)).
+it. The first was `--timing` with no report that holds it, or with `--compare-quality`: 0.21.0 warned (#267), and later
+releases refuse it with exit status 2 (#536, [Timing](reports.md#timing)).
 
 ## SARIF
 
