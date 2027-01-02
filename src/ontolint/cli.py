@@ -229,8 +229,8 @@ def build_parser() -> argparse.ArgumentParser:
         help="Add the run's timing in integer milliseconds: JSON `timing`, SARIF invocation property "
         "`ontolintTiming`, a footer in the text report (see docs/report-compatibility.md); never in a baseline, "
         "fingerprint, snapshot or Markdown summary; the `rules_ms` values repeat the time of their unit, so they must "
-        "not be added up (`units_ms` can be); with no text, JSON or SARIF report (--format or --also-write) or with "
-        "--compare-quality it does nothing, says so on stderr, and is to become a usage error",
+        "not be added up (`units_ms` can be); requires a text, JSON or SARIF report (--format or --also-write), and is "
+        "not accepted with --compare-quality",
     )
     ap.add_argument(
         "--sarif-fingerprints",
@@ -1399,6 +1399,8 @@ def _format_problem(args: argparse.Namespace) -> str | None:
         return "--measurements requires --format json"
     if args.sarif_fingerprints and args.format != "sarif" and not any(f == "sarif" for f, _ in args.also_write):
         return "--sarif-fingerprints requires --format sarif (or --also-write sarif=FILE)"
+    if args.timing and {args.format, *(fmt for fmt, _ in args.also_write)} == {"markdown"}:
+        return "--timing requires --format text, json or sarif (or --also-write text, json or sarif=FILE)"
     return _also_write_problem(args)
 
 
@@ -1435,6 +1437,8 @@ def _quality_usage_problem(args: argparse.Namespace) -> str | None:
     if args.compare_quality:
         if args.also_write:
             return "--also-write belongs to a lint run, not to --compare-quality"
+        if args.timing:
+            return "--timing belongs to a lint run, not to --compare-quality"
         if args.ontology or args.write_quality_snapshot or args.quality_baseline or args.write_dqv:
             return "--compare-quality takes two snapshot files, and no ONTOLOGY or other quality option"
         return "--compare-quality requires --format text, json or markdown" if args.format == "sarif" else None
@@ -1456,31 +1460,7 @@ def _main(argv: Sequence[str] | None, clock: timing.Clock | None = None) -> int:
         return info
     if (problem := _usage_problem(args)) is not None:
         parser.error(problem)
-    if (unused := _unused_timing(args)) is not None and sys.stderr is not None:  # None: print would take stdout
-        # Best effort: a deprecation warning must not change the exit status, so a stderr with no reader is not the
-        # 141 that a diagnostic of the run gives (``main``). Nothing is released: a later diagnostic still gives it.
-        with contextlib.suppress(OSError):
-            print(unused, file=sys.stderr)
     return _compare_quality(args) if args.compare_quality else _lint_and_finish(args, clock)
-
-
-def _unused_timing(args: argparse.Namespace) -> str | None:
-    """The warning for a ``--timing`` that no report of the run holds, or ``None`` (issue #267).
-
-    The Markdown summary never holds the timing and ``--compare-quality`` lints nothing, so the flag does nothing
-    there. Refusing it would change the exit status of a command line that 0.20.0 accepted, which the deprecation
-    rule for options (docs/report-compatibility.md) does not allow without a release of warning first: the run is
-    unchanged, stdout keeps its bytes, and only stderr says so.
-    """
-    later = "a later release refuses it (exit 2)"
-    if args.timing and args.compare_quality:
-        return f"TOOL002: warning: --timing does nothing with --compare-quality, which lints nothing; drop it: {later}"
-    if args.timing and {args.format, *(fmt for fmt, _ in args.also_write)} == {"markdown"}:
-        return (
-            "TOOL002: warning: --timing does nothing here: the Markdown summary never holds the timing; add "
-            f"--also-write json=FILE (or text or sarif) to keep it, or drop --timing: {later}"
-        )
-    return None
 
 
 def _lint_and_finish(args: argparse.Namespace, clock: timing.Clock | None = None) -> int:
