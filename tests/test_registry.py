@@ -31,6 +31,7 @@ from ontolint.policy import Policy
 from ontolint.profiles import is_opt_in
 from ontolint.reporting import render_executions, summarise_executions
 from ontolint.rules.registry import RuleRegistry, UnknownSelectorError, default_registry
+from ontolint.rules.runtime import RuleContext
 from ontolint.rules.specs import FIXES, RULE_SPECS, SEVERITY
 
 ROBOT_REPORT = (
@@ -153,13 +154,17 @@ def _emitted_by_module() -> dict[str, set[str]]:
         for case in cases[spec.rule_id].positive:
             data = case.build() if case.build else rule_graph(case.turtle)
             shapes = rule_graph(case.shapes) if case.shapes is not None else None
+            linter = Linter(data, shapes, **case.options)
             for module, runner in engine.FAMILY_RUNNERS.items():
-                linter = Linter(data, shapes, **case.options)
-                runner(linter.rule_context)
-                emitted[module] |= {f.rule for f in linter.rule_context.findings if f.rule == spec.rule_id}
+                # A context of its own, so that a module never hides the finding of another; the index of the graph is
+                # immutable, so the modules share it.
+                ctx = RuleContext(data, shapes, linter.rule_context.policy, linter.context)
+                runner(ctx)
+                emitted[module] |= {f.rule for f in ctx.findings if f.rule == spec.rule_id}
     return emitted
 
 
+@pytest.mark.slow  # runs every rule on every positive case: see docs/mutation-policy.md (#454)
 def test_every_graph_rule_is_emitted_by_its_declared_module_only() -> None:
     emitted = _emitted_by_module()
     declared: dict[str, set[str]] = {module: set() for module in engine.FAMILY_RUNNERS}

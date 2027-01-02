@@ -319,10 +319,17 @@ end once in three (exit 0, 30 rows): a lead, not a measurement. So uv does not s
 teardown that begins with SIGINT is not shown to be a change to the supervisor alone: #457 has to choose between
 signalling the group and signalling pytest alone, and check its choice on the Linux runner.
 
-The command excludes the tests marked `slow` (the Hypothesis property tests and the
-fuzz tests). They exercise every rule, so gremlins would select them for almost every
+The command excludes the tests marked `slow` (the Hypothesis property tests, the
+fuzz tests and one test of the registry). They exercise every rule, so gremlins would select them for almost every
 mutant and a run would take hours instead of minutes. They still run in the normal
-suite (`uv run pytest`) and in the scheduled fuzz job.
+suite (`uv run pytest`), and the fuzz tests in the scheduled fuzz job.
+
+The test of the registry is `tests/test_registry.py::test_every_graph_rule_is_emitted_by_its_declared_module_only`,
+marked since #454. It ran all the rule modules on each of 895 positive cases and took 26 s on a laptop, so a mutant it
+covered could not finish within the 30 s of a mutant: it timed out, then took two more runs in the wait after the last
+mutant, and ended as an error that counts against the score. In five narrowed runs of 2027-01-01 and 2027-01-02 (2252
+mutants: eleven modules of `rules/`, and the rest of the scope but `source_locations.py`) it covered 988 mutants and was
+the first to kill none of them. Of the 177 mutants that timed out, 87 had it in a selection of fewer than 800 tests.
 
 One test that exercises every rule is not marked `slow`, on purpose:
 `tests/test_rule_docs.py::test_rule_reference_is_current` builds the rule
@@ -380,8 +387,9 @@ recorded before it:
   pre-scan. The cost follows the size of the suite (each mutant runs its covering tests; the pre-scan runs them all),
   not only the number of mutants.
 - Throughput fell during the run: 50, 28, 20 and 13.5 mutants a minute over its four quarters of 797 mutants. The
-  log does not say why; the order of the files and the timed-out mutants (each waits the mutant timeout in a worker)
-  are the candidates, and a per-file timing would tell.
+  reports of five narrowed runs say why (#454): the mutants of `rules/` come last and cost about twice as much, a mean
+  of 8.5 and 10.0 s in the two runs on `rules/` against 4.3 to 5.9 s in the three others, and more of them time out,
+  139 of 1052 against 38 of 1195. The cause that could be removed is the test of the registry described above.
 - Before the confirmation of the timed-out mutants (see "Reading the runs") the step had used 138 of 180 minutes
   (77%). The confirmation after it took at least 25 minutes in that run, so the whole run needed at least 163
   minutes (91%), and the number of timed-out mutants decides the rest.
