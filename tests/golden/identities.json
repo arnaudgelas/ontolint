@@ -3743,15 +3743,6 @@
      "\"bad xref\""
     ],
     "199122441d231209df8c7c709c8028adcb9529f1c54033288cdf7f68ca5aa59c"
-   ],
-   [
-    "OBO015",
-    "https://example.test/onto#B",
-    [
-     "http://www.geneontology.org/formats/oboInOwl#hasDbXref",
-     "\"bad xref\""
-    ],
-    "dc052fe8bd4f640cb21f10123509f12390aa919ca6c37c8a9d84a9ae9a62b742"
    ]
   ],
   "OBO015:empty": [
@@ -3961,15 +3952,6 @@
      "\"http://example.org/x\""
     ],
     "32b52ea1ce5fec3e8a6a0a0700406abc9becc5e12b38230baeb311ac0d88054b"
-   ],
-   [
-    "OBO016",
-    "https://example.test/onto#B",
-    [
-     "http://www.geneontology.org/formats/oboInOwl#hasDbXref",
-     "\"http://example.org/x\""
-    ],
-    "4489e8eb5a1aec46f5adde06b2c31043b1d96312270d15a56e084d9c69283602"
    ]
   ],
   "OBO016:ftp url": [
