@@ -84,8 +84,8 @@ Pushing the tag starts `.github/workflows/release.yml`:
 2. **CodeQL** waits for the CodeQL scans of the tagged commit and fails unless every one succeeded.
    CodeQL scans the head of each push to `main`, so tag the head and push both together (step 5
    above); a tag on an unscanned commit never releases, and the tag cannot be moved afterwards.
-3. **Build** checks that the tag equals the version in `pyproject.toml` and builds the
-   distributions.
+3. **Build** checks that the tag equals the version in `pyproject.toml`, writes the text of the GitHub release (the tag's
+   section of `CHANGELOG.md`, `scripts/release_notes.py`; no section, no release) and builds the distributions.
 4. **Publish** uploads them to PyPI from the `pypi` environment (Trusted Publishing).
 5. **Verify** installs that exact version from PyPI in a fresh virtual environment, retrying while
    the index catches up, checks `ontolint --version`, lints a one-line file and lists the rules.
@@ -102,6 +102,9 @@ Pushing the tag starts `.github/workflows/release.yml`:
    `.github/workflows/release.yml`; `scripts/bump_version.py` moves it with the version, and a test fails when
    it differs from `pyproject.toml`. Both runs install `ontolint==X.Y.Z` from PyPI, so the job runs after
    **Verify**. The Action has no release of its own (no Marketplace listing): the tag is the release.
+7. **GitHub release** creates the release of the tag with the text **Build** wrote. It is the only job whose token may
+   write to the repository, so it runs no code of the repository. It runs last, so a broken release is not announced, and it leaves a release that exists
+   as it is. Write a user name or a language tag such as `@en` in code in the changelog: GitHub notifies the user otherwise.
 
 PyPI refuses to overwrite a version, so a failed publish needs a new version. A failure in
 **Verify** or **Action** means the release is on PyPI but broken: fix it and release the next patch version.
