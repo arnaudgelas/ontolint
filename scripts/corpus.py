@@ -36,6 +36,7 @@ import hashlib
 import json
 import os
 import re
+import stat
 import sys
 import tempfile
 import urllib.error
@@ -251,6 +252,16 @@ def _read(target: Path) -> bytes | None:
         return None
 
 
+READABLE = stat.S_IRUSR | stat.S_IRGRP | stat.S_IROTH
+
+
+def make_readable(path: Path) -> None:
+    """Let a user that does not own ``path`` read it: a container reads the corpus as a user of its own (#542)."""
+    mode = path.stat().st_mode
+    if mode & READABLE != READABLE:  # asked only when needed: a corpus another user fetched is not ours to change
+        path.chmod(mode | READABLE)
+
+
 def _download(open_url: Opener, url: str, what: str) -> bytes:
     """The bytes at ``url``; a network or HTTP failure ends the command naming ``what`` and the URL."""
     try:
@@ -274,6 +285,7 @@ def fetch(directory: Path, sources: Sequence[Source], opener: Opener | None = No
             target = _target(directory, source, path)
             current = _read(target)
             if current is not None and sha256(current) == expected:
+                make_readable(target)  # a file fetched before #542 is still private to its owner
                 continue
             body = _download(open_url, source.location(path), f"{source.id}: {path}")
             digest = sha256(body)
@@ -285,6 +297,7 @@ def fetch(directory: Path, sources: Sequence[Source], opener: Opener | None = No
             target.parent.mkdir(parents=True, exist_ok=True)
             with tempfile.NamedTemporaryFile(dir=target.parent, prefix=".fetch-", delete=False) as handle:
                 handle.write(body)
+            make_readable(Path(handle.name))  # a temporary file is created with mode 0600
             try:
                 os.replace(handle.name, target)
             except OSError:

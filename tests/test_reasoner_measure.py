@@ -6,8 +6,12 @@ from __future__ import annotations
 
 import importlib.util
 import json
+import subprocess
 import sys
+from collections.abc import Callable
 from pathlib import Path
+
+import pytest
 
 ROOT = Path(__file__).parent.parent
 spec = importlib.util.spec_from_file_location("reasoner_measure", ROOT / "scripts" / "reasoner_measure.py")
@@ -104,3 +108,62 @@ def test_the_violations_of_a_profile_report_are_counted_by_kind() -> None:
         "Use of undeclared annotation property": 2,
     }
     assert measure.violation_kinds(log[:1]) == {}
+
+
+# What ROBOT 1.9.11 printed for an input of mode 0600 on a Linux daemon (#542).
+DENIED = (
+    "org.semanticweb.owlapi.io.OWLOntologyInputSourceException: "
+    "java.io.FileNotFoundException: /w/a.ttl (Permission denied)\n"
+)
+
+
+def _docker(monkeypatch: pytest.MonkeyPatch, status: int, log: str) -> None:
+    """Every ``docker`` command ends with ``status``, having printed ``log``; no container is needed."""
+
+    def run(argv: list[str], **_options: object) -> subprocess.CompletedProcess[str]:
+        return subprocess.CompletedProcess(argv, status, log, "")
+
+    monkeypatch.setattr(measure.subprocess, "run", run)
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        measure.census,
+        lambda directory, output: measure.run(directory, output, 1),
+    ],
+    ids=["census", "run"],
+)
+def test_an_input_the_container_may_not_read_stops_the_measurement(
+    command: Callable[[Path, Path], None], tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """It used to be recorded as an ontology the profile does not accept, with no violation."""
+    (tmp_path / "a.ttl").write_text(TURTLE_A, encoding="utf-8")
+    _docker(monkeypatch, 1, DENIED)
+    output = tmp_path / "out.json"
+
+    with pytest.raises(measure.Unreadable, match=r"ROBOT may not open /w/a\.ttl"):
+        command(tmp_path, output)
+    assert not output.exists()
+
+
+@pytest.mark.parametrize(
+    "log",
+    [
+        "java.io.FileNotFoundException: /w/a.ttl (No such file or directory)\n",
+        'NOT in profile\nUse of undeclared class: "Permission denied"\n',
+        "",
+    ],
+)
+def test_any_other_failure_of_robot_is_still_a_result(
+    log: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    (tmp_path / "a.ttl").write_text(TURTLE_A, encoding="utf-8")
+    _docker(monkeypatch, 1, log)
+    output = tmp_path / "out.json"
+
+    measure.census(tmp_path, output)
+
+    row = json.loads(output.read_text(encoding="utf-8"))["files"]["a.ttl"]
+    assert row["profile-DL"]["exit"] == 1
+    assert row["profile-DL"]["accepted"] is False
