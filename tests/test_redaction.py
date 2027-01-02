@@ -31,6 +31,9 @@ from ontolint.redaction import (
     withheld_parser_message,
 )
 
+UNITS = 100
+"""How many units of about 1,000 characters the small input of a clock check has; the operation counts of
+``tests/test_linear_counts.py`` take one."""
 MASKED = f"https://{REDACTED_USERINFO}@example.test/x"
 
 
@@ -323,23 +326,23 @@ def test_clip_masks_before_it_cuts() -> None:
 @pytest.mark.parametrize(
     "build",
     [
-        lambda s: "a" * 50_000 * s + "://" + "b" * 50_000 * s + " @",
-        lambda s: "a" * 100_000 * s + "@",
-        lambda s: "a:" * 50_000 * s + "@",
-        lambda s: "a://" * 25_000 * s + " @",
-        lambda s: "https:" * 25_000 * s + "@",
-        lambda s: "a:" + "\n" * 100_000 * s + "@",
-        lambda s: "a" * 100_000 * s + "&#64;",
-        lambda s: "https://h " + "http:a " * 12_500 * s + "@",
-        lambda s: "https://h " + "a://b " * 12_500 * s + "@",
-        lambda s: "1" * 100_000 * s + "@",
-        lambda s: "-.+1" * 25_000 * s + "://@",
-        lambda s: "1a://" * 25_000 * s + " @",
-        lambda s: "1a:" + "\n" * 100_000 * s + "@",
-        lambda s: "https://h " + "1http:a " * 12_500 * s + "@",
-        lambda s: "_a:/" * 25_000 * s + "@",
-        lambda s: "/".join(["1a:/b"] * 25_000 * s) + "@",
-        lambda s: "_" * 100_000 * s + ":/@",
+        lambda s: "a" * 500 * s + "://" + "b" * 500 * s + " @",
+        lambda s: "a" * 1_000 * s + "@",
+        lambda s: "a:" * 500 * s + "@",
+        lambda s: "a://" * 250 * s + " @",
+        lambda s: "https:" * 250 * s + "@",
+        lambda s: "a:" + "\n" * 1_000 * s + "@",
+        lambda s: "a" * 1_000 * s + "&#64;",
+        lambda s: "https://h " + "http:a " * 125 * s + "@",
+        lambda s: "https://h " + "a://b " * 125 * s + "@",
+        lambda s: "1" * 1_000 * s + "@",
+        lambda s: "-.+1" * 250 * s + "://@",
+        lambda s: "1a://" * 250 * s + " @",
+        lambda s: "1a:" + "\n" * 1_000 * s + "@",
+        lambda s: "https://h " + "1http:a " * 125 * s + "@",
+        lambda s: "_a:/" * 250 * s + "@",
+        lambda s: "/".join(["1a:/b"] * 250 * s) + "@",
+        lambda s: "_" * 1_000 * s + ":/@",
     ],
     ids=[
         "scheme-then-authority",
@@ -371,7 +374,7 @@ def test_the_scan_is_linear(build: Callable[[int], str], entry: str) -> None:
     # a quadratic one, and in one test a failure of one could be taken for another's (#361).  The entry point is
     # looked up when the test runs, so that a timing control installed after collection wraps it.
     scan = globals()[entry]
-    small, large = build(1), build(SIZE_FACTOR)  # the same input at a quarter of the size and at the full size
+    small, large = build(UNITS), build(UNITS * SIZE_FACTOR)  # a quarter of the size, and the full size
     assert_linear(partial(scan, small), partial(scan, large), entry)
 
 
@@ -486,9 +489,9 @@ def test_the_stream_scans_each_held_line_a_bounded_number_of_times(monkeypatch: 
 @pytest.mark.parametrize(
     "build",
     [
-        lambda s: "a" * 100_000 * s + "@",
-        lambda s: "1" * 100_000 * s + "@",
-        lambda s: "-.+1" * 25_000 * s + "a:",
+        lambda s: "a" * 1_000 * s + "@",
+        lambda s: "1" * 1_000 * s + "@",
+        lambda s: "-.+1" * 250 * s + "a:",
     ],
     ids=["scheme-run", "digit-run", "sign-tail"],
 )
@@ -502,7 +505,7 @@ def test_the_stream_scan_is_linear(build: Callable[[int], str]) -> None:
         stream.drain()
         return target.getvalue()
 
-    small, large = build(1), build(SIZE_FACTOR)  # the same input at a quarter of the size and at the full size
+    small, large = build(UNITS), build(UNITS * SIZE_FACTOR)  # a quarter of the size, and the full size
     assert_linear(lambda: written(small), lambda: written(large))
     assert written(large) == large
 

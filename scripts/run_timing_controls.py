@@ -26,6 +26,8 @@ What was decided on #361 (2026-12-07):
 - The dot inputs ``trailing``, ``empty-name`` and ``run-then-names`` passed a control that added 0.2 of the linear work
   (PR #358).  They stay ratio tests: the backtracking they guard costs minutes against milliseconds at their size, and
   a term under 0.8 of the linear work is the documented limit of a ratio (``tests/timing_support.py``).
+- Every guarded callable also has an operation count (``tests/test_linear_counts.py``, #463), which the gate tries with
+  the same controls: here it is the clock check that is tried.
 
 On 2026-12-07 every row passed without its control and failed with it, at 9.4x to 17.7x (the held-line control, on
 2026-12-08, at 11x to 12x).
