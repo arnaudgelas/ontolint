@@ -13,6 +13,7 @@ import importlib.util
 import io
 import json
 import os
+import stat
 import sys
 import urllib.error
 from pathlib import Path
@@ -285,6 +286,38 @@ def test_a_file_that_changed_in_the_directory_is_downloaded_again(tmp_path: Path
     ]
     assert corpus.fetch(tmp_path, [source], Served()) == ["demo: src/a.ttl"]
     assert corpus.verify(tmp_path, [source]) == []
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="POSIX permission bits")
+def test_a_fetched_file_is_readable_by_a_user_that_does_not_own_it(tmp_path: Path) -> None:
+    """A container reads the corpus as a user of its own, and a Linux daemon enforces the bits (#542).
+
+    The second fetch finds the files of an older one, which were private, and repairs them without a download.
+    """
+    (source,) = corpus.load(_manifest(tmp_path, _source()))
+    files = [tmp_path / "demo" / path for path in source.files]
+    corpus.fetch(tmp_path, [source], Served())
+    assert {stat.S_IMODE(file.stat().st_mode) for file in files} == {0o644}
+
+    for file in files:
+        file.chmod(0o600)
+    nothing = Served()
+    assert corpus.fetch(tmp_path, [source], nothing) == []
+    assert nothing.asked == []
+    assert {stat.S_IMODE(file.stat().st_mode) for file in files} == {0o644}
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="POSIX permission bits")
+def test_a_readable_file_keeps_its_mode(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Changing the mode of a file another user owns fails, so it is not tried on one that is readable already."""
+    (source,) = corpus.load(_manifest(tmp_path, _source()))
+    corpus.fetch(tmp_path, [source], Served())
+
+    def refuse(path: Path, _mode: int) -> None:
+        raise PermissionError(f"not the owner of {path}")
+
+    monkeypatch.setattr(Path, "chmod", refuse)
+    assert corpus.fetch(tmp_path, [source], Served()) == []
 
 
 def test_verify_reports_a_missing_file(tmp_path: Path) -> None:

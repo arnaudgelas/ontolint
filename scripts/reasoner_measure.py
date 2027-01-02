@@ -60,6 +60,14 @@ _UNITS = {"B": 1, "KIB": 1024, "MIB": 1024**2, "GIB": 1024**3, "KB": 1000, "MB":
 _STAMP = re.compile(r"^\d{4}-\d\d-\d\d[T ]\d\d:\d\d:\d\d[.,\d]*\s*")
 
 
+# What Java says when it may not open a file of the two mounts.
+_DENIED = re.compile(r"FileNotFoundException: (/(?:w|out)/.*) \(Permission denied\)")
+
+
+class Unreadable(SystemExit):
+    """The container could not read its input or write its output: what it printed is no result about the ontology."""
+
+
 def parse_memory(text: str) -> int | None:
     """Bytes of the first figure of a ``docker stats`` MemUsage cell (``812.4MiB / 2GiB``), or None."""
     match = re.match(r"\s*([\d.]+)\s*([A-Za-z]+)", text)
@@ -140,11 +148,15 @@ def run_once(directory: Path, source: str, command: Sequence[str], memory: str =
         elapsed = time.monotonic() - started
         stop.set()
         thread.join(timeout=35)
+        log = normalise_log(stdout + "\n" + stderr)
+        if denied := next(filter(None, map(_DENIED.search, log)), None):
+            msg = f"{source}: ROBOT may not open {denied.group(1)}; the image runs as a user of its own, see its mode"
+            raise Unreadable(msg)
         entry: dict[str, Any] = {
             "exit": status,
             "seconds": round(elapsed, 1),
             "peak_memory_mib": round(max(peak) / 1024**2) if peak else None,
-            "log": normalise_log(stdout + "\n" + stderr),
+            "log": log,
         }
         result = out / "result.ttl"
         if writes and status == 0 and result.exists():
