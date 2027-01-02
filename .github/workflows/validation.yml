@@ -2,6 +2,10 @@ name: Validation
 
 # Slow checks kept out of the PR fast path: ROBOT image validation and mutation
 # testing. Policy: docs/mutation-policy.md.
+#
+# A pull request runs the ROBOT job alone, and only when it changes a file below: the image, the code that calls it, or
+# the tests, fixtures and scripts the job runs (#511). Not listed: files that mostly change for other reasons (cli.py,
+# uv.lock), whose effect on the job the weekly run shows, and the files of mutation testing, which never runs there.
 on:
   schedule:
     - cron: "17 3 * * 1"
@@ -18,18 +22,19 @@ on:
         default: ""
   pull_request:
     branches: [main]
-    types: [opened, synchronize, reopened, labeled]
     paths:
       - docker/**
       - src/ontolint/adapters/robot.py
+      - src/ontolint/engine.py
+      - src/ontolint/loader.py
+      - src/ontolint/syntax.py
       - tests/test_robot_convert.py
       - tests/test_robot_reasoner_fixtures.py
       - tests/test_robot_image.py
       - tests/fixtures/robot/**
       - scripts/robot_fixtures.py
+      - scripts/reasoner_measure.py
       - .github/workflows/validation.yml
-      - .github/scripts/mutation_gate.py
-      - docs/mutation-policy.md
 
 permissions:
   contents: read
@@ -47,8 +52,6 @@ env:
 jobs:
   robot-image:
     name: ROBOT Docker image build and smoke test
-    # On pull requests, run only when the `validation` label is present.
-    if: github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'validation')
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
