@@ -5,6 +5,7 @@
 from __future__ import annotations
 
 import importlib.util
+import re
 import subprocess
 import sys
 from datetime import date
@@ -12,7 +13,8 @@ from pathlib import Path
 
 import pytest
 
-SCRIPT = Path(__file__).parent.parent / "scripts" / "bump_version.py"
+ROOT = Path(__file__).parent.parent
+SCRIPT = ROOT / "scripts" / "bump_version.py"
 spec = importlib.util.spec_from_file_location("bump_version", SCRIPT)
 assert spec is not None
 assert spec.loader is not None
@@ -252,3 +254,14 @@ def test_a_release_workflow_without_exactly_one_pin_is_refused(repo: Path, text:
 def test_the_real_release_workflow_has_one_pin_of_the_action() -> None:
     text = (SCRIPT.parent.parent / RELEASE_WORKFLOW).read_text()
     assert len(bump.ACTION_PIN.findall(text)) == 1
+
+
+def test_the_unreleased_notes_are_not_left_below_a_release() -> None:
+    """``bump_version.py`` puts its section above ``[Unreleased]``, whose text is then moved by hand.
+
+    The release runs the gate, so a version cannot be published with its notes left under the wrong heading.
+    """
+    headings = re.findall(r"^## \[([^]]+)\]", (ROOT / "CHANGELOG.md").read_text(encoding="utf-8"), re.MULTILINE)
+    assert "Unreleased" not in headings[1:], (
+        "move the text of [Unreleased] into the new section, and delete its heading"
+    )
