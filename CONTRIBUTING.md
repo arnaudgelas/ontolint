@@ -94,6 +94,9 @@ Fill in the [template](.github/pull_request_template.md) that GitHub offers; no 
 
 - Use `Closes #n` only when the issue is fully resolved, otherwise `Refs #n` and what is left. Give each thing you leave
   out an issue.
+- [.github/CODEOWNERS](.github/CODEOWNERS) lists the files whose change the maintainer reviews: the workflow that may
+  re-run other runs, its script and their tests. The trust boundary to keep is in the header of
+  [smoke-rerun.yml](.github/workflows/smoke-rerun.yml).
 - **Claim only what you observed.** Say what you did not run or could not prove, label estimates as estimates, and bring
   the description and the documentation up to date after every push.
 - Behaviour of other systems (GitHub, Docker, a reasoner) is an observation: say when, with which version, on what

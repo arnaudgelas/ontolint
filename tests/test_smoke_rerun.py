@@ -2,7 +2,7 @@
 
 ``.github/workflows/smoke-rerun.yml`` reacts to the end of each smoke run and runs ``scripts/rerun_starved_smoke.py``.
 It cannot run in a test (it reacts only on the default branch), so these tests drive the script with a fake ``gh``
-answering what the API returned for real starved runs, and read the workflow for what it may do.
+answering what the API returned for real starved runs.  What the workflow may do is in ``test_smoke_rerun_audit.py``.
 """
 
 # ruff: noqa: PLR2004
@@ -314,36 +314,6 @@ def test_it_listens_to_the_end_of_the_smoke_workflow_by_its_name() -> None:
         "workflow_run": {"workflows": [_workflow(WORKFLOWS / "smoke.yml")["name"]], "types": ["completed"]}
     }
     assert script.WORKFLOW == ".github/workflows/smoke.yml"
-
-
-def test_it_grants_nothing_at_the_top_and_actions_write_to_its_one_job_only() -> None:
-    workflow = _workflow(RERUN)
-    (job,) = workflow["jobs"].values()
-
-    assert workflow["permissions"] == {}
-    assert job["permissions"] == {"actions": "write", "checks": "read", "contents": "read"}, "annotations need checks"
-    assert job["if"] == "github.event.workflow_run.conclusion == 'failure'"
-    assert job["timeout-minutes"] <= 5
-
-
-def test_no_other_workflow_may_re_run_or_cancel_runs() -> None:
-    for path in WORKFLOWS.glob("*.yml"):
-        grants = re.findall(r"^\s*actions: (\w+)", path.read_text(encoding="utf-8"), re.MULTILINE)
-        assert "write" not in grants or path == RERUN, f"{path.name} must not write actions"
-
-
-def test_it_runs_the_tested_script_with_the_run_from_the_environment_and_not_the_runs_code() -> None:
-    (job,) = _workflow(RERUN)["jobs"].values()
-    checkout, step = job["steps"]
-
-    assert checkout["with"] == {"persist-credentials": False}, "the default branch, never the run's head"
-    assert step["run"] == "python3 scripts/rerun_starved_smoke.py", "no expression in the command line"
-    assert step["env"] == {
-        "GH_REPO": "${{ github.repository }}",
-        "GH_TOKEN": "${{ secrets.GITHUB_TOKEN }}",
-        "RUN_ID": "${{ github.event.workflow_run.id }}",
-        "RUN_ATTEMPT": "${{ github.event.workflow_run.run_attempt }}",
-    }
 
 
 def test_the_schedule_page_says_a_starved_job_is_re_run_and_when_a_person_still_has_to() -> None:

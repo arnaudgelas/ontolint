@@ -1,0 +1,8 @@
+# The files that decide what a workflow with write access does for a run anyone can start (#522): a change asks the
+# maintainer for a review.  It is only a request unless the rules of `main` require a review from code owners.
+# tests/test_smoke_rerun_audit.py compares this list.
+/.github/CODEOWNERS @arnaudgelas
+/.github/workflows/smoke-rerun.yml @arnaudgelas
+/scripts/rerun_starved_smoke.py @arnaudgelas
+/tests/test_smoke_rerun.py @arnaudgelas
+/tests/test_smoke_rerun_audit.py @arnaudgelas
