@@ -62,7 +62,9 @@ On 2027-01-01 the rules of `main` did not require any check to pass before a mer
   table into the pull request.
 - A timing test can fail on a busy runner although the code is linear
   ([#460](https://github.com/arnaudgelas/ontolint/issues/460)). Check the failing test's name before you blame or
-  change your code, and say what you saw in the pull request. Do not loosen the test to get a green run.
+  change your code, and say what you saw in the pull request. Do not loosen the test to get a green run. The message
+  of the failure holds the times of every round, the processor, the steal time and the Python build: paste it whole into
+  that issue, since the log expires and the cause is not known yet.
 - Pull requests do not run mutation testing (see the [mutation policy](docs/mutation-policy.md)), and they
   build the Docker image of `docker/` only when they change a file `validation.yml` watches and carry the `validation`
   label. That label did not exist on 2027-01-01 ([#511](https://github.com/arnaudgelas/ontolint/issues/511)), so test
