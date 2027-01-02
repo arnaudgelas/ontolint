@@ -30,8 +30,18 @@ for your system and for Windows, the tests with warnings as errors and at least 
 tests included), `pip-audit` (needs the network) and `uv build`. CI runs this same script. A bare `pytest` run does not
 turn warnings into errors, so it can pass where the gate fails.
 
-On 2027-01-01 the rules of `main` did not require any check to pass before a merge
-([#543](https://github.com/arnaudgelas/ontolint/issues/543)): read them yourself.
+### The checks of a pull request
+
+Every pull request to `main` gets these. All of them are green on its last commit before it is merged:
+
+- `Lint, Audit & Test`: the gate above, on Linux
+- `Smoke (ubuntu-latest)`, `Smoke (windows-latest)` and `Smoke (macos-latest)`: the small cross-platform suite
+- `CodeQL`, `Analyze (actions)` and `Analyze (python)`: the security scan
+
+GitHub does not enforce this: on 2027-01-02 the rules of `main` required no check
+([#543](https://github.com/arnaudgelas/ontolint/issues/543)), so a pull request can be merged while one is red or still
+running. Whoever merges reads them first. A timing test that fails on a busy runner ("Tests" below) and a macOS job
+that [never got a runner](docs/ci-schedule.md#a-smoke-job-that-never-got-a-runner) are run again, not ignored.
 
 ## Branches and commits
 
