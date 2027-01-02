@@ -214,6 +214,12 @@ keeps starting processes would do. If the wait was all timeout confirmation, at 
 45 or more mutants had timed out in the pool: an estimate from time, not a count. Neither run says how many in all,
 nor how long the whole confirmation takes: both were ended in it.
 
+How near a run came to its limit (#453). After the step that runs the tests, the job prints how long it took and what share
+of `timeout-minutes` that is (`.github/scripts/mutation_duration.py`), and `mutation_runs.py` prints the same line for each
+run that has it. It is a warning annotation when the step took more than 80% of the limit, and when it did not run to
+its end (a cancel, the limit, an exit status above 1). It never changes the job's result. A warning above 80% means that
+the next run may be cut: act on it as "Growth of the run" says.
+
 What the maintainer runs (the token of an automated session cannot dispatch):
 
 1. One narrowed dispatch, `gh workflow run validation.yml -f paths=src/ontolint/imports.py`: the table must show
@@ -438,8 +444,8 @@ cuts, or one whose step passes 240 minutes (80%). The first finished run's `grem
 and a lower bound on the mutants that timed out in the pool: its timeouts and its errors "too slow even without the
 mutant" (a pooled timeout that then finished alone is reported zapped or survived, #299). Option 5 is sized on the
 durations, not on that count. It then decides between 5 (a `mutant_timeout` that the slow selections fit,
-or faster tests for them) and 1 (shards), against the 80% trigger now read on 300 minutes. The warning above 80%, the
-per-file timing and the narrowed run on changed files stay as issued.
+or faster tests for them) and 1 (shards), against the 80% trigger now read on 300 minutes. The warning above 80% is made
+since #453; the per-file timing and the narrowed run on changed files stay as issued.
 
 The 300 minutes are an estimate from two cut runs and the narrowed reports, not a measured budget, and pull requests
 skip the mutation job, so nothing before the merge runs the job under it. The acceptance is the first full run on
