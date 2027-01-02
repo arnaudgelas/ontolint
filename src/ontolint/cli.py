@@ -1133,36 +1133,46 @@ def _profile(args: argparse.Namespace) -> Profile | None:
 
 
 class BudgetGateDropped(ValueError):
-    """The policy enforces its quality budgets (``enforce_quality_budgets``) and the run's selection drops METRIC014."""
+    """The policy enforces its budgets (``enforce_quality_budgets``) and the run drops a rule that evaluates them."""
 
 
-def _check_budget_gate(config: Policy, selection: Selection) -> None:
-    """Say so when ``quality_budgets`` is set but the run does not evaluate ``METRIC014``.
+def _check_budget_gate(config: Policy, selection: Selection, registry: RuleRegistry) -> None:
+    """Say so when ``quality_budgets`` is set but the run does not evaluate the budgets.
+
+    A run evaluates them when it runs every rule the registry marks with ``evaluates_budgets`` (today ``METRIC014``
+    alone), and at least one is marked: a dropped rule may be the only one that checks some bound.
 
     A budget is a gate: a profile, ``--select``, ``--ignore`` or ``ignored_rules`` that drops the rule would otherwise
     let the run pass without ever comparing a bound.  By default that is a ``TOOL002`` notice and the exit status is
     unchanged; with ``enforce_quality_budgets`` the run is a configuration failure, exit 2, whatever the selection.
     """
-    if config.quality_budgets and (
-        "METRIC014" in config.ignored_rules or all(s.rule_id != "METRIC014" for s in selection.run)
-    ):
-        if config.enforce_quality_budgets:
-            raise BudgetGateDropped(
-                "the policy sets enforce_quality_budgets, but METRIC014 is not selected for this run "
-                "(--profile, --select or --ignore); no budget would be checked"
-            )
-        print(
-            "TOOL002: warning: the policy sets quality_budgets, but METRIC014 is not selected for this run "
-            "(--profile, --select, --ignore or ignored_rules); no budget is checked.",
-            file=sys.stderr,
+    rules = registry.budget_rules()
+    run = {spec.rule_id for spec in selection.run} - config.ignored_rules
+    dropped = [rule for rule in rules if rule not in run]
+    if not config.quality_budgets or (rules and not dropped):
+        return
+    if dropped:
+        missing = f"{' and '.join(dropped)} {'is' if len(dropped) == 1 else 'are'} not"
+    else:
+        missing = "no rule that evaluates them is"
+    unchecked = "no budget" if len(dropped) == len(rules) else "not every budget"
+    if config.enforce_quality_budgets:
+        raise BudgetGateDropped(
+            f"the policy sets enforce_quality_budgets, but {missing} selected for this run "
+            f"(--profile, --select or --ignore); {unchecked} would be checked"
         )
+    print(
+        f"TOOL002: warning: the policy sets quality_budgets, but {missing} selected for this run "
+        f"(--profile, --select, --ignore or ignored_rules); {unchecked} is checked.",
+        file=sys.stderr,
+    )
 
 
 def _plan(args: argparse.Namespace, config: Policy, shapes: Graph | None, registry: RuleRegistry) -> RunPlan:
     profile = _profile(args)
     selection = resolve_selection(registry, profile, split_selectors(args.select), split_selectors(args.ignore))
     overrides = {**dict(profile.severity_overrides if profile else ()), **config.severity_mapping}
-    _check_budget_gate(config, selection)
+    _check_budget_gate(config, selection, registry)
     return RunPlan(_policy(args, config, config.ignored_rules), selection, overrides, shapes, registry)
 
 
@@ -1281,7 +1291,10 @@ def _check_quality_baseline_use(args: argparse.Namespace, config: Policy) -> Non
 def _lint(args: argparse.Namespace, stage: list[str], clock: timing.Clock | None = None) -> RunReport | int:
     """Run the whole lint; ``stage`` tracks progress for error messages. Returns a report or an exit code."""
     registry = default_registry()
-    config = Policy.from_mapping(json.loads(Path(args.config).read_text(encoding="utf-8")) if args.config else {})
+    config = Policy.from_mapping(
+        json.loads(Path(args.config).read_text(encoding="utf-8")) if args.config else {},
+        budget_rules=registry.budget_rules(),
+    )
     _check_policy_rules(config, registry)
     budgets.validate(config)
     _check_quality_baseline_use(args, config)
@@ -1290,6 +1303,7 @@ def _lint(args: argparse.Namespace, stage: list[str], clock: timing.Clock | None
         _check_budget_gate(
             config,
             resolve_selection(registry, _profile(args), split_selectors(args.select), split_selectors(args.ignore)),
+            registry,
         )
     limits = _policy(args, config, config.ignored_rules)
     try:  # read catalogs and import dirs before parsing: a broken one is a configuration error

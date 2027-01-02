@@ -315,8 +315,9 @@ class RuleSpec:
     module: str
     requires: Requirement = Requirement.NONE
     evaluates_budgets: bool = False
-    """The rule checks the policy's ``quality_budgets``: when it fails, the run's exit reason is
-    ``budget_unmeasured``."""
+    """The rule checks the policy's ``quality_budgets``, or some of them: when it fails, the run's exit reason is
+    ``budget_unmeasured``, and a run that drops it does not evaluate the budgets (``TOOL002``, or exit ``2`` with
+    ``enforce_quality_budgets``), even when it runs another such rule."""
 
 
 UNKNOWN = "unknown"
