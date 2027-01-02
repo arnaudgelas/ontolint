@@ -139,6 +139,9 @@ same window: the release that decides it warns on stderr and keeps the report an
 it. The first is `--timing` with no report that holds it, or with `--compare-quality` (#267): 0.21.0 warns
 ([Timing](reports.md#timing)).
 
+The lint options that `--compare-quality` ignores (`--config`, `--select`, `--fail-on` and others) get the same window
+(#406): 0.22.0 warns, and a later release refuses them ([the list](quality.md#the-options-of-a-comparison)).
+
 ## SARIF
 
 SARIF 2.1.0 fields keep their standard meaning: ontolint never changes the meaning of a standard field. It extends the report only

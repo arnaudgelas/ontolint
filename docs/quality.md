@@ -169,6 +169,25 @@ this page). An unreadable or invalid snapshot, or one that cannot be written, ex
 computed (`TOOL001: measurement <id> failed for <file>: ...`; the snapshot is still written, with that
 measurement absent, and must not be committed as the accepted values).
 
+### The options of a comparison
+
+`--compare-quality OLD NEW` compares saved measurements: it loads no policy, runs no rule and lints nothing. It uses two
+other options, `--format` (`text`, `json` or `markdown`) and `--output`. What it does with the rest:
+
+| Options | With `--compare-quality` |
+| --- | --- |
+| An `ONTOLOGY`, `--format sarif`, `--also-write`, `--write-quality-snapshot`, `--quality-baseline`, `--write-dqv` | usage error, exit `2` |
+| `--timing` | not for a comparison: see [Timing](reports.md#timing) |
+| `--version`, `--list-rules`, `--explain RULE`, `--help` | answered instead of the comparison |
+| Every other option: the policy (`--config`, `--base`, `--language`, the limits and `--module-*`), the rules (`--select`, `--ignore`, `--profile`, `--owl-profile`), the gate (`--fail-on`, `--baseline`, `--write-baseline`, `--fail-on-stale-baseline`), the inputs (`--shapes`, `--shapes-from-profile`, `--pattern-library`, the import, ROBOT and input limit options), and `--measurements` and `--sarif-fingerprints` | ignored, with a warning |
+
+Releases up to 0.21.0 ignored the last group and said nothing, so a comparison could be mistaken for a run that applied a
+policy. Since 0.22.0 one line on stderr names each such option that was given, even with its default value
+(`TOOL002: warning: --compare-quality compares two saved snapshots and ignores --config, --select; ...`). The report, the
+files and the exit status stay what they were; the warning is dropped when nobody can read stderr. **A later release refuses these options** (exit
+`2`, #406): remove them from the command line. To apply a policy or fail on a regression, lint the newer ontology with
+`--quality-baseline` and a [delta budget](#failing-a-run-on-a-regression).
+
 ## Failing a run on a regression
 
 A committed quality baseline protects a branch when the policy sets a `delta` budget (the syntax, the messages and the

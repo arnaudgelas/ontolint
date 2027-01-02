@@ -119,6 +119,9 @@ shapes file imports, and `TOOL010` warns that a file under `--import-dir` was sk
 safe loader refused it (too large, compressed, an external DTD; the line gives the `SEC` rule and
 its message), so no import resolves to it.
 
+`TOOL002` also names the options that `--compare-quality` ignores, such as `--config`, `--select` or `--fail-on`; a later
+release refuses them (exit `2`): see [the options of a comparison](quality.md#the-options-of-a-comparison).
+
 ## Discovering rules
 
 ```bash
