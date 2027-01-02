@@ -1,0 +1,37 @@
+name: Prefix list
+
+# The database prefixes OBO017 knows (src/ontolint/data/xref_prefixes.txt) are a copy of Bioregistry's names at the
+# commit in the list's header.  Each week scripts/xref_prefix_freshness.py compares them with Bioregistry's default
+# branch and exits 1 when the list is over 90 days old and the names differ, 2 when it cannot tell (#380).  Either is
+# the job's failure, which scheduled-failure.yml reports in an issue; this workflow reads only.  The script needs
+# nothing but the runner's python3.  How to refresh the list: the header of scripts/xref_prefixes.py.
+# See docs/ci-schedule.md.
+on:
+  schedule:
+    - cron: "27 7 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  freshness:
+    name: Age of the embedded prefix list
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Compare the list with Bioregistry
+        run: |
+          set -o pipefail
+          python3 scripts/xref_prefix_freshness.py 2>&1 | tee -a "$GITHUB_STEP_SUMMARY"
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }} # read-only, for the API's rate limit

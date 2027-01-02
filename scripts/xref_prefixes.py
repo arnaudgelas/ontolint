@@ -6,10 +6,28 @@ sorted, under a header that names the source commit.  The ``obofoundry`` block o
 metadata aligned from the OBO Foundry registry, whose terms were not verified, and at commit ``c4b5e94b`` it added
 only four names (``apollo_sv``, ``nif_cell``, ``nif_dysfunction``, ``nif_grossanatomy``).  A name with whitespace or
 a colon (a database's title filed as a synonym) can never be the prefix of a cross-reference and is left out.  The
-list is committed, so a run needs no network; this script renews it::
+list is committed, so a run needs no network; this script renews it.
+
+To refresh the list (the maintainer does; ``.github/workflows/prefix-list.yml`` goes red when it is due):
+
+1. Read the newest commit, its date and the names that change::
+
+    uv run python scripts/xref_prefix_freshness.py
+
+2. Fetch the file at that commit and write the list::
 
     curl -fsSL -o /tmp/bioregistry.json https://raw.githubusercontent.com/biopragmatics/bioregistry/<COMMIT>/src/bioregistry/data/bioregistry.json
     uv run python scripts/xref_prefixes.py /tmp/bioregistry.json --commit <COMMIT> --date <YYYY-MM-DD>
+
+3. Read the added and removed names, and look up each removed one: Bioregistry renamed or dropped it::
+
+    git diff -U0 src/ontolint/data/xref_prefixes.txt
+
+4. Run the gate, and correct the number of names in the OBO017 text of ``src/ontolint/rules/obo.py`` if it is off.
+5. Commit with an ``Upgrade note`` paragraph, which the release copies to the changelog.  It lists the added and the
+   removed names and says what they do to a user's baseline, whose OBO017 entry is the prefix.  An added name ends
+   the finding for that prefix, so its baseline entry is stale and ``--fail-on-stale-baseline`` fails until the
+   baseline is written again.  A removed name gives a new finding, which no baseline accepts yet.
 """
 
 from __future__ import annotations
