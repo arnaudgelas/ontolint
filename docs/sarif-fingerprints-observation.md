@@ -27,6 +27,14 @@ gh workflow run observe-sarif-fingerprints.yml --ref observe-sarif-fingerprints-
 gh run watch
 ```
 
+Before you cite a run on this page, keep its archive: GitHub deletes it after 30 days ("The evidence kept").
+
+```bash
+gh api repos/arnaudgelas/ontolint/actions/artifacts/ARTIFACT_ID/zip > sarif-observation-RUN_ID.zip
+shasum -a 256 sarif-observation-RUN_ID.zip      # equal to the artifact's `digest`
+gh release upload evidence-sarif-fingerprints sarif-observation-RUN_ID.zip
+```
+
 The first job, `preflight`, **refuses a ref that already holds an open alert in a category of the experiment** and says how to
 start over. Run 46123087281 started from 138 alerts a failed run had left, so its first upload with the flag adopted them and
 said nothing about what one upload does to an empty branch (#297). A refused run closes nothing: what is there was not
@@ -351,8 +359,8 @@ requests half way ("Observe"), so most rows are *not read*. The `fp` row was com
   OWL023.
 
 Its evidence artifact `sarif-fingerprints-observation` (id 17681475345, digest
-`sha256:76bd749caade1f59659178b8355934d3f1708b3b2e9f0329d6a10786ec679361`) expires on 2027-01-22. Only the `fp`
-row of this run is read here, and the list above is the durable record of it.
+`sha256:76bd749caade1f59659178b8355934d3f1708b3b2e9f0329d6a10786ec679361`) is kept with the others, see
+[The evidence kept](#the-evidence-kept). Only the `fp` row of this run is read here.
 
 ### The first runs of the repaired workflow (#401, 2026-12-26)
 
@@ -379,14 +387,7 @@ consumers, and code scanning may change its matching later.
   less the 15 of `pair`). Only the refusal by `upload-sarif` before the upload was tried. An analysis that code
   scanning accepts and then marks with an `error` was not.
 
-The evidence artifact of each run, `sarif-fingerprints-observation`, expires 30 days after the run:
-
-| Run | Artifact id | Digest | Expires |
-| --- | --- | --- | --- |
-| 51972897532 | 17922241441 | `sha256:2c1d44b3688bb6af9a06b34112fb58f4cec9574be3524f01bc55134fcdb98065` | 2027-01-25 |
-| 51991807160 | 17929920382 | `sha256:de7f28a96da01ee739afe6fd4fab06d354aa1b56fd1169b252b6d6025ba6bb09` | 2027-01-25 |
-
-After that, the tables on this page are the durable record. The artifacts are not kept in the repository.
+The evidence artifact of each run is kept, see [The evidence kept](#the-evidence-kept).
 
 The table of run 51972897532 alone:
 
@@ -457,3 +458,21 @@ each of `handoff-fp` and `handback-fp`, in both runs. **Condition 2 reads *no***
 three results without a region (ONT002, LEX007, SEC007) were on an alert after every kitchen-sink upload, with and
 without the flag, as in run 51367090830; the alert list shows each at line 1. Neither run of 2026-12-26
 started from a repository without alerts, and a new branch alone does not give one (#534). The flag stays opt-in.
+
+### The evidence kept
+
+GitHub deletes the artifact of a run after 30 days. The archives of the three runs this page cites are therefore assets of
+the release [`evidence-sarif-fingerprints`](https://github.com/arnaudgelas/ontolint/releases/tag/evidence-sarif-fingerprints),
+byte for byte what GitHub kept: the SHA-256 is the digest it gave the artifact. That release is no version of ontolint; its
+tag does not start with `v`, so it publishes nothing.
+
+| Run | Artifact id | Archive and its SHA-256 |
+| --- | --- | --- |
+| 51367090830 | 17681475345 | [`sarif-observation-51367090830.zip`](https://github.com/arnaudgelas/ontolint/releases/download/evidence-sarif-fingerprints/sarif-observation-51367090830.zip) `76bd749caade1f59659178b8355934d3f1708b3b2e9f0329d6a10786ec679361` |
+| 51972897532 | 17922241441 | [`sarif-observation-51972897532.zip`](https://github.com/arnaudgelas/ontolint/releases/download/evidence-sarif-fingerprints/sarif-observation-51972897532.zip) `2c1d44b3688bb6af9a06b34112fb58f4cec9574be3524f01bc55134fcdb98065` |
+| 51991807160 | 17929920382 | [`sarif-observation-51991807160.zip`](https://github.com/arnaudgelas/ontolint/releases/download/evidence-sarif-fingerprints/sarif-observation-51991807160.zip) `de7f28a96da01ee739afe6fd4fab06d354aa1b56fd1169b252b6d6025ba6bb09` |
+
+Run 46123087281 was not kept in time: its counts are on this page and can no longer be computed again. To compute the
+table of a kept run again, unpack its archive and run the command of the workflow's step "Summarize what GitHub did". On
+2027-01-02 that gave the kept `summary.md` of both runs of 2026-12-26, byte for byte. Run 51367090830 was summarized by
+an older version of the script, so its table reads differently; its `fp` row is the one above, 102 kept and 36 on new numbers.
