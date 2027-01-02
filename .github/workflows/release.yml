@@ -71,6 +71,20 @@ jobs:
             exit 1
           fi
 
+      # Here and not in the job that uses them: that one may write to the repository, and a tag without changelog text
+      # fails before anything is published.
+      - name: Write the release notes
+        run: |
+          mkdir "$RUNNER_TEMP/release-notes"  # outside the checkout, which the build below packs
+          python3 scripts/release_notes.py "$GITHUB_REF_NAME" > "$RUNNER_TEMP/release-notes/notes.md"
+
+      - name: Upload the release notes
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-notes
+          path: ${{ runner.temp }}/release-notes/
+          if-no-files-found: error
+
       - name: Set up uv
         uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
         with:
@@ -265,3 +279,33 @@ jobs:
           assert summary.startswith("## ontolint "), summary[:80]
           print(len(results), "SARIF results;", len(summary), "bytes of summary")
           PY
+
+  # Last, so a release that is broken on PyPI is not announced.  Its token may write to the repository, so the job checks
+  # nothing out and runs no code of the repository: the text comes from **build**, which has no such token.  An artifact
+  # is found by its run, and a run has one commit, so a re-run cannot pick up the text of another tag.
+  # A re-run leaves a release that exists as it is.
+  github-release:
+    name: Create the GitHub release
+    needs: action
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write # creates the release
+    steps:
+      - name: Download the release notes
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release-notes
+          path: release-notes/
+
+      - name: Create the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          if gh release view "$GITHUB_REF_NAME" > /dev/null 2>&1; then
+            echo "::notice::the release $GITHUB_REF_NAME exists already; it is left as it is"
+            exit 0
+          fi
+          gh release create "$GITHUB_REF_NAME" --verify-tag --title "ontolint ${GITHUB_REF_NAME#v}" \
+            --notes-file release-notes/notes.md
