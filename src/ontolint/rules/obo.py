@@ -642,9 +642,10 @@ def _unknown_prefix(ctx: RuleContext, terms: list[URIRef]) -> None:
     if not holders:
         return
     ontology = min(ctx.ontologies, key=str) if ctx.ontologies else XREF_FOCUS_FALLBACK
+    unions = _TermUnions(foci)
     for prefix, by_value in sorted(holders.items()):
-        pairs, examples = _xref_pairs(by_value, foci)
-        on_terms = len({term for holder in set().union(*by_value.values()) for term in foci[holder]})
+        pairs, examples = _xref_pairs(by_value, unions)
+        on_terms, _ = unions.of(set().union(*by_value.values()))
         shown = ", ".join(f"{_quote(text)} on <{term}>" for term, text in examples)
         more = f" and {pairs - len(examples):,} more" if pairs > len(examples) else ""
         ctx.add(
@@ -659,28 +660,50 @@ def _unknown_prefix(ctx: RuleContext, terms: list[URIRef]) -> None:
         )
 
 
-def _xref_pairs(
-    by_value: dict[str, set[Node]],
-    foci: dict[Node, tuple[str, ...]],
-) -> tuple[int, list[tuple[str, str]]]:
+def _first_terms(sources: tuple[str, ...]) -> tuple[str, ...]:
+    return sources[:XREF_EXAMPLES]  # a sorted tuple of term IRIs: the slice keeps items, not characters
+
+
+class _TermUnions:
+    """The terms of a set of holders together: how many, and the first ``XREF_EXAMPLES``; once per set of holders.
+
+    The sources of a malformed axiom are shared by every prefix and value on it, so they must not be walked for each.
+    One holder's terms are distinct already and need no walk.  For several, the holder with the most terms is only
+    looked up in (its terms are put in a set once in the run) and the others are walked.
+    What is left: many different sets of holders that share two or more large ones walk all but the largest each time.
+    """
+
+    def __init__(self, foci: dict[Node, tuple[str, ...]]) -> None:
+        self._foci = foci  # each a sorted tuple of distinct term IRIs
+        self._sets: dict[Node, frozenset[str]] = {}
+        self._known: dict[frozenset[Node], tuple[int, tuple[str, ...]]] = {}
+
+    def of(self, on: set[Node]) -> tuple[int, tuple[str, ...]]:
+        if len(on) == 1:
+            terms = self._foci[next(iter(on))]
+            return len(terms), _first_terms(terms)
+        key = frozenset(on)
+        if key not in self._known:
+            largest = max(on, key=lambda holder: len(self._foci[holder]))
+            if largest not in self._sets:
+                self._sets[largest] = frozenset(self._foci[largest])
+            base = self._sets[largest]
+            added = {term for holder in on if holder != largest for term in self._foci[holder] if term not in base}
+            first = {term for holder in on for term in _first_terms(self._foci[holder])}  # holds the union's first
+            self._known[key] = (len(base) + len(added), tuple(heapq.nsmallest(XREF_EXAMPLES, first)))
+        return self._known[key]
+
+
+def _xref_pairs(by_value: dict[str, set[Node]], unions: _TermUnions) -> tuple[int, list[tuple[str, str]]]:
     """The number of distinct (term, value) pairs and the first ``XREF_EXAMPLES`` of them, without listing them all.
 
-    A value on one holder has that holder's terms, already distinct; a value on several (a term and an axiom
-    annotation of it) has their union, computed once per set of holders and kept as a count and its first terms.
+    A value on one holder has that holder's terms; a value on several (a term and an axiom annotation of it) has
+    their union.
     """
-    seen: dict[frozenset[Node], tuple[int, tuple[str, ...]]] = {}
     pairs = 0
     candidates: list[tuple[str, str]] = []
     for text, on in by_value.items():
-        if len(on) == 1:
-            sources = foci[next(iter(on))]  # a sorted tuple of term IRIs: the slice keeps items, not characters
-            count, first = len(sources), sources[:XREF_EXAMPLES]
-        else:
-            key = frozenset(on)
-            if key not in seen:
-                union = {term for holder in on for term in foci[holder]}
-                seen[key] = (len(union), tuple(heapq.nsmallest(XREF_EXAMPLES, union)))
-            count, first = seen[key]
+        count, first = unions.of(on)
         pairs += count
         candidates.extend((term, text) for term in first)
     return pairs, heapq.nsmallest(XREF_EXAMPLES, candidates)

@@ -195,5 +195,9 @@ set: the default selection alone already crosses the limit on large inputs (issu
 
 - Five ontologies, one release each, not a sample of OBO. They are the ones that carry the most xrefs.
 - Timings and peaks come from a shared, busy laptop: they bound the costs, they do not rank them.
+- OBO017 counts the terms of each set of holders once, and looks terms up in the largest holder instead of walking it,
+  so many prefixes on one malformed axiom cost time about linear in the triples (issue #384,
+  `tests/test_xref_prefix_counts.py`).
+  One shape still costs more: many different sets of holders that share two or more axioms with many sources each.
 - A prefix being in Bioregistry says a database of that name exists, not that the local part is a valid identifier of it.
 - The Bioregistry file is a snapshot of one commit; databases are added to it every week.
