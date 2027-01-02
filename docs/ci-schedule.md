@@ -89,8 +89,9 @@ re-runs it: when a smoke run ends `failure` and every red job in it is a job tha
 GitHub's annotation above), `scripts/rerun_starved_smoke.py` re-runs the failed jobs of the run, up to attempt 3 of the
 run. It leaves the run red when any job failed for another reason, when someone already re-ran it, and when a newer
 smoke run of the same branch and event exists: a re-run joins the concurrency group below and would cancel the newer
-run. That check and the re-run are two calls, so a push in the seconds between them can still be cancelled by the
-re-run; its own smoke run then shows cancelled, and is re-run by hand. The workflow holds `actions: write` and reads
+run. Newer means created later (`created_at`, which a re-run does not change; the run id decides between two runs of
+the same second). That check and the re-run are two calls, so a push in the seconds between them can still be cancelled
+by the re-run; its own smoke run then shows cancelled, and is re-run by hand. The workflow holds `actions: write` and reads
 checks (the annotation) and contents on its one job, nothing at the top; it runs from the default branch and never
 checks out the code of the run.
 

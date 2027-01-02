@@ -12,8 +12,10 @@ A job that never got a runner ends ``cancelled`` with no step, and GitHub annota
 macOS job lost about a third of its attempts that way in December 2026 (docs/ci-schedule.md).  The failed jobs of the
 run are re-run only when every red job is such a job, the attempt is the run's latest and is below ``MAX_ATTEMPTS``,
 and no newer smoke run of the same branch and event exists: re-running a superseded run would join the concurrency
-group of the newer one and cancel it.  Anything else is left as it is, red, for a person to read.  Exit status: 0
-re-ran or left alone, 1 when ``gh`` failed, 2 for a value that is not what GitHub sends (nothing is re-run).
+group of the newer one and cancel it.  Newer means created later (``created_at``, which a re-run keeps); the
+run id decides between two runs of the same second.  Anything else is left as it is, red, for a person to read.  Exit
+status: 0 re-ran or left alone, 1 when ``gh`` failed, 2 for a value or a list of runs that is not what GitHub sends
+(nothing is re-run).
 """
 
 from __future__ import annotations
@@ -24,6 +26,7 @@ import re
 import subprocess
 import sys
 from collections.abc import Callable, Mapping, Sequence
+from datetime import datetime
 from typing import Any
 
 WORKFLOW = ".github/workflows/smoke.yml"
@@ -32,13 +35,15 @@ MAX_ATTEMPTS = 3  # the first attempt and at most two automatic re-runs; a perso
 NOT_RED = frozenset({"success", "skipped", "neutral"})
 REPOSITORY = re.compile(r"[\w.-]+/[\w.-]+")
 NUMBER = re.compile(r"[1-9]\d{0,19}")
-LISTED = 100  # newest smoke runs of the branch read to find a newer one; one page, the newest first
+CREATED = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z")  # UTC, the one form GitHub sends
+LISTED = 100  # items of a page, the most GitHub gives
+PAGES = 10  # a filtered list of runs ends after 1,000 results, whatever exists
 
 Gh = Callable[[Sequence[str]], str]
 
 
 class RefusedInput(ValueError):
-    """A value is not what GitHub sends for a smoke run; nothing is re-run."""
+    """A value, or a list of runs, is not what GitHub sends for a smoke run; nothing is re-run."""
 
 
 class GhError(RuntimeError):
@@ -80,6 +85,49 @@ def _head(run: Mapping[str, Any]) -> tuple[Any, Any, Any]:
     return run.get("event"), run.get("head_branch"), (run.get("head_repository") or {}).get("full_name")
 
 
+def _created(run: Mapping[str, Any]) -> datetime:
+    """When the run was created.  A re-run keeps this time (``run_started_at`` is the one that moves), so an old commit
+    does not become the newest because someone re-ran it."""
+    value = run.get("created_at")
+    try:
+        if isinstance(value, str) and CREATED.fullmatch(value):
+            return datetime.fromisoformat(value)
+    except ValueError:  # the right form, and no such date
+        pass
+    raise RefusedInput(f"created_at of run {run.get('id')} is not what GitHub sends: {value!r}")
+
+
+def _superseded(gh: Gh, repo: str, run: Mapping[str, Any]) -> bool:
+    """Whether a run of the same event, branch and head repository was created after ``run``.
+
+    Only runs created since ``run`` are asked for, and every page is read until an empty one: GitHub documents neither
+    the order of the list nor that a page before the last is full.  ``run`` itself meets the filters, so a list
+    without it is not an answer to the question, and one still going on GitHub's last page may be cut: both are refused.
+    """
+    mine = (_created(run), run["id"])
+    listed = False
+    for page in range(1, PAGES + 1):
+        runs = _get(
+            gh,
+            f"repos/{repo}/actions/workflows/smoke.yml/runs",
+            f"branch={run.get('head_branch')}",
+            f"event={run.get('event')}",
+            f"created=>={run['created_at']}",
+            f"per_page={LISTED}",
+            f"page={page}",
+        )["workflow_runs"]
+        if any(_head(other) == _head(run) and (_created(other), other["id"]) > mine for other in runs):
+            return True
+        listed = listed or any(other["id"] == run["id"] for other in runs)
+        if not runs:
+            break
+    else:
+        raise RefusedInput(f"page {PAGES}, GitHub's last, still lists runs created since run {run['id']}")
+    if not listed:
+        raise RefusedInput(f"GitHub's list of the runs created since run {run['id']} does not hold that run")
+    return False
+
+
 def _left_as_a_run(run: Mapping[str, Any], attempt: int) -> str | None:
     """Why the run itself is not re-run, or None: someone re-ran it, it did not fail, or it reached the cap."""
     if run.get("run_attempt") != attempt or run.get("status") != "completed":
@@ -111,14 +159,7 @@ def rerun(env: Mapping[str, str], gh: Gh) -> str:
         if not starved(job, _get(gh, f"repos/{repo}/check-runs/{job['id']}/annotations")):
             return f"left: {job.get('name')} is red for another reason than a missing runner"
 
-    newer = _get(
-        gh,
-        f"repos/{repo}/actions/workflows/smoke.yml/runs",
-        f"branch={run.get('head_branch')}",
-        f"event={run.get('event')}",
-        f"per_page={LISTED}",
-    )["workflow_runs"]
-    if any(other["id"] > run["id"] and _head(other) == _head(run) for other in newer):
+    if _superseded(gh, repo, run):
         return "left: a newer smoke run of the same branch exists; read that one"
 
     gh(["gh", "api", "--method", "POST", f"repos/{repo}/actions/runs/{run_id}/rerun-failed-jobs"])

@@ -28,6 +28,8 @@ RERUN = WORKFLOWS / "smoke-rerun.yml"
 
 REPO = "octo/ontolint"
 RUN_ID = 51840425554
+CREATED_AT = "2026-12-24T10:00:00Z"
+BEFORE, AFTER = "2026-12-24T09:59:59Z", "2026-12-24T10:00:01Z"
 CONCURRENCY = "Canceling since a higher priority waiting request for Cross-platform smoke-refs/pull/502/merge exists"
 CAPACITY = "Due to capacity constraints, jobs targeting macOS arm64 runners may experience longer queue times."
 
@@ -68,9 +70,14 @@ def _run(**overrides: Any) -> dict[str, Any]:
         "event": "pull_request",
         "head_branch": "fix/402-history",
         "head_repository": {"full_name": REPO},
+        "created_at": CREATED_AT,
     }
     run.update(overrides)
     return run
+
+
+def _later(**overrides: Any) -> dict[str, Any]:
+    return _run(**{"id": RUN_ID + 10, "created_at": AFTER, **overrides})
 
 
 class FakeGh:
@@ -107,7 +114,9 @@ class FakeGh:
         if match := re.search(r"/check-runs/(\d+)/annotations$", path):
             return json.dumps([{"message": m} for m in self.annotations.get(int(match[1]), [])])
         if path.endswith("/actions/workflows/smoke.yml/runs"):
-            return json.dumps({"workflow_runs": self.others})
+            query = dict(item.split("=", 1) for item in argv[6::2])
+            size, page = int(query["per_page"]), int(query["page"])
+            return json.dumps({"workflow_runs": self.others[size * (page - 1) : size * page]})
         raise AssertionError(f"unexpected call {argv}")
 
     def reruns(self) -> list[list[str]]:
@@ -211,26 +220,89 @@ def test_an_attempt_someone_already_re_ran_is_left_alone(run: dict[str, Any]) ->
 
 
 def test_a_superseded_run_is_not_re_run_because_it_would_cancel_the_newer_one() -> None:
-    newer = _run(id=RUN_ID + 10, conclusion="success")
+    newer = _run(id=RUN_ID + 10, conclusion="success", created_at=AFTER)
     gh = FakeGh(others=[newer, _run()])
 
     assert script.rerun(_env(), gh) == "left: a newer smoke run of the same branch exists; read that one"
     assert gh.reruns() == []
     (listing,) = [c for c in gh.calls if c[4].endswith("/runs") and "workflows" in c[4]]
-    assert listing[5:] == ["-f", "branch=fix/402-history", "-f", "event=pull_request", "-f", "per_page=100"]
+    assert listing[5::2] == ["-f"] * 5
+    assert listing[6::2] == [
+        "branch=fix/402-history",
+        "event=pull_request",
+        f"created=>={CREATED_AT}",
+        "per_page=100",
+        "page=1",
+    ]
 
 
 @pytest.mark.parametrize(
     "other",
     [
-        pytest.param(_run(id=RUN_ID - 10), id="an older run"),
-        pytest.param(_run(id=RUN_ID + 10, event="push"), id="the push run of the same commit"),
-        pytest.param(_run(id=RUN_ID + 10, head_repository={"full_name": "fork/ontolint"}), id="a fork's same branch"),
-        pytest.param(_run(id=RUN_ID + 10, head_branch="other"), id="another branch"),
+        pytest.param(_run(id=RUN_ID - 10, created_at=BEFORE), id="an older run"),
+        pytest.param(_later(event="push"), id="the push run of the same commit"),
+        pytest.param(_later(head_repository={"full_name": "fork/ontolint"}), id="a fork's same branch"),
+        pytest.param(_later(head_branch="other"), id="another branch"),
+        pytest.param(_later(event="push", created_at=None), id="another group's time is not read"),
     ],
 )
 def test_a_run_of_another_concurrency_group_or_an_older_one_does_not_supersede(other: dict[str, Any]) -> None:
     assert script.rerun(_env(), FakeGh(others=[other, _run()])).startswith("re-ran")
+
+
+@pytest.mark.parametrize(
+    ("other_id", "created_at", "supersedes"),
+    [
+        pytest.param(RUN_ID - 10, AFTER, True, id="created later with a smaller id"),
+        pytest.param(RUN_ID + 10, BEFORE, False, id="created earlier with a larger id"),
+        pytest.param(RUN_ID + 1, CREATED_AT, True, id="the same second and a larger id"),
+        pytest.param(RUN_ID - 1, CREATED_AT, False, id="the same second and a smaller id"),
+    ],
+)
+def test_the_run_created_later_supersedes_and_the_id_only_breaks_a_tie(
+    other_id: int, created_at: str, supersedes: bool
+) -> None:
+    gh = FakeGh(others=[_run(), _run(id=other_id, created_at=created_at)])
+
+    assert script.rerun(_env(), gh).startswith("left: a newer smoke run" if supersedes else "re-ran")
+    assert len(gh.reruns()) == (0 if supersedes else 1)
+
+
+def test_an_older_commit_someone_re_ran_later_does_not_supersede() -> None:
+    """GitHub keeps ``created_at`` on a re-run and moves ``run_started_at``; the newest push is the one to test."""
+    re_run = _run(id=RUN_ID - 10, created_at=BEFORE, run_started_at="2026-12-25T08:00:00Z", run_attempt=2)
+
+    assert script.rerun(_env(), FakeGh(others=[re_run, _run()])).startswith("re-ran")
+
+
+@pytest.mark.parametrize("position", [0, 98, 99, 100, 101, 250])
+def test_a_newer_run_is_found_wherever_the_pages_put_it(position: int) -> None:
+    """Places 99 and 100 are the last of the first page and the first of the second."""
+    others = [_run(), *(_later(head_repository={"full_name": "fork/ontolint"}) for _ in range(250))]
+    others.insert(position, _later(id=RUN_ID + 20))
+    gh = FakeGh(others=others)
+
+    assert script.rerun(_env(), gh).startswith("left: a newer smoke run")
+    assert len(_listings(gh)) == position // 100 + 1
+    assert gh.reruns() == []
+
+
+@pytest.mark.parametrize(("listed", "pages"), [(1, 2), (99, 2), (100, 2), (101, 3), (999, 10)])
+def test_every_page_is_read_before_the_run_is_called_the_newest(listed: int, pages: int) -> None:
+    """The run itself comes last, so a loop that stops early does not see it either."""
+    gh = FakeGh(others=[*(_later(event="push") for _ in range(listed - 1)), _run()])
+
+    if listed == 999:  # the tenth page is not empty, and GitHub gives no eleventh
+        with pytest.raises(script.RefusedInput, match="page 10, GitHub's last, still lists"):
+            script.rerun(_env(), gh)
+        assert gh.reruns() == []
+    else:
+        assert script.rerun(_env(), gh).startswith("re-ran")
+    assert [listing[-1] for listing in _listings(gh)] == [f"page={n}" for n in range(1, pages + 1)]
+
+
+def _listings(gh: FakeGh) -> list[list[str]]:
+    return [c for c in gh.calls if c[4].endswith("/smoke.yml/runs")]
 
 
 # --- refusals and errors ----------------------------------------------------------------------------------------------
@@ -263,6 +335,48 @@ def test_a_run_of_another_workflow_is_refused_and_not_re_run() -> None:
     assert gh.reruns() == []
 
 
+@pytest.mark.parametrize(
+    "value",
+    [
+        None,
+        "",
+        1766570400,
+        "2026-12-24",
+        "2026-12-24T10:00:00",
+        "2026-12-24T10:00:00+00:00",
+        "2026-12-24 10:00:00Z",
+        "2026-12-24T10:00:00Z\n",
+        "2026-13-24T10:00:00Z",
+        "yesterday",
+    ],
+)
+@pytest.mark.parametrize("whose", ["the run", "another run"])
+def test_a_time_that_is_not_what_github_sends_is_refused_and_not_guessed(whose: str, value: object) -> None:
+    run = _run(created_at=value if whose == "the run" else CREATED_AT)
+    gh = FakeGh(run=run, others=[run, _run(id=RUN_ID - 10, created_at=value)])
+
+    with pytest.raises(script.RefusedInput, match="created_at of run"):
+        script.rerun(_env(), gh)
+    assert gh.reruns() == []
+
+
+def test_a_run_without_a_time_is_refused() -> None:
+    run = _run()
+    del run["created_at"]
+
+    with pytest.raises(script.RefusedInput, match=f"created_at of run {RUN_ID} .*None"):
+        script.rerun(_env(), FakeGh(run=run))
+
+
+@pytest.mark.parametrize("others", [[], [_run(id=RUN_ID - 10, created_at=BEFORE)]])
+def test_a_list_without_the_run_itself_does_not_show_that_it_is_the_newest(others: list[dict[str, Any]]) -> None:
+    gh = FakeGh(others=others)
+
+    with pytest.raises(script.RefusedInput, match="does not hold that run"):
+        script.rerun(_env(), gh)
+    assert gh.reruns() == []
+
+
 def test_main_exits_zero_for_a_re_run_and_for_a_run_left_alone_and_two_for_a_refusal(
     capsys: pytest.CaptureFixture[str],
 ) -> None:
@@ -275,7 +389,7 @@ def test_main_exits_zero_for_a_re_run_and_for_a_run_left_alone_and_two_for_a_ref
     assert "refused: RUN_ID" in out.err and "usage:" in out.err
 
 
-@pytest.mark.parametrize("failing", ["rerun-failed-jobs", "/annotations", "/jobs"])
+@pytest.mark.parametrize("failing", ["rerun-failed-jobs", "/annotations", "/jobs", "/smoke.yml/runs"])
 def test_a_failed_gh_call_fails_the_job(failing: str, capsys: pytest.CaptureFixture[str]) -> None:
     assert script.main([], _env(), FakeGh(fail=failing)) == 1
     assert failing in capsys.readouterr().err
