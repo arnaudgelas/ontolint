@@ -214,7 +214,7 @@ keeps starting processes would do. If the wait was all timeout confirmation, at 
 45 or more mutants had timed out in the pool: an estimate from time, not a count. Neither run says how many in all,
 nor how long the whole confirmation takes: both were ended in it.
 
-What the maintainer runs (the token of an automated session cannot dispatch):
+What the maintainer runs, or allows a session to run (item 1 is done, see "Read on 2027-01-02" below):
 
 1. One narrowed dispatch, `gh workflow run validation.yml -f paths=src/ontolint/imports.py`: the table must show
    *finished* with every check passing.
@@ -252,6 +252,28 @@ candidate, not checked: pytest-gremlins' deadman watchdog (`process_tree._Watchd
 it never loads the hook), in a session of its own, ignores SIGINT, SIGTERM and SIGHUP, and exits only when the last
 holder of its pipe is gone. The cancelled run left no orphan. Until a hang ended by the supervisor leaves none, or the
 process is named, the supervisor's teardown on the 124 path is not shown to end everything the command started.
+
+Read on 2027-01-02, seven narrowed dispatches on the supervisor of `main`, each *finished* with exit status 0 and every check
+passed (the artifact, the recorded status, the status the policy step judged, no orphan):
+
+| Run | Scope | Mutants | Before the first mutant | Mutants | After the last mutant |
+| --- | --- | ---: | ---: | ---: | ---: |
+| 53278485846 | `imports.py` | 76 | 15.9 min | 0.7 min | 0.0 min |
+| 53194627242 | `cli.py`, `engine.py`, `context.py`, `linter.py` | 304 | 22.1 min | 8.2 min | 18.1 min |
+| 53200682947 | reports, loader, worker, baseline, quality | 601 | 22.7 min | 11.3 min | 11.1 min |
+| 53213623476 | `adapters/`, `imports.py` | 290 | 23.0 min | 6.0 min | 6.9 min |
+| 53252652307 | the SHACL and SKOS rules | 519 | 18.9 min | 23.4 min | 62.1 min |
+| 53263728022 | the OWL, OBO and metric rules | 533 | 23.2 min | 27.9 min | 53.4 min |
+| 53274414255 | 14 other modules of `rules/` | 434 | 18.3 min | 17.8 min | 21.9 min |
+
+So item 1 is met. In 53252652307 and 53263728022 the supervisor sat through 62 and 53 silent minutes, more than its 25, and
+did not end a run that was still confirming its timed-out mutants: counting a new process as activity (#357) does what it
+is for. None of them hung, was cancelled or was cut, so they say nothing about the teardown.
+
+The full scheduled run 52288472377 (2026-12-28, 3228 mutants) was cut at 300 minutes, 157.2 of them after its last mutant.
+The supervisor ended the command (exit status 130), the artifact was uploaded and no orphan was left, as in run
+50783913446: twice now a cut in that wait ended cleanly. Item 2, a cancel while the mutants run, has not been seen. Item 3
+still waits for a full run that fits its time (#356).
 
 To measure a few modules, dispatch with `paths` (for example
 `src/ontolint/imports.py,src/ontolint/worker.py`). `.github/scripts/mutation_targets.py` checks it after the
