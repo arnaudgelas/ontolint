@@ -1,4 +1,4 @@
-"""``python -m ontolint`` starts without warnings; ``python -m ontolint.ontolint`` warns (test_deprecations.py)."""
+"""``python -m ontolint`` starts without warnings."""
 
 from __future__ import annotations
 
